@@ -11,9 +11,6 @@ use clap::{Args, Subcommand};
 use crate::branch::{BranchCheckout, REPOSITORY};
 use crate::{CommandExt, Context};
 
-pub const DESCRIBE: &str = "cd documentation && bun install --frozen-lockfile && bun run validate \
-                            && bun run build";
-
 /// The site folder, relative to the repository root.
 const SITE_DIR: &str = "documentation";
 /// Where `gh-pages` is served; previews live below it at `branches/<name>/`.

@@ -7,10 +7,6 @@ abstract interface class RealmPublicationRepository {
     skir.PublicationCandidateId candidate,
   );
 
-  Future<List<skir.CompiledResourceStatus>> states(
-    skir.CompilationStatusSelection selection,
-  );
-
   Stream<PublicationObservation> watch();
 }
 
@@ -47,21 +43,6 @@ final class NatsRealmPublicationRepository
     },
     replay: SubmissionReplay.unsupported,
   );
-
-  @override
-  Future<List<skir.CompiledResourceStatus>> states(
-    skir.CompilationStatusSelection selection,
-  ) async {
-    final response = await ref.requestSkir(
-      skir.QueryCompiledResourceStatusRequest(selection: selection)
-          .operation(organizationId: organizationId, realmId: realmId),
-    );
-    return switch (response) {
-      skir.QueryCompiledResourceStatusResponse_successWrapper(:final value) =>
-        List.unmodifiable(value.statuses),
-      _ => throw ApiException.internalServerError(),
-    };
-  }
 
   @override
   Stream<PublicationObservation> watch() => Stream.multi((output) {

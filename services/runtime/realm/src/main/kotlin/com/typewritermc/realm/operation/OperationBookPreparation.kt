@@ -45,6 +45,7 @@ import com.typewritermc.library.Reusable
 import com.typewritermc.library.ReusableDefinition
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
+import com.typewritermc.realm.authoring.graphPlacementLocation
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type

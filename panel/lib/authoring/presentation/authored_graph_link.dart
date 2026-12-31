@@ -63,13 +63,11 @@ class GraphLinkHandle extends StatelessWidget {
   final bool focused;
   final bool hovered;
 
-  static const double _dot = 8;
-  static const double _ring = 12;
-
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = selected || hovered ? colors.primary : colors.outline;
+    final colors = context.colors;
+    final near = selected || focused || hovered;
+    final grown = conditional || near;
     return Semantics(
       label: label,
       child: Tooltip(
@@ -78,32 +76,30 @@ class GraphLinkHandle extends StatelessWidget {
         child: Center(
           child: FocusHighlight(
             type: focused ? FocusType.primaryFocus : FocusType.none,
-            borderRadius: BorderRadius.circular(_ring),
-            child: conditional || selected || focused || hovered
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: selected ? color : colors.surface,
-                      border: Border.all(color: color, width: 1.5),
-                      shape: BoxShape.circle,
-                    ),
-                    child: SizedBox.square(
-                      dimension: 16,
-                      child: conditional
-                          ? Icon(
-                              Icons.filter_alt,
-                              size: 10,
-                              color: selected ? colors.onPrimary : color,
-                            )
-                          : null,
-                    ),
-                  )
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const SizedBox.square(dimension: _dot),
-                  ),
+            borderRadius: BorderRadius.circular(9),
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              width: grown ? 18 : 8,
+              height: grown ? 18 : 8,
+              decoration: BoxDecoration(
+                color: near ? colors.selection : colors.border,
+                shape: BoxShape.circle,
+                // Keeps the line off it.
+                boxShadow: [
+                  BoxShadow(color: Surface.colorOf(context), spreadRadius: 2),
+                ],
+              ),
+              child: conditional
+                  ? Icon(
+                      Icons.filter_alt_rounded,
+                      size: 12,
+                      color: near ? colors.onBrand : colors.surface,
+                    )
+                  : null,
+            ),
           ),
         ),
       ),

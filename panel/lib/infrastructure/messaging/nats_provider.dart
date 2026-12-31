@@ -34,17 +34,32 @@ Client panelHttpClient(Ref ref) {
 ///
 /// HTTP status and unknown Skir variants are translated here, at the boundary
 /// that still understands both the HTTP response and the generated contract.
-@Riverpod(keepAlive: true)
+@Riverpod(keepAlive: true, retry: noAutomaticRetry)
 Future<skir.GetSentinelCredentialsResponse_Success> sentinelCredentials(
   Ref ref,
 ) async {
-  final url = Uri.parse("${AppConfig.api.baseUrl}/auth/sentinel");
   final telemetry = await ref.watch(panelTelemetryProvider.future);
   final client = ref.watch(panelHttpClientProvider);
+  return telemetry.traceAttempt(
+    name: "load connection credentials",
+    operation: (_) => _fetchSentinelCredentials(telemetry, client),
+  );
+}
+
+/// Without a limit a network that swallows everything keeps the panel starting
+/// for minutes, and it never gets to trying again.
+const _credentialsTimeout = Duration(seconds: 15);
+
+Future<skir.GetSentinelCredentialsResponse_Success> _fetchSentinelCredentials(
+  PanelTelemetry telemetry,
+  Client client,
+) async {
+  final url = Uri.parse("${AppConfig.api.baseUrl}/auth/sentinel");
   final response = await telemetry.traceHttp(
     method: "GET",
     uri: url,
-    operation: (headers) => client.get(url, headers: headers),
+    operation: (headers) =>
+        client.get(url, headers: headers).timeout(_credentialsTimeout),
   );
 
   if (response.statusCode != 200) {
@@ -88,10 +103,16 @@ _ConnectionInput<T> _connectionInput<T>(AsyncValue<T> state) => (
 /// it stays pending, so a consumer waiting for it opens nothing and resumes
 /// once the inputs arrive. Only a changed session, credentials or
 /// organization disposes the previous connection. [retry] publishes a fresh
-/// session of the same scope.
-@Riverpod(keepAlive: true)
+/// session of the same scope. It fails only when an input failed, or when the
+/// connection cannot even be set up, so Riverpod never opens it again by
+/// itself.
+@Riverpod(keepAlive: true, retry: noAutomaticRetry)
 class Nats extends _$Nats {
   late NatsConnectionOwner _connection;
+
+  /// The trace of the last attempt to connect, see
+  /// [NatsConnectionOwner.traceId].
+  String? lastTrace() => state.hasValue ? _connection.traceId : null;
 
   @override
   FutureOr<NatsClient> build() {
@@ -123,6 +144,9 @@ class Nats extends _$Nats {
       clientFactory: clientFactory,
       sessionFactory: sessionFactory,
       onReplacement: (client) => state = AsyncData(client),
+      // The credentials came through it, so it is there by now.
+      telemetry:
+          ref.read(panelTelemetryProvider).value ?? const NoopPanelTelemetry(),
     );
     _connection = connection;
     ref.onDispose(() => unawaited(connection.close()));
@@ -133,7 +157,10 @@ class Nats extends _$Nats {
   ///
   /// An open connection is replaced at once, so a request that follows
   /// already reads the replacement instead of the session being closed.
+  ///
+  /// Without one, because it could not be set up, everything is set up again.
   Future<void> retry() async {
+    if (state.hasError && !state.hasValue) return ref.invalidateSelf();
     if (!state.hasValue) await future;
     await _connection.retry();
   }
@@ -141,7 +168,8 @@ class Nats extends _$Nats {
 
 /// Projects transport lifecycle into Riverpod for connection status UI.
 ///
-/// The connection reads as connecting until it opens. Its synchronous client
+/// The connection reads as connecting until it opens, and as failed when it
+/// could not even be set up. Its synchronous client
 /// state is emitted first, then later transport events update the provider.
 /// This provider observes lifecycle only and does not own the client or
 /// decide whether a failure is recoverable.
@@ -149,15 +177,23 @@ class Nats extends _$Nats {
 class NatsLifecycle extends _$NatsLifecycle {
   @override
   NatsConnectionState build() {
-    final client = switch (ref.watch(natsProvider)) {
-      AsyncData(:final value) => value,
-      AsyncError(:final error, :final stackTrace) => Error.throwWithStackTrace(
-        error,
-        stackTrace,
-      ),
-      AsyncLoading() => null,
-    };
-    if (client == null) return const NatsConnecting();
+    final connection = ref.watch(natsProvider);
+    if (connection case AsyncError(:final error, :final stackTrace)) {
+      return NatsFailed(
+        error is NatsClientException
+            ? error
+            : NatsClientException(
+                kind: NatsFailureKind.unknown,
+                message: "The connection could not be set up",
+                cause: error,
+                causeStackTrace: stackTrace,
+              ),
+      );
+    }
+    final client = connection.value;
+    if (client == null || connection is! AsyncData) {
+      return const NatsConnecting();
+    }
     final subscription = client.connectionStateChanges.listen((connection) {
       _logConnectionState(connection);
       state = connection;

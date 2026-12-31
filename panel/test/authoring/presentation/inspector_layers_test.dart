@@ -7,55 +7,13 @@ import "package:typewriter_testkit/testing.dart";
 void main() {
   testWidgets("what a value reads as shows every layer with its condition and "
       "its book, down to what is saved", (tester) async {
-    final fixture = InspectorFixture();
+    final fixture = InspectorFixture(layered: true);
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       fixture,
     ]);
     final realm = panel.world.requireRealm;
     final workspace = await panel.openEditing();
-    skir.ValueLocation of(skir.ResourceId resource) =>
-        skir.ValueLocation(resource: resource, path: fixture.path);
-    realm.answerInspection = (request) async =>
-        skir.InspectResourceResult.createResolved(
-          revision: request.revision,
-          sections: [
-            skir.InspectorSection(
-              id: skir.InspectorSectionId(
-                part_: skir.PresentationPartId(
-                  owner: testTypeId("Override"),
-                  name: "layers",
-                ),
-                subjectType: typeUse("Speech"),
-              ),
-              writer: skir.InspectorWriter.readOnly,
-              sources: [fixture.shared],
-              local: null,
-              fields: [
-                skir.InspectorField(
-                  path: editorRootPath.field("value"),
-                  type: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
-                  expandable: false,
-                  canPin: false,
-                  layers: [
-                    skir.InspectorLayer(
-                      at: of(fixture.shared),
-                      value: textValue("Halt"),
-                      during: textValue("raid"),
-                      book: fixture.subject,
-                    ),
-                    skir.InspectorLayer(
-                      at: of(fixture.subject),
-                      value: textValue("Welcome"),
-                      during: null,
-                      book: null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        );
     final opened = <skir.ResourceId>[];
     await panel.showAbove(
       Scaffold(

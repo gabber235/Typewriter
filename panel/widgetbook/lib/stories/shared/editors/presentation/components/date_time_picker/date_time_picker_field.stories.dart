@@ -2,9 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Text and picker editing", type: DateTimePickerField)
+@widgetbook.UseCase(
+  name: "Date and time field",
+  type: DateTimePickerField,
+  path: "Building blocks/Color and date",
+)
 Widget dateTimePickerFieldUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
@@ -56,9 +61,17 @@ class DateTimePickerFieldStory extends HookWidget {
     final bound = useState<DateTime?>(DateTime.utc(2026, 10, 31, 18, 30));
     final edited = useState(false);
     final showsMixed = mixed && !edited.value;
-    final minimum = bounded ? DateTime.utc(2026, 10, 24) : null;
-    final maximum = bounded ? DateTime.utc(2026, 11, 7, 23, 59, 59) : null;
-    final showsDate = includeDate || !includeTime;
+    final limits = bounded
+        ? DateTimeLimits(
+            earliest: DateTime.utc(2026, 10, 24),
+            latest: DateTime.utc(2026, 11, 7, 23, 59, 59),
+          )
+        : const DateTimeLimits();
+    final parts = !includeTime
+        ? DateTimeParts.date
+        : includeDate
+        ? DateTimeParts.both
+        : DateTimeParts.time;
     void changed(DateTime next) {
       edited.value = true;
       bound.value = next;
@@ -80,9 +93,10 @@ class DateTimePickerFieldStory extends HookWidget {
           // A mixed selection shows no value until the user edits it; the
           // display knobs shape the field once it holds a value.
           if (showsMixed)
-            DateTimePickerField.mixed(
-              includeDate: showsDate,
-              includeTime: includeTime,
+            DateTimePickerField(
+              value: null,
+              mixed: true,
+              parts: parts,
               enabled: field.enabled,
               readOnly: field.readOnly,
               onChanged: changed,
@@ -91,11 +105,9 @@ class DateTimePickerFieldStory extends HookWidget {
           else
             DateTimePickerField(
               value: bound.value,
-              includeDate: showsDate,
-              includeTime: includeTime,
+              parts: parts,
               showPicker: showPicker,
-              minimum: minimum,
-              maximum: maximum,
+              limits: limits,
               enabled: field.enabled,
               readOnly: field.readOnly,
               onChanged: changed,
@@ -112,22 +124,43 @@ class DateTimePickerFieldStory extends HookWidget {
   }
 }
 
-@widgetbook.UseCase(name: "Surface", type: DateTimePickerSurface)
+@widgetbook.UseCase(
+  name: "Date and time popup",
+  type: DateTimePickerSurface,
+  path: "Building blocks/Color and date",
+)
 Widget dateTimePickerSurfaceUseCase(BuildContext context) {
-  final mode = context.knobs.object.dropdown(
+  final parts = context.knobs.object.dropdown(
     label: "Parts",
-    options: const ["Date and time", "Date", "Time"],
-    initialOption: "Date and time",
+    options: DateTimeParts.values,
+    initialOption: DateTimeParts.both,
+    labelBuilder: (parts) => parts.label.formatted,
   );
   final bounded = context.knobs.boolean(label: "Limit to the event window");
+  final choosing = context.knobs.object.segmented(
+    label: "Choosing",
+    options: const ["A day", "A month", "A year"],
+    initialOption: "A day",
+  );
   return Story(
     const [],
+    presses: [
+      if (parts.hasDate)
+        ...switch (choosing) {
+          "A month" => [Press.on("October")],
+          "A year" => [Press.on("2026")],
+          _ => const [],
+        },
+    ],
     at: PanelLocation.component(
       DateTimePickerSurfaceStory(
-        includeDate: mode != "Time",
-        includeTime: mode != "Date",
-        minimum: bounded ? DateTime.utc(2026, 10, 24) : null,
-        maximum: bounded ? DateTime.utc(2026, 11, 7, 23, 59, 59) : null,
+        parts: parts,
+        limits: bounded
+            ? DateTimeLimits(
+                earliest: DateTime.utc(2026, 10, 24),
+                latest: DateTime.utc(2026, 11, 7, 23, 59, 59),
+              )
+            : const DateTimeLimits(),
       ),
     ),
   );
@@ -137,17 +170,13 @@ Widget dateTimePickerSurfaceUseCase(BuildContext context) {
 /// moment it picks.
 class DateTimePickerSurfaceStory extends HookWidget {
   const DateTimePickerSurfaceStory({
-    required this.includeDate,
-    required this.includeTime,
-    this.minimum,
-    this.maximum,
+    required this.parts,
+    required this.limits,
     super.key,
   });
 
-  final bool includeDate;
-  final bool includeTime;
-  final DateTime? minimum;
-  final DateTime? maximum;
+  final DateTimeParts parts;
+  final DateTimeLimits limits;
 
   @override
   Widget build(BuildContext context) {
@@ -156,11 +185,9 @@ class DateTimePickerSurfaceStory extends HookWidget {
       width: 360,
       child: DateTimePickerSurface(
         value: value.value,
-        includeDate: includeDate,
-        includeTime: includeTime,
+        parts: parts,
+        limits: limits,
         enabled: true,
-        minimum: minimum,
-        maximum: maximum,
         onChanged: (next) => value.value = next,
       ),
     );

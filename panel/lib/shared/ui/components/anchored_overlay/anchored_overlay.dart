@@ -2,15 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 export "anchored_overlay_config.dart";
 export "anchored_overlay_positioned.dart";
-export "anchored_overlay_scope.dart";
 export "placement_engine.dart";
 
 /// Renders an overlay whose position and size are resolved from its child anchor.
 ///
-/// The overlay is shown after layout when [visible] is true. Placement starts at
-/// [AnchoredOverlayConfig.preferredSide], then flips, shifts, and resizes to fit
-/// the configured boundary. Wrap the relevant part of the tree in
-/// [AnchoredOverlayScope] when the overlay must remain inside that region.
+/// The overlay is shown after layout when [visible] is true, and [Grows] out of
+/// [child]. Placement starts at
+/// [AnchoredOverlayConfig.preferredSide], then flips, shifts, and resizes to stay
+/// inside the overlay.
 class AnchoredOverlayPortal extends StatefulWidget {
   const AnchoredOverlayPortal({
     required this.visible,
@@ -29,7 +28,15 @@ class AnchoredOverlayPortal extends StatefulWidget {
   State<AnchoredOverlayPortal> createState() => _AnchoredOverlayPortalState();
 }
 
-class _AnchoredOverlayPortalState extends State<AnchoredOverlayPortal> {
+class _AnchoredOverlayPortalState extends State<AnchoredOverlayPortal>
+    with SingleTickerProviderStateMixin {
+  late final _presence = Grows.clock(this)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) _controller.hide();
+    });
+
+  /// What it showed last, which stays as it was while it leaves.
+  Widget? _shown;
   final OverlayPortalController _controller = OverlayPortalController();
 
   @override
@@ -55,42 +62,18 @@ class _AnchoredOverlayPortalState extends State<AnchoredOverlayPortal> {
   }
 
   void _syncVisibility() {
-    if (widget.visible && !_controller.isShowing) {
-      _controller.show();
-      return;
-    }
-    if (!widget.visible && _controller.isShowing) {
-      _controller.hide();
+    if (widget.visible) {
+      if (!_controller.isShowing) _controller.show();
+      unawaited(_presence.forward());
+    } else if (_controller.isShowing) {
+      unawaited(_presence.reverse());
     }
   }
 
-  Rect _resolveBoundaryRect(BuildContext context, OverlayChildLayoutInfo info) {
-    final overlayBounds = Rect.fromLTWH(
-      0,
-      0,
-      info.overlaySize.width,
-      info.overlaySize.height,
-    );
-
-    if (widget.config.boundaryMode == BoundaryMode.overlay) {
-      return overlayBounds;
-    }
-
-    final overlayRenderObject = Overlay.maybeOf(context)?.context
-        .findRenderObject();
-    if (overlayRenderObject is! RenderBox || !overlayRenderObject.hasSize) {
-      return overlayBounds;
-    }
-
-    final scopeBounds = AnchoredOverlayScope.maybeScopeBoundsInOverlay(
-      context,
-      overlayBox: overlayRenderObject,
-    );
-    if (scopeBounds == null) {
-      return overlayBounds;
-    }
-
-    return scopeBounds.intersect(overlayBounds);
+  @override
+  void dispose() {
+    _presence.dispose();
+    super.dispose();
   }
 
   @override
@@ -103,14 +86,31 @@ class _AnchoredOverlayPortalState extends State<AnchoredOverlayPortal> {
           layoutInfo.childPaintTransform,
           Offset.zero & layoutInfo.childSize,
         );
-        final boundaryRect = _resolveBoundaryRect(context, layoutInfo);
 
+        final leaving = !widget.visible;
+        final shown = leaving
+            ? _shown ?? const SizedBox.shrink()
+            : widget.overlayBuilder(context, layoutInfo.childSize);
+        _shown = shown;
         return AnchoredOverlayPositioned(
           anchorRect: anchorRect,
           overlaySize: layoutInfo.overlaySize,
-          boundaryRect: boundaryRect,
+          boundaryRect: Offset.zero & layoutInfo.overlaySize,
           config: widget.config,
-          child: widget.overlayBuilder(context, layoutInfo.childSize),
+          child: IgnorePointer(
+            ignoring: leaving,
+            child: ExcludeSemantics(
+              excluding: leaving,
+              child: ExcludeFocus(
+                excluding: leaving,
+                child: Grows(
+                  presence: _presence,
+                  from: () => Grows.placeOf(this.context),
+                  child: shown,
+                ),
+              ),
+            ),
+          ),
         );
       },
     );

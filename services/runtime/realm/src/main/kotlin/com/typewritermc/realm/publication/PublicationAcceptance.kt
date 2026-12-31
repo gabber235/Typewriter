@@ -146,7 +146,8 @@ internal interface PublicationAcceptance {
  *
  * Captured checks run against that view, independently of editor finding freshness. Every resource must have
  * complete structure and a concrete native binding that can construct it; intrinsic set and map uniqueness
- * is also checked. Findings carry the original expectations needed to relate them to later working values.
+ * is also checked. Findings carry the original expectations needed to relate them to later working values. What is only
+ * for authors never reaches the game, so nothing about it is assessed.
  * Assessment itself neither stores compiled blobs nor selects a publication.
  */
 internal class AuthoringAcceptance(
@@ -165,6 +166,10 @@ internal class AuthoringAcceptance(
     override suspend fun evaluate(capture: AuthoringLease): CapturedAssessment {
         val snapshot = capture
         return run {
+            val forAuthors =
+                snapshot.root.resources
+                    .filterValues { it.isAuthoringOnly(snapshot.root.catalog.checked) }
+                    .keys
             val report = checks.evaluateCapture(snapshot.root)
             val evidence = linkedMapOf<DiagnosticId, DiagnosticEvidence>()
             val findings =
@@ -195,7 +200,7 @@ internal class AuthoringAcceptance(
                                 else -> {
                                     unknownVariant(outcome)
                                 }
-                            }
+                            }.filterNot { it.primary?.resource in forAuthors }
                         emitted.forEach { finding ->
                             evidence[finding.id] =
                                 DiagnosticEvidence(
@@ -207,7 +212,7 @@ internal class AuthoringAcceptance(
                     }.toMutableList()
             val resources = linkedMapOf<ResourceId, ResourceReadiness>()
             val checkFindings = findings.toList()
-            snapshot.root.resources.forEach { (id, record) ->
+            snapshot.root.resources.filterKeys { it !in forAuthors }.forEach { (id, record) ->
                 val firstFinding = findings.size
 
                 fun blocked() {

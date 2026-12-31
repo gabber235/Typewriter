@@ -1,7 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 const _commands = [
-  ItemCommands.showDetails,
+  ItemCommands.delete,
   ItemCommands.create,
   FieldCommands.togglePicker,
   FieldCommands.favoriteColor,
@@ -9,7 +9,7 @@ const _commands = [
 ];
 
 /// The action "Action [i]" of priority [i], each on a command of its own,
-/// running [onInvoke]. Action 0 answers E and action 1 answers N.
+/// running [onInvoke]. Action 0 answers D and action 1 answers N.
 ActionShortcut numberedAction(int i, {ActionInvoke? onInvoke}) {
   return ActionShortcut(
     command: _commands[i],

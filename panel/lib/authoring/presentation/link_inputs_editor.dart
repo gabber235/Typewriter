@@ -36,7 +36,6 @@ final class LinkInputsEditor extends StatelessWidget {
       title: "Fills in",
       values: values,
       rows: document.linkInputsAt(link),
-      hintOf: (input, type) => input.needed ? "$type, needed" : type,
       scope: scope,
       document: document,
       edit: edit,
@@ -53,11 +52,11 @@ final class FilledInputsEditor extends StatelessWidget {
     required this.title,
     required this.values,
     required this.rows,
-    required this.hintOf,
     required this.scope,
     required this.document,
     required this.edit,
     required this.prepareValue,
+    this.whenOpen,
     super.key,
   });
 
@@ -69,8 +68,9 @@ final class FilledInputsEditor extends StatelessWidget {
   final skir.ValueLocation values;
   final List<LinkInput> rows;
 
-  /// What an open input says about itself, given the name of its type.
-  final String Function(EntryInput input, String type) hintOf;
+  /// What it means that nothing is filled in for an input, when that is fine.
+  /// Without it a needed input is still to be filled in.
+  final String? whenOpen;
   final PortablePresentationScope scope;
   final AuthoringDocument document;
   final RealmEditingBinding? edit;
@@ -84,7 +84,7 @@ final class FilledInputsEditor extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space3,
       children: [
         SectionTitle(title: title),
         for (final row in rows)
@@ -134,10 +134,11 @@ final class FilledInputsEditor extends StatelessWidget {
             ),
           ),
         ),
-        IconButton(
-          tooltip: "Clear $label",
+        Button.icon(
+          label: "Clear $label",
+          size: ButtonSize.small,
+          icon: const Icon(Icons.close_rounded),
           onPressed: _editable ? () => edit!.clearInput(values, item) : null,
-          icon: const Icon(Icons.close),
         ),
       ],
     );
@@ -145,25 +146,24 @@ final class FilledInputsEditor extends StatelessWidget {
 
   Widget _open(BuildContext context, EntryInput input) {
     final prepare = prepareValue;
-    return Column(
+    return Row(
       key: ValueKey(input.key),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space1,
+      spacing: context.spacing.space2,
       children: [
-        OutlinedButton.icon(
+        Expanded(
+          child: EntryInputHeading(
+            input: input,
+            document: document,
+            open: input.needed && whenOpen == null ? "Still to fill in" : null,
+            about: whenOpen,
+          ),
+        ),
+        FillInButton(
+          about: input.name,
           onPressed: _editable && prepare != null && input.type != null
               ? () => edit!.fillIn(values, input, prepareValue: prepare)
               : null,
-          icon: const Icon(Icons.add),
-          label: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text("Fill in ${input.name}"),
-          ),
         ),
-        Text(switch (_typeOf(input)) {
-          final type? => hintOf(input, type),
-          null => "This input has no type yet",
-        }, style: context.theme.textTheme.bodySmall),
       ],
     );
   }

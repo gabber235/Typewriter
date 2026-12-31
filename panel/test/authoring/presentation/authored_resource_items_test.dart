@@ -226,7 +226,7 @@ void main() {
 
       await panel.pressShifted(LogicalKeyboardKey.f10);
       await panel.menu.chooseWithKeyboard("Move to");
-      await panel.submitOperationForm("destination", fixture.destination.value);
+      await panel.submitOperationForm("Destination", fixture.destination.value);
 
       expect(
         fixture.workspace.document.relations.children[fixture.destination],
@@ -278,7 +278,7 @@ void main() {
 
     await panel.pressShifted(LogicalKeyboardKey.f10);
     await panel.menu.chooseWithKeyboard("Link with");
-    await panel.submitOperationForm("target", fixture.target.value);
+    await panel.submitOperationForm("Target", fixture.target.value);
 
     final link = fixture.workspace.document.links.singleWhere(
       (link) => link.contract == fixture.triggerRelation,

@@ -25,7 +25,7 @@ void main() {
         _book,
         _page,
       });
-      workspace.discard((result as EditStaged).group);
+      workspace.workspace.discard((result as EditStaged).group);
       expect(workspace.document.entry(_page), isNotNull);
     },
   );

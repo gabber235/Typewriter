@@ -237,11 +237,8 @@ void main() {
       saved.resource(page)!.authoredField("elements")!.authoredItems,
       hasLength(1),
     );
-    // Every created resource also joins the single store.
-    expect(
-      saved.relations.children[fixture.store],
-      unorderedEquals([entry.id, page, book]),
-    );
+    // The Book joins the single store.
+    expect(saved.relations.children[fixture.store], [book]);
   });
 
   testWidgets(
@@ -313,64 +310,41 @@ void main() {
     },
   );
 
-  testWidgets("an ordinary required reference can create its target", (
+  for (final (type, field) in [("Report", "reviewer"), ("A", "b")]) {
+    testWidgets("the $field of a new $type is no place and starts open, "
+        "without a question", (tester) async {
+      final fixture = ResourceCreationFixture();
+      final request = fixture.request(type);
+      final panel = await tester.pumpPanel(adaServing(fixture.document()));
+
+      final creation = await panel.create(request);
+
+      expect(creation.error, isNull);
+      expect(creation.created?.resourceId, request.id);
+      expect(
+        (await panel.savedAfter()).resource(request.id)!.authoredField(field),
+        skir.DataValue.unfilled,
+        reason: "the inspector shows what is missing",
+      );
+    });
+  }
+
+  testWidgets("a value of several kinds starts open, without a question", (
     tester,
   ) async {
-    final fixture = ResourceCreationFixture();
+    final fixture = ResourceCreationFixture(abstractReport: true);
     final report = fixture.request("Report");
     final panel = await tester.pumpPanel(adaServing(fixture.document()));
 
     final creation = await panel.create(report);
-    await panel.search.result("Create Book").tap();
 
     expect(creation.error, isNull);
-    final saved = await panel.savedAfter();
-    final link = fixture.authoredLinks(saved).single;
-    expect(link.contract.value, "review");
-    expect(link.first, report.id);
-    expect(saved.resource(link.second), isNotNull);
+    expect(creation.created?.resourceId, report.id);
+    expect(
+      (await panel.savedAfter()).resource(report.id)!.authoredField("payload"),
+      skir.DataValue.unfilled,
+    );
   });
-
-  testWidgets("a pending ancestor closes an ordinary reference cycle", (
-    tester,
-  ) async {
-    final fixture = ResourceCreationFixture();
-    final a = fixture.request("A");
-    final panel = await tester.pumpPanel(adaServing(fixture.document()));
-
-    final creation = await panel.create(a);
-    await panel.search.result("Create B").tap();
-    await panel.search.result("A").tap();
-
-    expect(creation.error, isNull);
-    final saved = await panel.savedAfter();
-    final b = saved.linkTarget(a.id, "b")!;
-    expect(saved.linkTarget(b, "a"), a.id);
-  });
-
-  testWidgets(
-    "a selected concrete form resolves its nested required reference",
-    (tester) async {
-      final fixture = ResourceCreationFixture(abstractReport: true);
-      final report = fixture.request("Report");
-      final panel = await tester.pumpPanel(adaServing(fixture.document()));
-
-      final creation = await panel.create(report);
-      await panel.search.result("EmailDelivery").tap();
-      await panel.search.result("Create Book").tap();
-
-      expect(creation.error, isNull);
-      expect(creation.created?.resourceId, report.id);
-      final saved = await panel.savedAfter();
-      final recipient = saved
-          .resource(report.id)!
-          .authoredField("payload")!
-          .authoredField("recipient")!
-          .authoredLink!;
-      expect(saved.resource(recipient.target.resource), isNotNull);
-      expect(fixture.authoredLinks(saved), hasLength(1));
-    },
-  );
 
   testWidgets("a new element is created about the event the creator picks", (
     tester,
@@ -382,6 +356,8 @@ void main() {
     final creation = await panel.create(element);
     // Two entries can be about a block break, and the row names which it is.
     await panel.queryBar.type("Cancelable entry");
+    await tester.pump(const Duration(milliseconds: 300));
+    await panel.settle();
     await panel.search.result("On block break").tap();
 
     expect(creation.error, isNull);

@@ -16,7 +16,7 @@ final class BoundChord {
 /// command for as long as the choice stands. Only the choices are kept, so a
 /// default returns by itself, and a default of a later version never clashes.
 final class KeyBindings {
-  const KeyBindings([this.custom = const {}]);
+  KeyBindings([this.custom = const {}]);
 
   /// The keys the user chose, by [Command.id]. An empty list means no key.
   final Map<String, List<KeyChord>> custom;
@@ -59,7 +59,9 @@ final class KeyBindings {
         BoundChord(chord),
     ],
     FixedKeys(:final chords) => [for (final chord in chords) BoundChord(chord)],
-    final DirectionKeys keys => _directions(command, keys),
+    final DirectionKeys keys => _directions[command] ??= List.unmodifiable(
+      _findDirections(command, keys),
+    ),
     NumberKeys(:final primary, :final count) => [
       for (var index = 0; index < count; index++)
         BoundChord(
@@ -71,6 +73,11 @@ final class KeyBindings {
         ),
     ],
   };
+
+  /// What [event] means for [command], or null when it is another key.
+  BoundChord? read(Command command, KeyEvent event) =>
+      boundChordsOf(command)
+          .firstWhereOrNull((bound) => bound.chord.accepts(event));
 
   /// What a key hint shows for [command], one entry per way to press it.
   ///
@@ -104,10 +111,15 @@ final class KeyBindings {
     LogicalKeyboardKey.arrowRight,
   };
 
+  /// The direction keys found so far. Finding them compares the keys of all
+  /// commands, and every context menu asks for them again whenever a person
+  /// stops typing.
+  final _directions = <Command, List<BoundChord>>{};
+
   /// Follows the direction keys, except where a combination already belongs to
   /// a command of its own or to the browser. Control with K opens search
   /// outside Apple platforms, for example.
-  List<BoundChord> _directions(Command command, DirectionKeys keys) {
+  List<BoundChord> _findDirections(Command command, DirectionKeys keys) {
     final taken = [
       for (final other in allCommands)
         if (other is! DirectionCommand && other.worksAlongside(command))
@@ -135,6 +147,7 @@ final class KeyBindings {
           chord.key,
           control: keys.control,
           alt: keys.alt,
+          shift: keys.shift,
           optionalShift: keys.optionalShift,
         ),
     ];
@@ -167,11 +180,27 @@ CommandMode activeCommandMode(Ref ref) => CommandMode.normal;
 extension FixedCommandX on Command {
   /// What [event] means for this command, or null when it is another key.
   ///
-  /// Only for commands whose keys the user cannot change.
+  /// Only for commands whose keys the user cannot change. Read others with
+  /// [readIn].
   BoundChord? read(KeyEvent event) {
-    assert(keys is! EditableKeys, "$id has keys the user may change.");
-    return const KeyBindings()
-        .boundChordsOf(this)
-        .firstWhereOrNull((bound) => bound.chord.accepts(event));
+    assert(switch (keys) {
+      EditableKeys() || DirectionKeys(arrowsOnly: false) => false,
+      _ => true,
+    }, "$id has keys the user may change.");
+    return KeyBindings().read(this, event);
   }
+
+  /// What [event] means for this command with the keys it has right now.
+  BoundChord? readIn(BuildContext context, KeyEvent event) =>
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(keyBindingsProvider).read(this, event);
+
+  /// Whether a key of this command is down right now.
+  bool get isPressed => HardwareKeyboard.instance.logicalKeysPressed.any(
+    (key) => KeyBindings()
+        .chordsOf(this)
+        .any((chord) => chord.activators().any((own) => own.trigger == key)),
+  );
 }

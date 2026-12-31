@@ -113,11 +113,7 @@ void main() {
           replacePrefix ? findsOneWidget : findsNothing,
         );
         expect(visibleTextFields(), hasLength(replacePrefix ? 2 : 1));
-        expect(
-          find.text("First"),
-          replacePrefix ? findsOneWidget : findsNothing,
-        );
-        expect(find.text("Second"), findsOneWidget);
+        expect(visibleFieldValues(), [if (replacePrefix) "First", "Second"]);
         expect(tester.takeException(), isNull);
       },
     );

@@ -115,6 +115,11 @@ val FormulaCompletionsTest by testSuite {
         labels("nowhere.|").shouldBeEmpty()
     }
 
+    test("a function says what it gives where its author wrote that down") {
+        offered("items.firstO|").single().about shouldBe "The first item, or null when there is none."
+        offered("doub|").single { it.label == "double" }.about shouldBe null
+    }
+
     test("a member completes to the variables kept for what stands before it") {
         val coins = WorldResource("coins", int, keys = mapOf("protagonist" to player))
         val friendship = WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player))

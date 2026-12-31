@@ -45,8 +45,11 @@ void main() {
       await tester.pumpPanel(
         const [],
         at: PanelLocation.component(
-          AdaptiveChoiceControl<String>(
-            choices: choices,
+          ChoiceControl<String>(
+            choices: [
+              for (final MapEntry(:key, :value) in choices.entries)
+                Choice(value: key, label: value),
+            ],
             selected: selected,
             defaultValue: preferred,
             enabled: enabled,
@@ -72,8 +75,11 @@ void main() {
         at: PanelLocation.component(
           ValueListenableBuilder(
             valueListenable: choices,
-            builder: (context, choices, _) => AdaptiveChoiceControl<String>(
-              choices: choices,
+            builder: (context, choices, _) => ChoiceControl<String>(
+              choices: [
+                for (final MapEntry(:key, :value) in choices.entries)
+                  Choice(value: key, label: value),
+              ],
               selected: changes.lastOrNull,
               onSelected: changes.add,
             ),

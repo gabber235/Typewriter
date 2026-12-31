@@ -1,24 +1,21 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Presents a watched list, and [actions] after it, as one section of results.
+/// Presents a watched list as results.
 ///
 /// It lists everything and leaves filtering to a decorator, such as
 /// [RankedSearchSourceX.ranked]. While the list reloads, its earlier results
 /// stay as stale ones. A failure is shown beside them.
 final class ListedSearchSource<T> implements SearchSource {
   ListedSearchSource({
-    required this.id,
     required this.title,
     required this.items,
     required this.resultOf,
-    this.actions = const [],
   });
 
-  final String id;
+  /// What the list is called where it could not be read.
   final String title;
   final ValueListenable<AsyncValue<List<T>>> items;
   final SearchResult Function(T item) resultOf;
-  final List<SearchResult> actions;
 
   final _snapshots = BehaviorSubject<SearchSourceSnapshot>.seeded(
     SearchSourceSnapshot.loading(),
@@ -41,11 +38,6 @@ final class ListedSearchSource<T> implements SearchSource {
 
   void _emit() {
     final current = items.value;
-    final results = [
-      for (final item in current.value ?? <T>[])
-        resultOf(item).copyWith(isStale: current.isLoading),
-      ...actions,
-    ];
     _snapshots.add(
       SearchSourceSnapshot(
         status: switch (current) {
@@ -54,19 +46,15 @@ final class ListedSearchSource<T> implements SearchSource {
           _ => SearchSourceStatus.ready,
         },
         nodes: [
-          if (results.isNotEmpty)
-            SearchNode.section(
-              id: id,
-              title: title,
-              children: [
-                for (final result in results) SearchNode.result(result: result),
-              ],
+          for (final item in current.value ?? <T>[])
+            SearchNode.result(
+              result: resultOf(item).copyWith(isStale: current.isLoading),
             ),
         ],
         errorSummaries: [
           if (current case AsyncError(:final error))
             SearchErrorSummary(
-              id: "${id}_search_error",
+              id: "${title.toLowerCase()}_search_error",
               message: error.toString(),
               severity: SearchErrorSeverity.error,
               sourceLabel: title,
@@ -75,13 +63,6 @@ final class ListedSearchSource<T> implements SearchSource {
       ),
     );
   }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => SearchPreviewRequestResult.error(
-    message: "$title have no separate preview",
-  );
 
   @override
   void dispose() {

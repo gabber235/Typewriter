@@ -50,16 +50,22 @@ abstract class WorkEntryState with _$WorkEntryState {
     required String label,
     required String phase,
     @Default([]) List<WorkFact> details,
-    @Default(false) bool retained,
     @Default(false) bool hasWork,
     @Default(false) bool canSave,
     @Default(false) bool canDiscard,
     @Default(false) bool canRetry,
     @Default(false) bool canReview,
+
+    /// Whether leaving the account or the organization loses it, which a person
+    /// is asked about first. Without [hasWork] that is all it does, for a draft
+    /// that a page tells about by itself.
     @Default(false) bool blocksNavigation,
     @Default(false) bool saving,
     @Default(false) bool needsAttention,
     @Default(false) bool needsInput,
+
+    /// The last request that carried this work. What became of it shows here.
+    Object? submission,
     @Default(LocalWorkDestinationState.unavailable)
     LocalWorkDestinationState destination,
   }) = _WorkEntryState;
@@ -84,6 +90,9 @@ abstract class LocalWorkSubmissionState with _$LocalWorkSubmissionState {
     required String label,
     required LocalWorkSubmissionPhase phase,
     @Default({}) Set<Object> resources,
+
+    /// How a person finds out whether it landed.
+    String? check,
   }) = _LocalWorkSubmissionState;
   const LocalWorkSubmissionState._();
   bool get sending => phase is ActiveLocalWorkSubmission;
@@ -101,6 +110,11 @@ abstract class LocalWorkSubmissionState with _$LocalWorkSubmissionState {
       true,
     _ => false,
   };
+
+  /// Whether what the person did may be missing on the server, so that nothing
+  /// is left of it once this is dismissed.
+  bool get mayBeLost =>
+      canReplay || result == LocalWorkSubmissionResult.uncertain;
   String? get message => switch (phase) {
     UncertainLocalWorkSubmission(:final message) => message,
     SettledLocalWorkSubmission(

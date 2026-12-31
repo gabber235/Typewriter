@@ -1,6 +1,12 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_workspace/support/film/film.dart";
+import "package:widgetbook_workspace/support/film/film_stage.dart";
+import "package:widgetbook_workspace/support/film/film_time.dart";
+import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story_keyboard.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
 
 /// The real panel over a world built from [traits], opened [at] a location,
 /// as a Widgetbook story.
@@ -9,20 +15,44 @@ import "package:widgetbook/widgetbook.dart";
 /// widget test pumps. The world lives as long as the story's knobs keep their
 /// values, so clicks through a story (saves, creations, failures) stay in its
 /// doubles; changing a knob, or the Widgetbook theme, starts a fresh world.
+/// To go from one state to another in the same world, use [states].
 ///
-/// Rive animations play in the browser and render as empty boxes in story
-/// tests. The Widgetbook theme chooses the appearance unless [traits] set one. A
+/// The Widgetbook theme chooses the appearance unless [traits] set one. A
 /// window trait renders the panel at that window's size, scaled down when
-/// the preview is smaller. The stage never reports its routes to the browser,
+/// the preview is smaller, until someone picks a viewport. The stage never reports its routes to the browser,
 /// so Widgetbook keeps its own address.
 class Story extends HookWidget {
-  const Story(this.traits, {this.at, super.key});
+  const Story(
+    this.traits, {
+    this.at,
+    this.presses = const [],
+    this.states,
+    this.film,
+    super.key,
+  });
 
   /// The sources of the world, such as `signedIn(ada, organization: acme)`.
   final List<Trait> traits;
 
   /// Where the panel opens; null opens the world's home.
   final PanelLocation? at;
+
+  /// What the story presses once the panel shows, so a menu, popup or dialog
+  /// starts open. See [StoryKnobs.startsOpen].
+  final List<Press> presses;
+
+  /// What the running world can go between, with a button for each below the
+  /// panel. A knob cannot do this: Widgetbook builds the whole story again for
+  /// every knob that changes, so the change itself never shows.
+  final WorldStates? states;
+
+  /// How long the story moves by itself, for a bar below the panel that goes to
+  /// any moment of it.
+  final Film? film;
+
+  /// How often the running services of a story report in, well within the time
+  /// the panel lets one be silent. A story may stay open for hours.
+  static const _reportsEvery = Duration(seconds: 30);
 
   @override
   Widget build(BuildContext context) {
@@ -31,15 +61,17 @@ class Story extends HookWidget {
     final darkTheme =
         !setsAppearance && Theme.of(context).brightness == Brightness.dark;
     // A new story, knob value or theme starts a new world.
-    final identity =
-        "${widgetbook?.path}?${widgetbook?.queryParams["knobs"]}&dark=$darkTheme";
-    final world = useMemoized(() {
-      final world = World.build([
-        ...traits,
-        if (darkTheme) dark,
-        // A browser runs the real Rive runtime; a test runner has none.
-        if (kIsWeb) liveAnimations,
-      ]);
+    final knobs = FieldCodec.decodeQueryGroup(widgetbook?.queryParams["knobs"]);
+    final identity = "${widgetbook?.path}?$knobs&dark=$darkTheme";
+    // It starts after a frame without a panel. While the one before it still
+    // stands, no provider may change during a build, and both would use what
+    // the story shares between them, such as a scroll controller.
+    // Widgetbook also builds a story again without a new world. Then the
+    // buttons still have to be those of the world that runs.
+    final shown =
+        useState<({String identity, World world, WorldStates? states})?>(null);
+    World build() {
+      final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
       world.container
@@ -48,10 +80,69 @@ class Story extends HookWidget {
             initialRouteInformation: RouteInformation(uri: Uri.parse("/")),
             neglectWhen: (_) => true,
           );
-      return world;
-    }, [identity]);
-    final stage = PanelStage.world(world, at: at, key: ValueKey(identity));
-    if (!traits.any((trait) => trait.slot == Slot.window)) return stage;
+      return world..start();
+    }
+
+    // Who wants no motion sees one picture, and a test has its own clock.
+    final time = MediaQuery.disableAnimationsOf(context)
+        ? null
+        : FilmTime.maybe;
+    final filmed = film != null && time != null;
+    void start(WorldStates? states) {
+      final world = build();
+      shown.value = (identity: identity, world: world, states: states);
+    }
+
+    useEffect(() {
+      if (filmed) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) start(this.states);
+      });
+      return null;
+    }, [identity, filmed]);
+    final (world, states) = switch (shown.value) {
+      final it? when it.identity == identity => (it.world, it.states),
+      _ => (null, null),
+    };
+    useEffect(() {
+      if (world == null) return null;
+      final reports = Timer.periodic(_reportsEvery, (_) {
+        world.reportServices();
+      });
+      return reports.cancel;
+    }, [world]);
+    Widget panelOver(World world) => PressedAtStart(
+      key: ValueKey(identity),
+      presses: presses,
+      child: StoryKeyboard(child: PanelStage.world(world, at: at)),
+    );
+    if (film case final film? when filmed) {
+      return FilmStage(
+        key: ValueKey(identity),
+        film: film,
+        time: time,
+        buildWorld: build,
+        builder: panelOver,
+      );
+    }
+    if (world == null) return const SizedBox.expand();
+    final panel = panelOver(world);
+    final stage = switch (states) {
+      final states? => Column(
+        children: [
+          Expanded(child: panel),
+          WorldSwitchboard(world: world, states: states),
+        ],
+      ),
+      null => panel,
+    };
+    // A viewport chosen in Widgetbook is the window. Drawing one of its own
+    // inside of that would show the panel at neither size.
+    final viewport = widgetbook?.queryParams["viewport"];
+    final chosen = viewport != null && !viewport.contains("None");
+    if (chosen || !traits.any((trait) => trait.slot == Slot.window)) {
+      return stage;
+    }
     return FittedBox(
       child: SizedBox.fromSize(
         size: world.window,
@@ -80,6 +171,11 @@ extension StoryKnobs on KnobsBuilder {
     );
     return options[chosen]!;
   }
+
+  /// The Open knob, on at first: what [presses] opens then shows at once.
+  /// Turned off, the story starts the way the panel does.
+  List<Press> startsOpen(List<Press> presses) =>
+      boolean(label: "Open", initialValue: true) ? presses : const [];
 
   /// The seed story data is generated from; another seed reshuffles it, the
   /// same seed shows the same data on every reload.

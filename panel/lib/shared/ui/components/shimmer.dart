@@ -1,330 +1,494 @@
+import "dart:ui" as ui;
+
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Creates the theme derived gradient used by [Shimmer].
+/// Shows the shapes of [child] while what it needs is still loading.
 ///
-/// Explicit colors override the corresponding theme colors. The gradient is
-/// translated by [ShimmerState] while at least one descendant is registered.
-LinearGradient createShimmerGradient(
-  BuildContext context, {
-  Color? baseColor,
-  Color? highlightColor,
-}) {
-  baseColor ??= Color.alphaBlend(
-    Theme.of(context).inputDecorationTheme.fillColor ??
-        Theme.of(context).colorScheme.surfaceContainerLowest,
-    Theme.of(context).scaffoldBackgroundColor,
-  );
-  highlightColor ??= Theme.of(context).colorScheme.surfaceContainerLowest;
-
-  return LinearGradient(
-    colors: [baseColor, highlightColor, baseColor],
-    stops: const [0.1, 0.3, 0.4],
-    begin: const Alignment(-1.0, -0.3),
-    end: const Alignment(1.0, 0.3),
-    tileMode: TileMode.clamp,
-  );
-}
-
-class _SlidingGradientTransform extends GradientTransform {
-  const _SlidingGradientTransform({required this.slidePercent});
-
-  final double slidePercent;
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    return Matrix4.translationValues(bounds.width * slidePercent, 0.0, 0.0);
-  }
-}
-
-/// Owns one shimmer timeline shared by registered loading descendants.
+/// Give it the real widget, filled with made up content. Its shapes then always
+/// match what takes their place, also after someone changes that widget. A light
+/// runs over all of it, and another one stays with the pointer.
 ///
-/// Wrap a loading region with this widget, then use [ShimmerLoading] for each
-/// placeholder that should move with the same gradient. The animation stops
-/// when no loading descendant remains registered, and never runs while the
-/// user asked the platform to reduce motion.
-class Shimmer extends StatefulWidget {
-  const Shimmer({super.key, this.linearGradient, this.child});
+/// The first moment shows nothing, since most things load faster than anyone
+/// can look. Where shapes stood already, it goes on with those. A [StateSwitch]
+/// turns it into what loaded.
+class Shimmer extends HookWidget implements WaitingCover {
+  const Shimmer({
+    required this.label,
+    required this.child,
+    this.fades = false,
+    super.key,
+  });
 
-  /// Finds the nearest shimmer owner without creating a dependency.
-  static ShimmerState? of(BuildContext context) {
-    return context.findAncestorStateOfType<ShimmerState>();
-  }
+  /// What is loading, for a screen reader.
+  final String label;
+  final Widget child;
 
-  /// Gradient to translate. When absent, [createShimmerGradient] is used.
-  final LinearGradient? linearGradient;
+  /// Whether it gets fainter towards the end of its place, for a list of which nobody knows
+  /// yet how long it is.
+  final bool fades;
 
-  /// Loading subtree whose descendants may register with this shimmer.
-  final Widget? child;
-
-  @override
-  ShimmerState createState() => ShimmerState();
-}
-
-/// State and geometry registry for a [Shimmer] owner.
-///
-/// Registered descendants contribute their bounds so separate placeholders
-/// share one coordinate space. The state also owns the animation controller
-/// and disposes it with the widget.
-class ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
-  late AnimationController _shimmerController;
-  int _listenerCount = 0;
-  bool _reducedMotion = false;
-  final Map<Object, Rect> _childBounds = {};
-
-  @override
-  void initState() {
-    super.initState();
-
-    _shimmerController = AnimationController.unbounded(vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _shimmerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _syncAnimation();
-  }
-
-  void _addListener() {
-    _listenerCount++;
-    _syncAnimation();
-  }
-
-  void _removeListener() {
-    _listenerCount--;
-    _syncAnimation();
-  }
-
-  /// Moves the gradient while a placeholder is registered, unless the user
-  /// asked for reduced motion; then the placeholders stay still.
-  void _syncAnimation() {
-    if (_listenerCount > 0 && !_reducedMotion) {
-      if (!_shimmerController.isAnimating) {
-        _shimmerController.repeat(min: -0.5, max: 1.5, period: 1000.ms);
-      }
-    } else {
-      _shimmerController.stop();
-    }
-  }
-
-  /// Current gradient, translated to the shared animation position.
-  LinearGradient get gradient {
-    final baseGradient =
-        widget.linearGradient ?? createShimmerGradient(context);
-    return LinearGradient(
-      colors: baseGradient.colors,
-      stops: baseGradient.stops,
-      begin: baseGradient.begin,
-      end: baseGradient.end,
-      transform: _SlidingGradientTransform(
-        slidePercent: _shimmerController.value,
-      ),
-    );
-  }
-
-  void _registerChild(Object key, Rect bounds) {
-    _childBounds[key] = bounds;
-  }
-
-  void _unregisterChild(Object key) {
-    _childBounds.remove(key);
-  }
-
-  Rect? get _computedBounds {
-    if (_childBounds.isEmpty) return null;
-
-    var left = double.infinity;
-    var top = double.infinity;
-    var right = double.negativeInfinity;
-    var bottom = double.negativeInfinity;
-
-    for (final rect in _childBounds.values) {
-      left = rect.left < left ? rect.left : left;
-      top = rect.top < top ? rect.top : top;
-      right = rect.right > right ? rect.right : right;
-      bottom = rect.bottom > bottom ? rect.bottom : bottom;
-    }
-
-    return Rect.fromLTRB(left, top, right, bottom);
-  }
-
-  /// Bounds covering all registered descendants, or the owner size.
-  Size get effectiveSize {
-    final computedBounds = _computedBounds;
-    if (computedBounds != null) {
-      return computedBounds.size;
-    }
-    return size;
-  }
-
-  /// Top left of the shared descendant bounds, or zero without registrations.
-  Offset get effectiveOffset {
-    final computedBounds = _computedBounds;
-    if (computedBounds != null) {
-      return computedBounds.topLeft;
-    }
-    return Offset.zero;
-  }
-
-  /// Whether the owner render object has completed layout.
-  bool get isSized =>
-      (context.findRenderObject() as RenderBox?)?.hasSize ?? false;
-
-  /// The laid out size of the owner render object.
-  Size get size => (context.findRenderObject()! as RenderBox).size;
-
-  /// Converts [descendant]'s local [offset] into shimmer coordinates.
-  Offset getDescendantOffset({
-    required RenderBox? descendant,
-    Offset offset = Offset.zero,
-  }) {
-    if (descendant == null) return offset;
-    final shimmerBox = context.findRenderObject() as RenderBox?;
-    return descendant.localToGlobal(offset, ancestor: shimmerBox);
-  }
-
-  /// Notifies consumers whenever the shared shimmer position changes.
-  Listenable get shimmerChanges => _shimmerController;
+  /// Whether what is built here is only read for its shapes, so it needs no
+  /// pictures from the internet.
+  static bool shapesOnly(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ShapesOnly>() != null;
 
   @override
   Widget build(BuildContext context) {
-    return widget.child ?? const SizedBox();
+    final scope = LayerScope.maybeOf(context);
+    final light = useShimmer(startsAt: () => scope?.shapesBefore ?? 0)
+      ..holds = scope != null && scope.isCover && scope.leaving;
+    scope?.shapesAre(() => light.presence);
+    final pointer = usePointerLight();
+    return pointer.follow(
+      _Bones(
+        look: _BoneLook(
+          ink: Surface.foregroundOf(context),
+          surface: Surface.colorOf(context),
+          light: light,
+          pointer: pointer,
+          fades: fades,
+          front: LayerScope.coverOf(context)?.front,
+          label: "Loading $label",
+          direction: Directionality.of(context),
+        ),
+        child: _Still(child: child),
+      ),
+    );
   }
 }
 
-/// Applies the nearest [Shimmer] gradient to [child].
-///
-/// The child should contain shapes with solid colors that will be
-/// replaced by the shimmer gradient. Without a laid out [Shimmer] ancestor,
-/// this renders an empty placeholder. The registered owner is captured at
-/// mount and must remain stable for the loading widget's lifetime.
-class ShimmerLoading extends HookWidget {
-  const ShimmerLoading({required this.child, super.key});
+/// The shapes of [child] at rest: what could be here, but is not. Only the
+/// pointer brings light.
+class Ghost extends HookWidget {
+  const Ghost({required this.child, super.key});
 
-  /// Placeholder subtree whose solid colors receive the animated gradient.
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final shimmerChanges = useState<Listenable?>(null);
-    final childKey = useMemoized(Object.new, []);
-
-    useEffect(() {
-      final shimmer = Shimmer.of(context);
-      if (shimmer != null) {
-        shimmer._addListener();
-        shimmerChanges.value = shimmer.shimmerChanges;
-        return shimmer._removeListener;
-      }
-      return null;
-    }, []);
-
-    useEffect(() {
-      final shimmer = Shimmer.of(context);
-      if (shimmer != null) {
-        return () => shimmer._unregisterChild(childKey);
-      }
-      return null;
-    }, [childKey]);
-
-    useListenable(shimmerChanges.value);
-
-    final shimmer = Shimmer.of(context);
-    if (shimmer == null || !shimmer.isSized) {
-      return const SizedBox();
-    }
-
-    final renderBox = context.findRenderObject() as RenderBox?;
-    final offsetWithinShimmer = shimmer.getDescendantOffset(
-      descendant: renderBox,
-    );
-
-    if (renderBox != null && renderBox.hasSize) {
-      final childBounds = Rect.fromLTWH(
-        offsetWithinShimmer.dx,
-        offsetWithinShimmer.dy,
-        renderBox.size.width,
-        renderBox.size.height,
-      );
-      shimmer._registerChild(childKey, childBounds);
-    }
-
-    final effectiveSize = shimmer.effectiveSize;
-    final effectiveOffset = shimmer.effectiveOffset;
-    final gradient = shimmer.gradient;
-    return ShaderMask(
-      blendMode: BlendMode.srcATop,
-      shaderCallback: (bounds) {
-        return gradient.createShader(
-          Rect.fromLTWH(
-            -offsetWithinShimmer.dx + effectiveOffset.dx,
-            -offsetWithinShimmer.dy + effectiveOffset.dy,
-            effectiveSize.width,
-            effectiveSize.height,
-          ),
-        );
-      },
-      child: child,
+    final pointer = usePointerLight();
+    final scope = LayerScope.coverOf(context)?..shapesAre(() => 1);
+    return pointer.follow(
+      _Bones(
+        look: _BoneLook(
+          ink: Surface.foregroundOf(context),
+          surface: Surface.colorOf(context),
+          pointer: pointer,
+          fades: true,
+          front: scope?.front,
+          direction: Directionality.of(context),
+        ),
+        child: _Still(child: child),
+      ),
     );
   }
 }
 
-/// A shaped loading placeholder that requires a [Shimmer] ancestor.
-class ShimmerBox extends HookWidget {
-  const ShimmerBox({
-    super.key,
-    this.width,
-    this.height,
-    this.shape,
-    this.color,
-  });
+/// Keeps what is only read for its shapes from moving or taking the keyboard.
+class _Still extends StatelessWidget {
+  const _Still({required this.child});
 
-  /// Creates a rectangular shimmer box with optional border radius.
-  ShimmerBox.rectangle({
-    super.key,
-    this.width,
-    this.height,
-    BorderRadius? borderRadius,
-    this.color,
-  }) : shape = RoundedRectangleBorder(
-         borderRadius: borderRadius ?? BorderRadius.circular(8),
-       );
-
-  /// Creates a circular shimmer box.
-  const ShimmerBox.circle({super.key, this.width, this.height, this.color})
-    : shape = const CircleBorder();
-
-  /// Creates a stadium shaped shimmer box.
-  const ShimmerBox.stadium({super.key, this.width, this.height, this.color})
-    : shape = const StadiumBorder();
-
-  final double? width;
-  final double? height;
-  final ShapeBorder? shape;
-  final Color? color;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context) => _ShapesOnly(
+    child: MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      child: TickerMode(enabled: false, child: ExcludeFocus(child: child)),
+    ),
+  );
+}
 
-    final baseColor = color ?? theme.colorScheme.surfaceContainerLowest;
+class _ShapesOnly extends InheritedWidget {
+  const _ShapesOnly({required super.child});
 
-    return ShimmerLoading(
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Material(
-          color: baseColor,
-          shape: shape ?? const RoundedRectangleBorder(),
-          child: Surface(color: baseColor, child: const SizedBox()),
+  @override
+  bool updateShouldNotify(_ShapesOnly oldWidget) => false;
+}
+
+/// Follows the light that runs over everything that is busy.
+///
+/// All of them follow the time of the frame, so they are always equally far.
+/// [startsAt] tells how visible it is in its first frame.
+ShimmerLight useShimmer({bool active = true, double Function()? startsAt}) {
+  final context = useContext();
+  final still = !active || MediaQuery.disableAnimationsOf(context);
+  final vsync = useSingleTickerProvider();
+  final light = useMemoized(ShimmerLight._)..startsAt = startsAt;
+  useEffect(() => light.dispose, [light]);
+  useEffect(() {
+    if (still) {
+      light._rest();
+      return null;
+    }
+    light._rests = false;
+    final ticker = vsync.createTicker(
+      (_) => light._moveTo(SchedulerBinding.instance.currentFrameTimeStamp),
+    )..start();
+    return ticker.dispose;
+  }, [still, light]);
+  return light;
+}
+
+/// How far the light is that runs over what is busy.
+final class ShimmerLight extends ChangeNotifier {
+  ShimmerLight._();
+
+  Duration? _since;
+  Duration? _now;
+
+  static const _round = Duration(milliseconds: 2100);
+
+  /// The part of a round in which the light runs. It is away for the rest.
+  static const _running = 0.78;
+  static const _quiet = Duration(milliseconds: 160);
+  static const _arrival = Duration(milliseconds: 260);
+
+  /// Which way it runs: to the right and a little down.
+  static final _way = Offset.fromDirection(0.32);
+
+  /// How visible it is in its first frame.
+  double Function()? startsAt;
+
+  /// Whether it gets no more visible than it is. What loaded this fast never
+  /// needed it.
+  bool get holds => _held != null;
+  set holds(bool holds) {
+    if (this.holds == holds) return;
+    final reached = presence;
+    _held = holds ? reached : null;
+    if (_now case final now? when !holds) _since = _sinceFor(reached, now);
+  }
+
+  double? _held;
+
+  /// When it must have started to be this visible [now].
+  static Duration _sinceFor(double presence, Duration now) =>
+      presence == 0 ? now : now - _quiet - _arrival * presence;
+
+  void _moveTo(Duration time) {
+    _since ??= _sinceFor(clampDouble(startsAt?.call() ?? 0, 0, 1), time);
+    _now = time;
+    notifyListeners();
+  }
+
+  void _rest() {
+    _rests = true;
+    _since = null;
+    _now = null;
+  }
+
+  /// Whether it stands still, so nothing of it comes later.
+  bool _rests = false;
+
+  /// How much of what is busy shows already.
+  double get presence =>
+      _held ??
+      switch ((_since, _now)) {
+        (final since?, final now?) => clampDouble(
+          (now - since - _quiet).inMicroseconds / _arrival.inMicroseconds,
+          0,
+          1,
         ),
-      ),
+        _ => _rests ? 1 : clampDouble(startsAt?.call() ?? 0, 0, 1),
+      };
+
+  /// How far the light has to go to cross [region].
+  double lengthOf(Rect region) =>
+      region.width * _way.dx + region.height * _way.dy;
+
+  static double _reachIn(double length) => clampDouble(length * 0.3, 60, 260);
+
+  /// Where the middle of the light is on its way over [region]. It starts
+  /// before the first corner and ends past the last one.
+  double middleOver(Rect region) {
+    final now = _now;
+    final length = lengthOf(region);
+    final reach = _reachIn(length);
+    if (now == null) return -reach;
+    final round =
+        now.inMicroseconds.remainder(_round.inMicroseconds) /
+        _round.inMicroseconds;
+    final share = Curves.easeInOutSine.transform(min(1, round / _running));
+    return lerpDouble(-reach, length + reach, share)!;
+  }
+
+  /// Where the edge of a front of light begins and ends that is [along] its way
+  /// over [region], from 0 to 1. It takes the way of the light that runs here.
+  static ({Offset from, Offset to}) frontOver(Rect region, double along) {
+    final length = region.width * _way.dx + region.height * _way.dy;
+    final reach = _reachIn(length);
+    final middle = lerpDouble(-reach, length + reach, along)!;
+    return (
+      from: region.topLeft + _way * (middle - reach),
+      to: region.topLeft + _way * (middle + reach),
     );
   }
+
+  /// The light in [ink] over [region]. It is as strong as [rest] wherever the
+  /// light is not, and [lit] in its middle. Null while there is no light.
+  ui.Shader? over(
+    Rect region,
+    Color ink, {
+    required double rest,
+    required double lit,
+  }) {
+    if (_now == null) return null;
+    final reach = _reachIn(lengthOf(region));
+    final middle = middleOver(region);
+    Color strong(double strength) => ink.withValues(alpha: ink.a * strength);
+    final soft = strong(lerpDouble(rest, lit, 0.5)!);
+    return ui.Gradient.linear(
+      region.topLeft + _way * (middle - reach),
+      region.topLeft + _way * (middle + reach),
+      [strong(rest), soft, strong(lit), soft, strong(rest)],
+      const [0, 0.28, 0.5, 0.72, 1],
+    );
+  }
+}
+
+@immutable
+final class _BoneLook {
+  _BoneLook({
+    required this.ink,
+    required this.surface,
+    required this.direction,
+    required this.fades,
+    required this.pointer,
+    this.light,
+    this.front,
+    this.label,
+  });
+
+  final Color ink;
+  final Color surface;
+  final TextDirection direction;
+  final bool fades;
+  final PointerLight pointer;
+  final ShimmerLight? light;
+
+  /// What brings or takes these shapes. They light up where it passes.
+  final (Animation<double>, LightSide)? front;
+  final String? label;
+
+  /// How strong the light at the pointer is, and how far it reaches.
+  static const _near = 0.42;
+  static const _reach = 190.0;
+
+  late final motion = Listenable.merge([light, pointer, front?.$1]);
+
+  /// The part of their strength that shapes lose down to the end of the place.
+  static const _faded = 0.6;
+
+  static const _ground = 0.045;
+  static const _rest = 0.1;
+  static const _lit = 0.36;
+
+  void paint(Canvas canvas, Rect region, RenderObject root) {
+    final presence = light?.presence ?? 1;
+    if (presence == 0 || region.isEmpty) return;
+    final bones = collectBones(root, surface: surface);
+    if (bones.isEmpty) return;
+    final shader = light?.over(region, ink, rest: _rest, lit: _lit);
+    final lit = Rect.fromCircle(center: pointer.at, radius: _reach);
+    final near = pointer.strength == 0 ? null : _nearLight();
+    final passing = _passing(region);
+    canvas
+      ..save()
+      ..clipRect(region);
+    for (final (:shape, :ground) in bones) {
+      if (!shape.outerRect.overlaps(region)) continue;
+      final strength =
+          presence *
+          (fades
+              ? 1 -
+                    _faded *
+                        clampDouble(
+                          (shape.center.dy - region.top) / region.height,
+                          0,
+                          1,
+                        )
+              : 1);
+      final paint = Paint();
+      if (ground) {
+        paint.color = ink.withValues(alpha: ink.a * _ground * strength);
+      } else if (shader != null) {
+        paint
+          ..shader = shader
+          ..color = ink.withValues(alpha: strength);
+      } else {
+        paint.color = ink.withValues(alpha: ink.a * _rest * strength);
+      }
+      canvas.drawRRect(shape, paint);
+      if (passing != null && !ground) {
+        canvas.drawRRect(
+          shape,
+          Paint()
+            ..shader = passing
+            ..color = ink.withValues(alpha: strength),
+        );
+      }
+      if (near == null || !shape.outerRect.overlaps(lit)) continue;
+      canvas.drawRRect(
+        shape,
+        Paint()
+          ..shader = near
+          // The light shows even where the shapes themselves are faint.
+          ..color = ink.withValues(
+            alpha: presence * (ground ? 0.3 : 0.4 + 0.6 * strength),
+          ),
+      );
+    }
+    canvas.restore();
+  }
+
+  /// The light at the front that passes over [region], or null without one.
+  ui.Shader? _passing(Rect region) {
+    final (presence, side) = front ?? (kAlwaysCompleteAnimation, null);
+    if (side == null || presence.value <= 0 || presence.value >= 1) return null;
+    final (:from, :to) = ShimmerLight.frontOver(
+      region,
+      LightSweep.wayOf(presence.value, side),
+    );
+    return ui.Gradient.linear(
+      from,
+      to + (to - from) * 0.5,
+      [
+        for (final share in const [0.0, 1.0, 0.0])
+          ink.withValues(alpha: ink.a * _near * share),
+      ],
+      const [0, 0.5, 1],
+    );
+  }
+
+  ui.Shader _nearLight() => ui.Gradient.radial(
+    pointer.at,
+    _reach,
+    [
+      for (final share in const [1.0, 0.62, 0.2, 0.0])
+        ink.withValues(alpha: ink.a * _near * pointer.strength * share),
+    ],
+    const [0, 0.32, 0.68, 1],
+  );
+
+  void describe(SemanticsConfiguration config) {
+    final label = this.label;
+    if (label == null) return;
+    config
+      ..isSemanticBoundary = true
+      ..label = label
+      ..textDirection = direction;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BoneLook &&
+      other.ink == ink &&
+      other.surface == surface &&
+      other.direction == direction &&
+      other.fades == fades &&
+      other.pointer == pointer &&
+      other.light == light &&
+      other.front == front &&
+      other.label == label;
+
+  @override
+  int get hashCode =>
+      Object.hash(ink, surface, direction, fades, pointer, light, front, label);
+}
+
+class _Bones extends SingleChildRenderObjectWidget {
+  const _Bones({required this.look, required super.child});
+
+  final _BoneLook look;
+
+  @override
+  _RenderBones createRenderObject(BuildContext context) => _RenderBones(look);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBones renderObject) =>
+      renderObject.look = look;
+}
+
+/// Paints the shapes of its child instead of the child.
+class _RenderBones extends RenderProxyBox {
+  _RenderBones(this._look);
+
+  _BoneLook _look;
+  _BoneLook get look => _look;
+  set look(_BoneLook value) {
+    if (_look == value) return;
+    if (attached) {
+      _look.motion.removeListener(markNeedsPaint);
+      value.motion.addListener(markNeedsPaint);
+    }
+    _look = value;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _look.motion.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _look.motion.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => false;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {}
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    _look.describe(config);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+    _look.paint(context.canvas, Offset.zero & size, this);
+    context.canvas.restore();
+  }
+}
+
+/// A made up list for a [Shimmer] or [Ghost], with as many rows as the place
+/// has room for.
+class SampleSliver extends StatelessWidget {
+  const SampleSliver({
+    required this.rowHeight,
+    required this.builder,
+    super.key,
+  });
+
+  /// About how high a row is, rather too low than too high.
+  final double rowHeight;
+
+  /// Builds the sliver with this many rows.
+  final Widget Function(BuildContext context, int rows) builder;
+
+  static const _most = 40;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, place) => CustomScrollView(
+      primary: false,
+      physics: const NeverScrollableScrollPhysics(),
+      slivers: [
+        builder(context, min(_most, (place.maxHeight / rowHeight).ceil())),
+      ],
+    ),
+  );
 }

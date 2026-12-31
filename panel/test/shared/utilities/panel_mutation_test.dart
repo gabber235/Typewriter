@@ -17,7 +17,7 @@ void main() {
     final expected = invalidMutation("Keep this exact diagnostic");
 
     final result = await runPanelMutation(
-      operation: PanelMutationOperation.updateService,
+      operation: PanelMutationOperation.signOut,
       mutation: () async => expected,
     );
 
@@ -31,7 +31,7 @@ void main() {
       final failure = StateError("private transport detail");
 
       final result = await runPanelMutation<String?>(
-        operation: PanelMutationOperation.updateService,
+        operation: PanelMutationOperation.signOut,
         mutation: () async => throw failure,
         recover: (_, _) => null,
       );
@@ -39,7 +39,7 @@ void main() {
       expect(result, isNull);
       expect(reports, hasLength(1));
       expect(reports.single.exception, same(failure));
-      expect(reports.single.context.toString(), "while updating a service");
+      expect(reports.single.context.toString(), "while signing out");
       expect(
         reports.single.context.toString(),
         isNot(contains("private transport detail")),

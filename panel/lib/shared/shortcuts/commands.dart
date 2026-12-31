@@ -14,6 +14,7 @@ sealed class Command {
     required this.keys,
     this.intent,
     this.repeats = true,
+    this.reach = CommandReach.item,
   });
 
   /// Never changes, since saved keys refer to it.
@@ -32,12 +33,19 @@ sealed class Command {
   /// Whether holding the key runs the command again and again.
   final bool repeats;
 
+  /// How close to what the user is doing the command is. The action row shows
+  /// the closest commands first.
+  final CommandReach reach;
+
   /// Whether both commands can answer at the same moment, so that they may not
   /// share a key.
   bool worksAlongside(Command other) {
     if (identical(this, other)) return false;
     final (mode, otherMode) = (_mode, other._mode);
     if (mode != null && otherMode != null && mode != otherMode) return false;
+    // A command with a plain letter rests while the user types.
+    if (mode == CommandMode.typing && !other.avoidsTyping) return false;
+    if (otherMode == CommandMode.typing && !avoidsTyping) return false;
     return !placeExcludes(other);
   }
 
@@ -58,8 +66,13 @@ sealed class Command {
         _ => false,
       };
 
-  /// Where or when this command works, or null when that is everywhere.
-  String? get limitLabel => _mode?.label ?? _place?.label;
+  /// Whether it is there for somebody who types, so that a plain letter could
+  /// never be its key. Every other command rests until they are done.
+  bool get helpsTyping =>
+      _place == CommandPlace.search ||
+      _place == CommandPlace.formulaEditor ||
+      _mode == CommandMode.typing ||
+      intent?.intent is CancelIntent;
 
   CommandMode? get _mode => switch (this) {
     ModeCommand(:final mode) => mode,
@@ -72,6 +85,22 @@ sealed class Command {
   };
 }
 
+/// What a command is about, from the furthest to the closest to what the user
+/// is doing.
+enum CommandReach {
+  /// The whole panel, the same on every page.
+  everywhere,
+
+  /// The page or the part of the screen the user is in.
+  page,
+
+  /// The item the user is on, or the selected items.
+  item,
+
+  /// What the user is in the middle of, such as moving an item.
+  mode,
+}
+
 /// Works wherever the user is.
 final class GlobalCommand extends Command {
   const GlobalCommand({
@@ -80,7 +109,7 @@ final class GlobalCommand extends Command {
     required super.description,
     required super.keys,
     super.intent,
-    super.repeats,
+    super.reach,
   });
 }
 
@@ -94,6 +123,7 @@ final class ItemCommand extends Command {
     this.place,
     super.intent,
     super.repeats,
+    super.reach,
   });
 
   final CommandPlace? place;
@@ -123,7 +153,14 @@ final class ModeCommand extends Command {
     required super.description,
     required super.keys,
     super.repeats,
-  });
+    CommandReach? reach,
+  }) : super(
+         reach:
+             reach ??
+             (mode == CommandMode.normal
+                 ? CommandReach.everywhere
+                 : CommandReach.mode),
+       );
 
   final CommandMode mode;
 }
@@ -175,12 +212,18 @@ final class HeldCommand extends Command {
   bool get isHeld => key.isHeld;
 }
 
-/// A modifier key a [HeldCommand] listens to.
+/// A key a [HeldCommand] listens to.
 enum HeldKey {
   shift,
-  primary;
+  primary,
+  alt,
+  space;
 
   bool get isHeld => switch (this) {
+    alt => HardwareKeyboard.instance.isAltPressed,
+    space => HardwareKeyboard.instance.isLogicalKeyPressed(
+      LogicalKeyboardKey.space,
+    ),
     shift => HardwareKeyboard.instance.isShiftPressed,
     // A browser reports a pinch on a trackpad as a scroll with Control.
     primary =>
@@ -190,36 +233,37 @@ enum HeldKey {
 
   LogicalKeyboardKey get shown => switch (this) {
     shift => LogicalKeyboardKey.shift,
+    alt => LogicalKeyboardKey.alt,
+    space => LogicalKeyboardKey.space,
     primary => isApple ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
   };
 }
 
 /// The interaction modes commands belong to.
-enum CommandMode {
-  normal("Normal mode"),
-  typing("While typing"),
-  move("Move mode"),
-  resize("Resize mode");
-
-  const CommandMode(this.label);
-
-  final String label;
-}
+enum CommandMode { normal, typing, move, resize }
 
 /// A part of the panel some commands are limited to. Commands of places that
 /// never [overlaps] may share a key.
 enum CommandPlace {
-  list("In a list"),
-  board("On a page or graph"),
-  timeline("In a timeline"),
-  search("In search"),
-  sidePanel("In a side panel"),
-  picker("On a color or date"),
-  field("In a field");
+  list,
+  board,
+  timeline,
+  search,
+  sidePanel,
+  picker,
+  field,
 
-  const CommandPlace(this.label);
+  /// The large editor of a formula, which covers the page it came from.
+  formulaEditor,
 
-  final String label;
+  /// The tree of a book in the sidebar.
+  outline,
+
+  /// Everywhere inside a realm.
+  realm,
+
+  /// The cards a person chooses an organization from.
+  organizations;
 
   /// Whether the user can be in both places at once, since one can hold the
   /// other. [RegisteredActionShortcuts] asserts this for every place that is
@@ -228,12 +272,14 @@ enum CommandPlace {
       this == other || _inside.contains(other) || other._inside.contains(this);
 
   Set<CommandPlace> get _inside => switch (this) {
-    sidePanel => {list, board, timeline, search, picker, field},
+    realm => {list, board, timeline, search, sidePanel, picker, field, outline},
+    sidePanel => {list, board, timeline, search, picker, field, outline},
+    outline => {list, search, field},
     list => {search, picker, field},
     picker => {field},
-    search => {field},
-    board => {timeline},
-    timeline || field => const {},
+    search || formulaEditor => {field},
+    board => {timeline, list},
+    timeline || field || organizations => const {},
   };
 }
 
@@ -277,6 +323,7 @@ final class DirectionKeys extends CommandKeys {
   const DirectionKeys({
     this.control = false,
     this.alt = false,
+    this.shift = false,
     this.optionalShift = false,
     this.arrowsOnly = false,
     this.axis,
@@ -284,6 +331,7 @@ final class DirectionKeys extends CommandKeys {
 
   final bool control;
   final bool alt;
+  final bool shift;
   final bool optionalShift;
   final bool arrowsOnly;
   final Axis? axis;
@@ -308,8 +356,29 @@ final class NumberKeys extends CommandKeys {
 
 /// Commands shown together in the overview.
 final class CommandGroup {
-  const CommandGroup(this.label, this.commands);
+  const CommandGroup({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.sections,
+  });
 
-  final String label;
+  final String title;
+
+  /// When these commands help, in one sentence.
+  final String subtitle;
+  final IconData icon;
+  final List<CommandSection> sections;
+
+  Iterable<Command> get commands =>
+      sections.expand((section) => section.commands);
+}
+
+/// The part of a [CommandGroup] that works in one place or for one thing. The
+/// first one often has no [title], since that of the group says it all.
+final class CommandSection {
+  const CommandSection(this.commands, {this.title});
+
+  final String? title;
   final List<Command> commands;
 }

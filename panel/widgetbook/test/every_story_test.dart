@@ -1,44 +1,50 @@
+import "dart:io";
+
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/main.directories.g.dart";
+import "package:widgetbook_workspace/support/catalog.dart";
 
-import "support/stories.dart";
+import "support/story_parts.dart";
 
-/// Every story of the catalog, by its path such as
-/// `features/members/join_codes/presentation/JoinCodesPage/Default`.
-final Map<String, WidgetbookUseCase> stories = {
-  for (final useCase in WidgetbookRoot(
-    children: directories,
-  ).leaves.whereType<WidgetbookUseCase>())
-    useCase.path: useCase,
-};
-
-/// Renders every story with each option of its choice knobs (dropdowns,
-/// segments and switches) in turn, and its initial knobs once in the dark
-/// theme.
-///
-/// A story fails when it throws or overflows in any variant.
+/// What holds for the catalog as a whole. `stories/` renders the stories.
 void main() {
-  setUpAll(loadStoryFonts);
+  // Widgetbook opens a story by its path, so it cannot show the second of two
+  // stories with the same name in one folder.
+  test("every story has its own place in the catalog", () {
+    expect(stories, hasLength(catalogStories.length));
+    expect(
+      {for (final story in catalogStories) story.name},
+      {
+        for (final story in WidgetbookRoot(
+          children: directories,
+        ).leaves.whereType<WidgetbookUseCase>())
+          story.name,
+      },
+      reason: "a story outside catalogFolders is never shown",
+    );
+  });
 
-  for (final MapEntry(key: path, value: story) in stories.entries) {
-    testWidgets("$path renders every variant", (tester) async {
-      await tester.pumpStory(story.builder, path: path);
-      expect(tester.takeException(), isNull, reason: "$path (initial)");
-      final variants = storyVariants(tester.storyKnobs.values);
-
-      for (final variant in variants) {
-        final name = variant.entries
-            .map((knob) => "${knob.key}=${knob.value}")
-            .join(",");
-        await tester.pumpStory(story.builder, path: path, knobs: variant);
-        expect(tester.takeException(), isNull, reason: "$path ($name)");
+  test("every folder of the catalog holds stories", () {
+    for (final area in catalog) {
+      for (final folder in area.children!) {
+        expect(folder.children, isNotEmpty, reason: folder.path);
       }
+    }
+  });
 
-      await tester.pumpStory(story.builder, path: path, dark: true);
-      expect(tester.takeException(), isNull, reason: "$path (dark)");
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-  }
+  // A part without a file would leave its stories out, and nothing else in the
+  // run would know.
+  test("every part of the stories has its file", () {
+    expect(
+      {
+        for (final file in Directory("test/stories").listSync().cast<File>())
+          file.uri.pathSegments.last: file.readAsLinesSync().last,
+      },
+      {
+        for (var part = 1; part <= storyParts; part++)
+          "part_${part}_test.dart": "void main() => renderStories($part);",
+      },
+    );
+  });
 }

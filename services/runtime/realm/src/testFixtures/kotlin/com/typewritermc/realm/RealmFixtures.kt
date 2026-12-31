@@ -1010,7 +1010,7 @@ internal val ALLOWED: Map<String, Set<String>> =
         "authoring" to setOf("catalog"),
         "search" to setOf("authoring", "catalog"),
         "collection" to setOf("formula", "search", "authoring", "catalog"),
-        "formula" to setOf("authoring", "catalog"),
+        "formula" to setOf("search", "authoring", "catalog"),
         "checking" to setOf("formula", "authoring", "catalog"),
         "edit" to setOf("formula", "authoring", "catalog", "storage"),
         "operation" to setOf("edit", "checking", "formula", "authoring", "catalog"),

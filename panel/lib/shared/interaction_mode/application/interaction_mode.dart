@@ -10,9 +10,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 abstract class InteractionMode {
   const InteractionMode();
 
-  /// Stable human readable name used by diagnostics and mode presentations.
-  String get name;
-
   /// The mode whose commands work while this instance is current.
   CommandMode get commandMode;
 }

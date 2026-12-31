@@ -8,10 +8,10 @@ import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import kotlin.random.Random
@@ -70,7 +70,7 @@ val FoldTest by testSuite {
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
-        checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->
+        checkAll(search(seed = 4_127_660_391L, short = 90, fullLength = 1_000), Arb.long()) { seed ->
             val random = Random(seed)
             val tables = TableBench()
             val odd = tables.each("odd", CellTable) { _, row -> row.takeIf { it % 2 == 1 } }

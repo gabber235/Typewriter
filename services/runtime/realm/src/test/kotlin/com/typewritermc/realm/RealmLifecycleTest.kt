@@ -74,6 +74,7 @@ import com.typewritermc.realm.testing.RemoteSetupEditor
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.publicationView
+import com.typewritermc.searches.SavedSearchesDefinition
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
@@ -614,6 +615,7 @@ val RealmLifecycleTest by testSuite {
                         ConfigurationsDefinition.id,
                         GameDefinition.id,
                         LibraryDefinition.id,
+                        SavedSearchesDefinition.id,
                         TaxonomyDefinition.id,
                     ).sortedBy { it.toString() }
             } finally {

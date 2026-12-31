@@ -217,6 +217,7 @@ final class AuthoredDraft {
           nodeId: "message.graph.icon.color",
           properties: skir.PresentationProperties.defaultInstance,
           element: skir.PresentationElement.createContainer(
+            shape: skir.PresentationContainerShape.rounded,
             foregroundColor: null,
             transition: null,
             shadows: const [],

@@ -24,24 +24,26 @@ final class EditingGroupPanel<S, E> extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(group.label),
+        Text(group.label, style: context.theme.textTheme.titleSmall),
         ApplyControls(control: control),
         if (review != null)
-          TextButton(
-            onPressed: () => showDialog<void>(
+          Button(
+            label: "See what changes",
+            strength: ButtonStrength.plain,
+            onPressed: () => showAdvancedDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
                 title: Text(group.label),
                 content: SingleChildScrollView(child: review!()),
                 actions: [
-                  TextButton(
+                  Button(
+                    label: "Close",
+                    strength: ButtonStrength.plain,
                     onPressed: () => Navigator.pop(context),
-                    child: const Text("Close"),
                   ),
                 ],
               ),
             ),
-            child: const Text("View changes"),
           ),
       ],
     );

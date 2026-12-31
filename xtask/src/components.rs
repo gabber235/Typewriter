@@ -23,9 +23,6 @@ use crate::results::{
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{CommandExt, Context, deploy};
 
-pub const DESCRIBE: &str = "cargo xtask components --results .xtask/results/components.json: \
-                            every fixture of the component test suite, a failed case run twice";
-
 /// The suite's Cargo manifest, relative to the repository root.
 const SUITE: &str = "backend/tests/component/Cargo.toml";
 const SUITE_PACKAGE: &str = "typewriter-component-tests";

@@ -24,20 +24,16 @@ void main() {
               builder: (context, _) => MeasureThenAllocate(
                 width: width.value,
                 child: AnchoredPopup(
-                  builder: (context, open) => AppBarControl.text(
+                  builder: (context, open) => AppBarControl(
                     focusNode: focus,
                     onPressed: open,
-                    contentBuilder: (context, compact) => AnimatedStatusContent(
+                    contentBuilder: (context, compact) => AppBarControlContent(
                       compact: compact,
-                      icon: const Icon(
-                        Icons.inbox_outlined,
-                        key: ValueKey("inbox"),
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.publish, size: 18),
                       label: label.value,
                     ),
-                    tooltip: "Realm inbox",
-                    semanticLabel: "Realm inbox",
+                    tooltip: "Changes",
+                    semanticLabel: "Changes",
                   ),
                   popupBuilder: (context, close) => const SizedBox(
                     width: 280,

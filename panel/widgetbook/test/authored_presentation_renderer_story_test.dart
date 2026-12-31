@@ -18,7 +18,7 @@ void main() {
     );
     expect(panel.shows("Details are visible"), isTrue);
 
-    await panel.tapOn(find.bySemanticsLabel("On"));
+    await panel.tapOn(find.byType(Switch));
 
     expect(panel.shows("Details are hidden"), isTrue);
   });
@@ -104,9 +104,7 @@ void main() {
     );
   });
 
-  testWidgets("Archive asks for confirmation before it archives", (
-    tester,
-  ) async {
+  testWidgets("Archive needs a hold before it archives", (tester) async {
     final panel = await tester.pumpStory(
       authoredPresentationInteractionUseCase,
       knobs: {"Layout": "Toggle"},
@@ -114,12 +112,8 @@ void main() {
 
     await panel.tapOn(find.byTooltip("More actions"));
     await panel.tapOn(find.bySemanticsLabel("Archive"));
-    expect(panel.shows("Archive quest?"), isTrue);
-    expect(
-      panel.shows("The quest will no longer be available to players."),
-      isTrue,
-    );
-    await panel.tapOn(find.bySemanticsLabel("Archive"));
+    expect(panel.shows("Archived quest"), isFalse);
+    await tester.hold(find.bySemanticsLabel("Archive"));
 
     expect(panel.shows("Archived quest"), isTrue);
   });

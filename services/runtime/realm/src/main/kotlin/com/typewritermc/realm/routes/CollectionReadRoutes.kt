@@ -16,6 +16,7 @@ import com.typewritermc.realm.operation.acceptedCandidates
 import com.typewritermc.realm.operation.observe
 import com.typewritermc.realm.search.ResourceSearch
 import com.typewritermc.realm.search.rankedResources
+import com.typewritermc.realm.search.resourcesMatching
 import com.typewritermc.realm.search.searchResources
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.types.ResourceIdDefinition
@@ -33,7 +34,6 @@ import skirout.editor.v1.collection.OperationCandidateCollection
 import skirout.editor.v1.collection.ProjectedCollection
 import skirout.editor.v1.collection.ReadCollectionRequest
 import skirout.editor.v1.collection.ReadCollectionResponse
-import skirout.editor.v1.collection.ResourceCollection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -55,11 +55,13 @@ internal class CollectionReadRoutes(
                 val source = request.source
                 if (source is CollectionReadSource.ReportedWrapper) {
                     require(among == null) { "Reported values are no resources, so a read cannot name resources among them." }
+                    require(request.filter == null) { "Reported values are no resources, so a read cannot filter them as resources." }
                     ReadCollectionResponse.ReportedWrapper(
                         view.readReported(source.value, request.search, request.range.from, request.range.limit),
                     )
                 } else {
-                    ReadCollectionResponse.RowsWrapper(view.rows(source, request.search, request.range, among))
+                    val kept = request.filter?.let { view.resourcesMatching(it, among) } ?: among
+                    ReadCollectionResponse.RowsWrapper(view.rows(source, request.search, request.range, kept))
                 }
             }
         } catch (stale: StaleOperationObservation) {
@@ -95,7 +97,7 @@ private fun AuthoringView.rows(
     among: Set<ResourceId>?,
 ): CollectionReadRows =
     when (source) {
-        is CollectionReadSource.ResourcesWrapper -> resourceRows(source.value, search, range, among)
+        CollectionReadSource.RESOURCES -> resourceRows(search, range, among)
         is CollectionReadSource.LinkTargetsWrapper -> linkTargetRows(source.value, search, range, among)
         is CollectionReadSource.OperationCandidatesWrapper -> candidateRows(source.value, search, range, among)
         is CollectionReadSource.ProjectedWrapper -> projectedRows(source.value, search, range, among)
@@ -104,23 +106,11 @@ private fun AuthoringView.rows(
     }
 
 private fun AuthoringView.resourceRows(
-    source: ResourceCollection,
     search: String,
     range: CollectionReadRange,
     among: Set<ResourceId>?,
 ): CollectionReadRows {
-    val found =
-        searchResources(
-            ResourceSearch(
-                query = search,
-                contexts = source.contexts.mapTo(linkedSetOf()) { it.requireValid() },
-                roots = source.roots.mapTo(linkedSetOf()) { it.requireValid() },
-                target = source.target?.requireValid(),
-                among = among,
-                from = range.from,
-                limit = range.limit,
-            ),
-        )
+    val found = searchResources(ResourceSearch(query = search, among = among, from = range.from, limit = range.limit))
     return CollectionReadRows(rows = found.hits.map { it.resource.toRow() }, total = found.total)
 }
 

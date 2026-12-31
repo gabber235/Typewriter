@@ -4,63 +4,35 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/authoring/showcase.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The choices of a reference field: a compatible page, an incompatible one
-/// with its reason, and creating a new target.
-@widgetbook.UseCase(name: "Reference choices", type: ReferencePickerCandidate)
-Widget referencePickerUseCase(BuildContext context) {
-  final incompatible = context.knobs.boolean(
-    label: "Incompatible destination",
-    initialValue: true,
-  );
-  final allowCreate = context.knobs.boolean(
-    label: "Allow target creation",
-    initialValue: true,
-  );
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      Builder(
-        builder: (context) => FilledButton(
-          onPressed: () => showReferencePicker<String>(
-            context,
-            candidates: [
-              const ReferencePickerCandidate(
-                id: "welcome",
-                value: "welcome",
-                label: "Welcome",
-                description: "Sequence page in Tutorial",
-              ),
-              if (incompatible)
-                const ReferencePickerCandidate(
-                  id: "static",
-                  value: "static",
-                  label: "Overview",
-                  description: "Static page in Tutorial",
-                  disabledReason: "This page does not accept a sequence entry",
-                ),
-              if (allowCreate)
-                const ReferencePickerCandidate(
-                  id: "create",
-                  value: "create",
-                  label: "Create Sequence",
-                  description: "Resolve its required references before saving",
-                ),
-            ],
-          ),
-          child: const Text("Choose a reference"),
-        ),
-      ),
-    ),
-  );
-}
+/// Choosing what a new resource belongs to.
+///
+/// The question comes up while something is created or linked. Here a page is
+/// created from the search of the app bar, and asks which book it goes in: one
+/// of the Realm or a new one.
+@widgetbook.UseCase(
+  name: "Reference picker",
+  type: ReferencePickerCandidate,
+  path: "Search/Pickers",
+)
+Widget referencePickerUseCase(BuildContext context) => Story(
+  [signedIn(ada, organization: acme), showcaseRealm()],
+  presses: context.knobs.startsOpen([
+    Press.on("Search"),
+    Press.typing("page"),
+    Press.on("page"),
+  ]),
+);
 
 /// Creating an Entry whose required Page and Book the user picks or creates
 /// on the way, in a Realm that already holds a compatible Page or none.
 @widgetbook.UseCase(
-  name: "Required reference creation",
+  name: "Creating with a required reference",
   type: ResourceCreationSession,
+  path: "Inspector/Actions",
 )
 Widget resourceCreationFlowUseCase(BuildContext context) {
   final existing = context.knobs.boolean(label: "Compatible current page");
@@ -98,9 +70,10 @@ class _CreateEntry extends HookConsumerWidget {
       }
     }
 
-    return FilledButton(
+    return Button(
+      label: "Create Entry",
+      strength: ButtonStrength.solid,
       onPressed: busy.value ? null : create,
-      child: const Text("Create Entry"),
     );
   }
 }

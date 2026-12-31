@@ -8,7 +8,7 @@ typedef SearchSourceClosedGuidance = SearchGuidance? Function(
   SearchQueryContext context,
 );
 
-/// Blocks searches and previews until [isOpen] accepts their query context.
+/// Blocks searches until [isOpen] accepts their query context.
 ///
 /// Closing cancels the child's search and emits an idle snapshot with optional
 /// guidance. Opening the gate does not replay a previous query.
@@ -46,20 +46,6 @@ final class GatedSearchSource extends DelegatingSearchSource {
     cancel();
     final guidance = closedGuidance?.call(context);
     emit(SearchSourceSnapshot.idle(guidance: [?guidance]));
-  }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
-    final context = request.queryContext;
-    if (context == null || !isOpen(context)) {
-      return Future.value(
-        const SearchPreviewRequestResult.error(
-          message: "Preview unavailable while search gate is closed",
-        ),
-      );
-    }
-
-    return source.preview(request);
   }
 
   @override

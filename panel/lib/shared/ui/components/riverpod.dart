@@ -11,40 +11,81 @@ class StateException implements Exception {
 }
 
 extension AsyncValueExtension<T> on AsyncValue<T> {
-  /// Renders data, loading, and error states using the panel's standard widgets.
+  /// Shows this in one place, which carries each state into the next, see
+  /// [StateSwitch].
   ///
-  /// [builder] receives data. Optional builders replace the default loading and
-  /// error presentations. The source [AsyncValue] remains the state owner.
+  /// [loading] has the shape of what [builder] makes of the data, see
+  /// [Shimmer]. [empty] makes what stands there instead, or null when there is
+  /// something to show. An [error] builder replaces how a failure shows.
   Widget call({
     required String name,
     required Widget Function(T value) builder,
-    bool shrink = false,
+    required Widget loading,
+    Widget? Function(T value)? empty,
     bool skipLoadingOnReload = true,
-    Widget Function(String name)? loading,
-    Widget Function(String title, String message)? error,
+    Widget Function(String title, String details)? error,
   }) {
-    return when(
+    final (:content, :cover) = _shown(
+      name: name,
+      builder: builder,
+      loading: loading,
+      empty: empty,
       skipLoadingOnReload: skipLoadingOnReload,
-      data: (value) => HookBuilder(builder: (context) => builder(value)),
-      loading: loading != null
-          ? () => loading(name)
-          : () => LoadingIndicator(
-              message: "Loading ${name.formatted}...",
-              shrink: shrink,
-            ),
-      error: (e, stackTrace) {
-        final title = "";
-        final message = e.toString();
-        if (error != null) {
-          return error(title, message);
-        }
-        if (shrink) {
-          return ErrorScreen.small(title: title, message: message);
-        }
-        return ErrorScreen(title: title, message: message);
+      error: switch (error) {
+        final error? => error,
+        null => (title, details) => ErrorScreen(title: title, details: details),
       },
     );
+    return StateSwitch(content: content, cover: cover);
   }
+
+  /// Shows this between slivers. [builder] makes a sliver.
+  ///
+  /// [sample] is the real thing filled with made up content. Its shapes stand
+  /// there while it loads and behind a failure. See [call] for the rest.
+  Widget sliver({
+    required String name,
+    required Widget Function(T value) builder,
+    required Widget sample,
+    Widget? Function(T value)? empty,
+  }) {
+    final (:content, :cover) = _shown(
+      name: name,
+      builder: builder,
+      loading: Shimmer(
+        label: name.formatted.toLowerCase(),
+        fades: true,
+        child: sample,
+      ),
+      empty: empty,
+      error: (title, details) =>
+          ErrorScreen(title: title, details: details, behind: sample),
+    );
+    return SliverStateSwitch(content: content, cover: cover);
+  }
+
+  ({Widget? content, Widget? cover}) _shown({
+    required String name,
+    required Widget Function(T value) builder,
+    required Widget loading,
+    required Widget? Function(T value)? empty,
+    required Widget Function(String title, String details) error,
+    bool skipLoadingOnReload = true,
+  }) => when(
+    skipLoadingOnReload: skipLoadingOnReload,
+    data: (value) => switch (empty?.call(value)) {
+      final empty? => (content: null, cover: empty),
+      null => (
+        content: HookBuilder(builder: (context) => builder(value)),
+        cover: null,
+      ),
+    },
+    loading: () => (content: null, cover: loading),
+    error: (e, _) => (
+      content: null,
+      cover: error("${name.formatted} did not load", "${_causeOf(e)}"),
+    ),
+  );
 
   /// Compares two states, using [matcher] when both states contain data.
   ///
@@ -99,18 +140,6 @@ extension RefExtension on Ref {
     if (didDispose) throw Exception("Debounce was disposed");
   }
 
-  /// Replays the latest provider value and closes when this reference disposes.
-  Stream<StateT> streamed<StateT>(ProviderListenable<StateT> provider) {
-    final subject = BehaviorSubject<StateT>();
-    onDispose(subject.close);
-    listen(
-      provider,
-      fireImmediately: true,
-      (previous, next) => subject.add(next),
-    );
-    return subject.stream;
-  }
-
   /// Exposes provider updates as a listenable for imperative consumers.
   ///
   /// The subscription follows this reference's lifetime. Consumers must remove
@@ -125,3 +154,8 @@ extension RefExtension on Ref {
     return notifier;
   }
 }
+
+/// What went wrong in the first place, without the providers that passed it
+/// on.
+Object _causeOf(Object error) =>
+    error is ProviderException ? _causeOf(error.exception) : error;

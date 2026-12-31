@@ -21,99 +21,25 @@ void main() {
       expect(controller.state, isA<SearchCommandIdle>());
     });
 
-    test("batch command receives the complete selection", () async {
-      final batches = <List<String>>[];
+    test("a completed command closes the search surface", () async {
       final effects = <SearchSurfaceEffect>[];
-      final command = SearchCommand.batch<String>(
-        id: const SearchCommandId("test.batch"),
-        presentation: const SearchCommandPresentation(label: "Batch"),
-        matcher: const SearchResultMatcher(testResultType),
-        execute: (context, values, target) async {
-          batches.add(values);
-          return const SearchCommandResult.completed();
-        },
-      );
       final controller = CommandController(
         effectCallback: effects.add,
         prompts: const UnsupportedSearchPromptHost(),
       );
       addTearDown(controller.dispose);
 
-      expect(
-        controller.execute(
-          command,
-          commandTarget([searchResult("a"), searchResult("b")]),
+      controller.execute(
+        searchCommand(
+          execute: (_, _, _) async => const SearchCommandResult.completed(),
         ),
-        SearchCommandSubmitResult.submitted,
+        commandTarget([searchResult("a")]),
       );
       await Future<void>.delayed(Duration.zero);
 
-      expect(batches, [
-        ["a", "b"],
-      ]);
       expect(controller.state, isA<SearchCommandCompleted>());
       expect(effects, [const SearchSurfaceEffect.close()]);
     });
-
-    final outcomes = {
-      "every result succeeds": (
-        locked: <String>{},
-        state: isA<SearchCommandCompleted>(),
-      ),
-      "one result fails": (
-        locked: {"b"},
-        state: isA<SearchCommandFailed>().having(
-          (state) => state.message,
-          "message",
-          "b is locked",
-        ),
-      ),
-      "several results fail": (
-        locked: {"b", "c"},
-        state: isA<SearchCommandFailed>().having(
-          (state) => state.message,
-          "message",
-          "Search failed: b is locked, c is locked",
-        ),
-      ),
-    };
-    for (final MapEntry(key: name, value: (:locked, :state))
-        in outcomes.entries) {
-      test(
-        "a repeated command runs once per selected result when $name",
-        () async {
-          final executed = <String>[];
-          final controller = CommandController(
-            effectCallback: (_) {},
-            prompts: const UnsupportedSearchPromptHost(),
-          );
-          addTearDown(controller.dispose);
-
-          controller.execute(
-            SearchCommand.repeated<String>(
-              id: const SearchCommandId("test.repeated"),
-              presentation: const SearchCommandPresentation(label: "Repeated"),
-              matcher: const SearchResultMatcher(testResultType),
-              execute: (context, value, target) async {
-                executed.add(value);
-                return locked.contains(value)
-                    ? SearchCommandResult.failed(message: "$value is locked")
-                    : const SearchCommandResult.completed();
-              },
-            ),
-            commandTarget([
-              searchResult("a"),
-              searchResult("b"),
-              searchResult("c"),
-            ]),
-          );
-          await Future<void>.delayed(Duration.zero);
-
-          expect(executed, ["a", "b", "c"]);
-          expect(controller.state, state);
-        },
-      );
-    }
 
     test("running command blocks another execution", () {
       final completer = Completer<SearchCommandResult>();
@@ -187,6 +113,38 @@ void main() {
       expect(events, ["surface", "host:organization"]);
     });
 
+    test("says when the outcome of a command is fully applied", () async {
+      final released = Completer<void>();
+      final applied = <String>[];
+      final controller = CommandController(
+        effectCallback: (_) => applied.add("surface"),
+        prompts: const UnsupportedSearchPromptHost(),
+        hostEffectExecutors: [
+          SearchHostEffectExecutor<NamedHostEffect>((_) async {
+            await released.future;
+            applied.add("host");
+          }),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      controller.execute(
+        searchCommand(
+          execute: (_, _, _) async => const SearchCommandResult.completed(
+            hostEffects: [NamedHostEffect("opened")],
+          ),
+        ),
+        commandTarget([searchResult("a")]),
+      );
+      unawaited(controller.outcomeApplied.then((_) => applied.add("released")));
+      await Future<void>.delayed(Duration.zero);
+      expect(applied, ["surface"]);
+
+      released.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(applied, ["surface", "host", "released"]);
+    });
+
     test("execution errors become failed state", () async {
       final previousDebugPrint = debugPrint;
       debugPrint = (_, {wrapWidth}) {};
@@ -205,11 +163,9 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
 
-      expect(controller.state, isA<SearchCommandFailed>());
-      expect(
-        (controller.state as SearchCommandFailed).message,
-        contains("boom"),
-      );
+      final failed = controller.state as SearchCommandFailed;
+      expect(failed.message, isNot(anyOf(contains("boom"), contains("state"))));
+      expect(failed.details, contains("Reason: StateError"));
     });
   });
 }

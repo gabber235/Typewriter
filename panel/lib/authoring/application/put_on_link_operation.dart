@@ -17,7 +17,7 @@ final class PutOnLinkOperation extends SelectionOperation {
   @override
   Future<void> executeOn(WidgetRef ref) async {
     final workspace = ref.read(realmEditingProvider(link.scope));
-    bool canMutate() => ref.context.mounted && workspace.state.available;
+    bool canMutate() => ref.context.mounted && workspace.canChange;
     if (!canMutate()) return;
     final document = workspace.document;
     final chosen = await showReferencePicker<AuthoringResourceIdentifier>(
@@ -45,7 +45,7 @@ final class PutOnLinkOperation extends SelectionOperation {
   @override
   MenuItem menuItem(WidgetRef ref) => MenuItem(
     label: name,
-    icon: const Icon(Icons.add),
+    icon: const Icon(Icons.add_rounded),
     onPressed: () => executeOn(ref),
   );
 
@@ -53,10 +53,12 @@ final class PutOnLinkOperation extends SelectionOperation {
   Widget inspectorButton(List<Selectable> selection) => Consumer(
     builder: (context, ref, _) => Tooltip(
       message: description,
-      child: TextButton.icon(
+      child: Button(
+        label: name,
+        icon: const Icon(Icons.add_rounded),
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
         onPressed: () => executeOn(ref),
-        icon: const Icon(Icons.add, size: 16),
-        label: Text(name),
       ),
     ),
   );

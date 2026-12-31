@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -9,8 +11,9 @@ void main() {
   const move = RealmOperation.moveTo();
   const delete = RealmOperation.delete();
 
-  testWidgets("menus lead with Open and Inspect, then list the operations by "
-      "group", (tester) async {
+  testWidgets("menus lead with Open, then list the operations by group", (
+    tester,
+  ) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [first, second]),
@@ -19,7 +22,7 @@ void main() {
 
     final entries = await panel.resources.row("First").operations.open();
 
-    expect(entries, ["Open", "Inspect", "Duplicate", "Move to", "Delete"]);
+    expect(entries, ["Open", "Duplicate", "Move to", "Delete"]);
   });
 
   testWidgets("the inspector offers the operations declared as buttons", (
@@ -63,40 +66,27 @@ void main() {
     });
   }
 
-  testWidgets("Inspect selects the resource and moves focus into the "
-      "inspector without navigating", (tester) async {
+  testWidgets("the Delete key deletes once it was held, without a dialog", (
+    tester,
+  ) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [first, second]),
       operations(const [reveal, move, delete]),
     ]);
-    final home = panel.path;
-
-    await panel.resources.row("First").operations.choose("Inspect");
-
-    expect(panel.path, home);
-    expect(panel.resources.selected, [first.bookId]);
-    expect(panel.focused, "title");
-  });
-
-  testWidgets("the Delete key asks for the confirmation the Realm returns "
-      "and deletes only once confirmed", (tester) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      realm(books: [first, second]),
-      operations(const [reveal, move, delete]),
-    ]);
-    const question = "Delete the selected resources?";
 
     await panel.resources.row("First").select();
-    await panel.press(LogicalKeyboardKey.delete);
-    expect(panel.dialog.showing(question), isTrue);
-    await panel.dialog.choose("Cancel", message: question);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.watchFor(const Duration(milliseconds: 300));
+    expect(find.text("Keep holding to delete First"), findsOneWidget);
+    expect(find.text("You can undo this."), findsOneWidget);
+    await panel.settle();
     expect(panel.resources.showing("First"), isTrue);
 
-    await panel.press(LogicalKeyboardKey.delete);
-    await panel.dialog.choose("Delete", message: question);
+    await tester.holdKey(LogicalKeyboardKey.delete, weight: HoldWeight.light);
+    await panel.settle();
 
+    expect(find.byType(AlertDialog), findsNothing);
     expect(panel.resources.showing("First"), isFalse);
     expect(panel.resources.showing("Second"), isTrue);
     await panel.eventually(
@@ -105,6 +95,72 @@ void main() {
         isNull,
       ),
     );
+  });
+
+  testWidgets("a row in the menu deletes several at once, prepared while it "
+      "is held", (tester) async {
+    var prepared = 0;
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [first, second]),
+      operations([
+        RealmOperation(
+          "Delete",
+          group: skir.OperationGroup.destructive,
+          consequence: const RealmConsequence.undoable(),
+          effect: (run) {
+            prepared++;
+            run.targets.forEach(run.edit.delete);
+          },
+        ),
+      ]),
+    ]);
+    await panel.resources.selectOnly([first.bookId, second.bookId]);
+    await panel.resources.row("First").contextMenu();
+    final at = panel.menu.rectOf("Delete").center;
+
+    final finger = await tester.startGesture(at);
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text("Hold to delete 2 items"), findsOneWidget);
+    expect(prepared, 1);
+    await finger.up();
+    await panel.settle();
+    expect(panel.resources.showing("First"), isTrue);
+
+    await tester.holdAt(at, weight: HoldWeight.light);
+    await panel.settle();
+    expect(prepared, 1, reason: "the edit was there already");
+    expect(panel.resources.showing("First"), isFalse);
+    expect(panel.resources.showing("Second"), isFalse);
+  });
+
+  testWidgets("what the Realm warns of only once it prepared still asks", (
+    tester,
+  ) async {
+    var warns = false;
+    final change = RealmOperation(
+      "Publish",
+      group: skir.OperationGroup.edit,
+      consequenceOf: (_, _) => warns
+          ? const RealmConsequence.forGood(outcome: "Everybody sees it.")
+          : null,
+      effect: (run) => run.targets.forEach(run.edit.delete),
+    );
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [first, second]),
+      operations([change]),
+    ]);
+    await panel.resources.row("First").select();
+    warns = true;
+    await panel.inspector.run("Publish");
+
+    expect(
+      find.text("Everybody sees it. This cannot be undone."),
+      findsOneWidget,
+    );
+    expect(panel.resources.showing("First"), isTrue);
   });
 
   testWidgets("an open menu keeps its resource when the selection changes", (
@@ -161,7 +217,6 @@ void main() {
       operations(const [reveal, move, delete]),
     ]);
     await panel.openSurface(libraryId);
-    const question = "Delete the selected resources?";
 
     await panel.activateWithScreenReader("First");
 
@@ -170,8 +225,9 @@ void main() {
       Tristate.isTrue,
     );
     expect(panel.resources.selected, [first.bookId]);
-    await panel.activateWithScreenReader("Delete");
-    await panel.dialog.choose("Delete", message: question);
+    // The inspector and the action row both offer it.
+    tester.semantics.tap(find.semantics.byLabel("Delete").first);
+    await panel.settle();
     expect(panel.resources.showing("First"), isFalse);
     expect(panel.resources.showing("Second"), isTrue);
   });

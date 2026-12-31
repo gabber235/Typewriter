@@ -27,9 +27,8 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.test.runTest
 import skirout.editor.v1.catalog.PresentationRole
-import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.collection.ReadCollectionResponse
-import skirout.editor.v1.collection.ResourceCollection
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -77,9 +76,9 @@ val AmongReadRoutesTest by testSuite {
     test("an asked resource still has to be of the type the read restricts to") {
         val notes = mapOf("plain" to Note("Plain"), "quest" to Note("Quest", quest = true), "other" to Note("Other", quest = true))
         withCollectionReads(noteCatalog, notes.records()) { wire ->
-            val quests = CollectionReadSource.ResourcesWrapper(ResourceCollection.partial(roots = listOf(QUEST_NOTE)))
+            val quests = ResourceFilter.TypeWrapper(QUEST_NOTE)
 
-            wire.read(readRequest(source = quests, among = ids("plain", "quest"))).found shouldBe (listOf("quest") to 1)
+            wire.read(readRequest(filter = quests, among = ids("plain", "quest"))).found shouldBe (listOf("quest") to 1)
         }
     }
 
@@ -152,8 +151,8 @@ val AmongReadRoutesTest by testSuite {
             withSetup(shelf, catalog = routeFixtureCatalog) { (book, entry, harbor, castle) ->
                 collectionReads { wire ->
                     wire.read(readRequest(among = listOf(book))).found shouldBe (listOf(book.value) to 1)
-                    val inHarbor = CollectionReadSource.ResourcesWrapper(ResourceCollection.partial(contexts = listOf(harbor)))
-                    wire.read(readRequest(source = inHarbor, among = listOf(book, entry, harbor))).found shouldBe
+                    val inHarbor = ResourceFilter.WithinWrapper(harbor)
+                    wire.read(readRequest(filter = inHarbor, among = listOf(book, entry, harbor))).found shouldBe
                         (listOf(harbor.value) to 1)
 
                     val moves = operations.candidates(operations.operation(MoveToOwner), "destination", entry)

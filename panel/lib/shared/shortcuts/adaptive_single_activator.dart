@@ -9,3 +9,17 @@ bool get isApple =>
 /// does on Apple platforms.
 bool get isControlClick =>
     isApple && HardwareKeyboard.instance.isControlPressed;
+
+/// Whether a held Control, Alt or Command makes a key press part of a
+/// combination, so that it does not type a character.
+bool get isCombinationHeld {
+  final HardwareKeyboard(:isMetaPressed, :isControlPressed, :isAltPressed) =
+      HardwareKeyboard.instance;
+  return isMetaPressed || isControlPressed || isAltPressed;
+}
+
+extension ModifierKeyEvent on KeyEvent {
+  /// Whether this is Shift, Control, Alt or Command itself, which does nothing
+  /// until another key joins it.
+  bool get isModifier => logicalKey.synonyms.isNotEmpty;
+}

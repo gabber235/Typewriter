@@ -83,7 +83,6 @@ extension _PortableCollectionInputRendering
       fallbackHeader: () => _generatedCollectionHeader(
         childScope.associationFor(control).label ?? "Items",
       ),
-      contained: false,
       allowAdd: allowAdd,
       content: content,
       addLabel: linkControl == null ? "Add item" : "Add link",
@@ -137,7 +136,9 @@ extension _PortableCollectionInputRendering
               editor: editor,
               scope: childScope,
               owner: node,
-              generatedHeader: () => _generatedEntryHeader("Item ${index + 1}"),
+              generatedHeader: () => _generatedEntryHeader(
+                childScope.summaryOf(item.value) ?? "Item ${index + 1}",
+              ),
               initiallyNeedsRepair:
                   item.value.authoredPayload == skir.DataValue.unfilled,
               controls: [
@@ -156,7 +157,7 @@ extension _PortableCollectionInputRendering
                       icon: _operationGlyph(
                         content?.reorderIcon,
                         childScope,
-                        const Icon(Icons.drag_handle),
+                        const Icon(Icons.drag_indicator_rounded, size: 18),
                       ),
                     ),
                   ),
@@ -180,8 +181,7 @@ extension _PortableCollectionInputRendering
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (items.isEmpty)
-                _collectionEmpty(context, childScope, content, "No items"),
+              if (items.isEmpty) _collectionEmpty(context, childScope, content),
               sequence,
             ],
           ),
@@ -266,7 +266,6 @@ extension _PortableCollectionInputRendering
       fallbackHeader: () => _generatedCollectionHeader(
         childScope.associationFor(control.control).label ?? "Entries",
       ),
-      contained: false,
       allowAdd: control.allowAdd,
       content: control.content,
       addLabel: "Add entry",
@@ -280,12 +279,7 @@ extension _PortableCollectionInputRendering
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (rows.isEmpty)
-              _collectionEmpty(
-                context,
-                childScope,
-                control.content,
-                "No entries",
-              ),
+              _collectionEmpty(context, childScope, control.content),
             for (final (index, row) in rows.indexed)
               _renderMapRow(
                 context,
@@ -382,7 +376,9 @@ extension _PortableCollectionInputRendering
       scope: childScope,
       owner: node,
       generatedHeader: () => _generatedEntryHeader(
-        row.key.collectionKeyTitle ?? "Entry ${rowIndex + 1}",
+        row.key.collectionKeyTitle ??
+            childScope.summaryOf(row.key) ??
+            "Entry ${rowIndex + 1}",
       ),
       initiallyNeedsRepair:
           row.key.authoredPayload == skir.DataValue.unfilled ||
@@ -430,16 +426,6 @@ Widget _operationGlyph(
         node: node,
         scope: scope.withReadOnly(true),
       );
-VisualDensity? _operationDensity(skir.CollectionContent? content) =>
-    switch (content?.operationDensity) {
-      skir.ControlDensity.compact => VisualDensity.compact,
-      skir.ControlDensity.comfortable => VisualDensity.standard,
-      _ => null,
-    };
-ButtonStyle? _operationButtonStyle(skir.CollectionContent? content) =>
-    content?.operationDensity == null
-    ? null
-    : ButtonStyle(visualDensity: _operationDensity(content));
 double _collectionSpacing(
   BuildContext context,
   skir.CollectionAppearance? appearance,
@@ -453,6 +439,17 @@ double _collectionSpacing(
   return value;
 }
 
+extension on skir.CollectionAppearance {
+  /// Whether its items get a look. Without one they stand on what is around
+  /// them: a box without room inside would cut them off at its edges, and one
+  /// around a single field would be a box in a box.
+  bool get looksItems =>
+      itemBackground != null ||
+      itemBorder != null ||
+      itemPadding != null ||
+      itemShadows.isNotEmpty;
+}
+
 Widget _collectionSurface(
   BuildContext context,
   skir.CollectionAppearance? appearance,
@@ -460,6 +457,8 @@ Widget _collectionSurface(
   skir.PresentationNode node,
   Widget child,
 ) => DepthBox(
+  // One step away from what is around the list, so it always stands out.
+  depth: (DepthContainer.maybeOf(context)?.depth ?? 0) + 1,
   child: appearance == null
       ? child
       : _PresentationSurface(
@@ -471,6 +470,7 @@ Widget _collectionSurface(
             radius: appearance.itemRadius ?? skir.PresentationRadius.none,
             transition: appearance.itemTransition,
             shadows: appearance.itemShadows,
+            shape: skir.PresentationContainerShape.rounded,
           ),
           scope: scope,
           diagnostic: _diagnostic,
@@ -481,17 +481,23 @@ Widget _collectionEmpty(
   BuildContext context,
   PortablePresentationScope scope,
   skir.CollectionContent? content,
-  String fallback,
-) => Padding(
-  padding: EdgeInsets.only(bottom: context.spacing.space2),
-  child: content?.empty == null
-      ? Text(
-          _operationText(scope, content?.emptyText, fallback),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.colors.contentSecondary),
-        )
-      : PortablePresentationNodeRenderer(node: content!.empty!, scope: scope),
-);
+) {
+  final said = _operationText(scope, content?.emptyText, "");
+  // The heading says already that nothing is there.
+  if (content?.empty == null && said.isEmpty) return const SizedBox.shrink();
+  return Padding(
+    padding: EdgeInsets.only(bottom: context.spacing.space2),
+    child: content?.empty == null
+        ? Text(
+            said,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          )
+        : PortablePresentationNodeRenderer(node: content!.empty!, scope: scope),
+  );
+}
+
 Widget _mapGuidance(
   PortablePresentationScope scope,
   skir.ExpressionNode? label,
@@ -503,19 +509,20 @@ Widget _mapGuidance(
         children: [Text(_operationText(scope, label, "")), editor],
       );
 
+ButtonSize? _operationSize(skir.CollectionContent? content) =>
+    switch (content?.operationDensity) {
+      skir.ControlDensity.compact => ButtonSize.small,
+      skir.ControlDensity.comfortable => ButtonSize.medium,
+      _ => null,
+    };
+
 Widget _operationAppearance(
   skir.CollectionContent? content,
   PortablePresentationScope scope,
-  Widget Function(WidgetStatesController, ButtonStyle) action, {
-  bool tooltip = true,
-}) => _actionAppearance(
+  Widget Function(ButtonSize size) action,
+) => _actionAppearance(
   scope,
-  skir.ActionAppearance(
-    appearance: null,
-    variant: null,
-    tooltip: tooltip ? content?.operationTooltip : null,
-  ),
-  (context, states, style, resolved) =>
-      action(states, _operationButtonStyle(content)?.merge(style) ?? style),
+  null,
+  (context, look) => action(_operationSize(content) ?? look.size),
   enabled: scope.enabled && !scope.readOnly,
 );

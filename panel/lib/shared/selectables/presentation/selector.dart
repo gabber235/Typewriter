@@ -26,6 +26,97 @@ class SelectableScope extends HookWidget {
     return null;
   }
 
+  /// Gives the keyboard to the item called [id] below [root], if it is built.
+  static bool focusWithin(FocusNode root, String id) {
+    final scope = root.descendants
+        .whereType<_SelectableFocusNode>()
+        .firstWhereOrNull((node) => node.id.id == id);
+    final item = scope?.descendants.firstWhereOrNull(
+      (node) => node.canRequestFocus && !node.skipTraversal,
+    );
+    item?.requestFocus();
+    return item != null;
+  }
+
+  /// Where the item [id] is on the screen, or null while it is not built.
+  static Rect? placeOf(SelectableIdentifier id) =>
+      _all.firstWhereOrNull((node) => node.id == id)?.rect;
+
+  /// The built item of [among] that stands nearest to [place].
+  static SelectableIdentifier? nearest(
+    Offset place, {
+    required Set<SelectableIdentifier> among,
+  }) => _all
+      .where((node) => among.contains(node.id))
+      .map((node) => (id: node.id, away: _away(node.rect, place & Size.zero)))
+      .fold<({SelectableIdentifier id, int away})?>(
+        null,
+        (best, next) => best == null || next.away < best.away ? next : best,
+      )
+      ?.id;
+
+  /// Moves the keyboard to the item [id] and glides it into view, or returns
+  /// false while it is not built.
+  ///
+  /// With [stays] the list does not move, for an item under the pointer.
+  static bool focus(SelectableIdentifier id, {bool stays = false}) {
+    final target = _all
+        .where((node) => node.id == id)
+        .map((node) => node.target)
+        .nonNulls
+        .firstOrNull;
+    if (target == null) return false;
+    stays ? target.requestFocus() : _goTo(target);
+    return true;
+  }
+
+  /// Moves the keyboard to what stands nearest to [place], and of two equally
+  /// near to the one after it. It passes over [except] and what is in [outside].
+  static void focusNearest(
+    Rect place, {
+    Iterable<SelectableIdentifier> except = const [],
+    FocusNode? outside,
+  }) {
+    final near =
+        [
+          for (final node in _all)
+            if (!except.contains(node.id) &&
+                (outside == null || !node.ancestors.contains(outside)))
+              if (node.target case final target?)
+                (
+                  target: target,
+                  away: _away(node.rect, place),
+                  before:
+                      node.rect.top < place.top ||
+                      node.rect.top == place.top && node.rect.left < place.left,
+                ),
+        ].sortedByCompare(
+          (it) => (it.away, it.before ? 1 : 0),
+          (a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : a.$1 - b.$1,
+        );
+    final target = near.firstOrNull?.target;
+    if (target == null) return;
+    _goTo(target);
+  }
+
+  static int _away(Rect one, Rect other) {
+    final across = max(0, max(one.left - other.right, other.left - one.right));
+    final along = max(0, max(one.top - other.bottom, other.top - one.bottom));
+    return (across * across + along * along).round();
+  }
+
+  static Iterable<_SelectableFocusNode> get _all => FocusManager
+      .instance
+      .rootScope
+      .descendants
+      .whereType<_SelectableFocusNode>()
+      .where((node) => node.context != null);
+
+  static void _goTo(FocusNode target) {
+    target.requestFocus();
+    glideToMiddle(target.context!);
+  }
+
   @override
   Widget build(BuildContext context) {
     final node = useMemoized(() => _SelectableFocusNode(id))..id = id;
@@ -45,6 +136,11 @@ final class _SelectableFocusNode extends FocusNode {
     : super(canRequestFocus: false, skipTraversal: true);
 
   SelectableIdentifier id;
+
+  /// What takes the keyboard in it, or null while nothing may, such as in a row
+  /// that leaves.
+  FocusNode? get target =>
+      descendants.firstWhereOrNull((node) => node.canRequestFocus);
 }
 
 /// Combines selection gestures, focus handling, context actions, and item UI.
@@ -58,8 +154,8 @@ class Selector extends HookConsumerWidget {
     required this.selectableId,
     required this.builder,
     required this.focusNode,
-    this.onFocusChange,
     this.onDoubleTap,
+    this.onActivate,
     super.key,
   });
 
@@ -73,13 +169,11 @@ class Selector extends HookConsumerWidget {
   /// {@macro flutter.widgets.Focus.focusNode}
   final FocusNode focusNode;
 
-  /// A function that will be called when the focus changes.
-  ///
-  /// Called with true if the [focusNode] has primary focus.
-  final ValueChanged<bool>? onFocusChange;
-
   /// Optional callback for a double tap without changing selection semantics.
   final VoidCallback? onDoubleTap;
+
+  /// What activating it from the keyboard does instead of selecting it.
+  final VoidCallback? onActivate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,6 +183,7 @@ class Selector extends HookConsumerWidget {
     final controller = useMenuController();
     final anchorKey = useGlobalKey();
     final pendingContextPosition = useState<Offset?>(null);
+    final contextThroughKeyboard = useRef(false);
     final contextTargets = useState<List<SelectableIdentifier>?>(null);
     final selection = ref.watch(selectionProvider);
     final selected = ref.watch(selectedProvider);
@@ -104,20 +199,23 @@ class Selector extends HookConsumerWidget {
     useFocusedChange(focusNode, ({required hasFocus}) {
       isFocused.value = hasFocus;
       if (!hasFocus) pendingContextPosition.value = null;
-      onFocusChange?.call(hasFocus);
       return null;
-    }, [focusNode, onFocusChange]);
+    }, [focusNode]);
 
-    void activateContext(Offset globalPosition) {
+    void activateContext(
+      Offset globalPosition, {
+      bool throughKeyboard = false,
+    }) {
       if (!ref.read(selectionProvider).contains(selectableId)) {
         ref.read(selectionProvider.notifier).selectAll([selectableId]);
       }
       contextTargets.value = List.of(ref.read(selectionProvider));
       focusNode.requestFocus();
+      contextThroughKeyboard.value = throughKeyboard;
       pendingContextPosition.value = globalPosition;
     }
 
-    void activate({bool? isMultiSelect}) {
+    void activate(void Function(Selection selection) change) {
       Actions.maybeInvoke(
         context,
         SelectedSelectorIntent(
@@ -127,9 +225,7 @@ class Selector extends HookConsumerWidget {
           throughActivateIntent: true,
         ),
       );
-      ref
-          .read(selectionProvider.notifier)
-          .select(selectableId, isMultiSelect: isMultiSelect);
+      change(ref.read(selectionProvider.notifier));
     }
 
     useEffect(() {
@@ -148,7 +244,12 @@ class Selector extends HookConsumerWidget {
         if (selected.hasError || operations.isEmpty) return;
         final anchor = anchorKey.currentContext?.findRenderObject();
         if (anchor is! RenderBox || !anchor.attached) return;
-        controller.open(position: anchor.globalToLocal(position));
+        final local = anchor.globalToLocal(position);
+        if (contextThroughKeyboard.value) {
+          ContextMenuRegion.openWithKeyboard(controller, position: local);
+        } else {
+          controller.open(position: local);
+        }
       });
       return () => active = false;
     }, [pendingContextPosition.value, selection, selected, source]);
@@ -168,7 +269,7 @@ class Selector extends HookConsumerWidget {
     // The item is one control for assistive technology: its selection,
     // focus and tap merge with the text it shows, so a screen reader names
     // and activates it by what a sighted user reads, however deep the item
-    // nests that text. Activating it selects, as a tap does.
+    // nests that text. Activating it does what a tap does.
     return KeyedSubtree(
       key: Key(selectableId.id),
       child: MergeSemantics(
@@ -177,7 +278,6 @@ class Selector extends HookConsumerWidget {
           selected: isSelected,
           child: ContextMenuRegion(
             key: anchorKey,
-            childFocusNode: focusNode,
             onClose: () => contextTargets.value = null,
             items: selectionOperationMenuItems(operations, ref),
             enableGestures: false,
@@ -202,8 +302,15 @@ class Selector extends HookConsumerWidget {
                       throughActivateIntent: false,
                     ),
                   );
-                  ref.read(selectionProvider.notifier).select(selectableId);
-                  focusNode.requestFocus();
+                  ref
+                      .read(selectionProvider.notifier)
+                      .press(selectableId, order: SelectionOrder.of(context));
+                  // A ring around what was just let go would look selected.
+                  if (ref.read(selectionProvider).isEmpty) {
+                    focusNode.unfocus();
+                  } else {
+                    focusNode.requestFocus();
+                  }
                 },
               ),
               child: SelectableScope(
@@ -221,6 +328,7 @@ class Selector extends HookConsumerWidget {
                             anchor.localToGlobal(
                               anchor.size.center(Offset.zero),
                             ),
+                            throughKeyboard: true,
                           );
                         }
                       },
@@ -228,7 +336,16 @@ class Selector extends HookConsumerWidget {
                     ActionShortcut(
                       command: ItemCommands.addToSelection,
                       priority: 0,
-                      onInvoke: (_) => activate(isMultiSelect: true),
+                      onInvoke: (_) => activate(
+                        (selection) => selection.toggle(selectableId),
+                      ),
+                    ),
+                    ActionShortcut.direction(
+                      command: ItemCommands.extendSelection,
+                      priority: 0,
+                      show: false,
+                      onDirection: (ref, direction) =>
+                          _reachOn(context, ref, direction),
                     ),
                   ],
                   child: FocusableActionDetector(
@@ -237,7 +354,13 @@ class Selector extends HookConsumerWidget {
                     mouseCursor: SystemMouseCursors.click,
                     actions: {
                       ActivateIntent: CallbackAction(
-                        onInvoke: (_) => activate(),
+                        onInvoke: (_) => switch (onActivate) {
+                          final instead? => instead(),
+                          null => activate(
+                            (selection) =>
+                                selection.selectOrRelease(selectableId),
+                          ),
+                        },
                       ),
                     },
                     child: PixelScaleTransition(
@@ -276,6 +399,37 @@ class Selector extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Moves the keyboard in a direction and lets the range end where it comes.
+///
+/// The keyboard stays in the list, so the last item is where a range stops.
+void _reachOn(BuildContext context, WidgetRef ref, TraversalDirection way) {
+  final from = SelectableScope.primaryFocusedId();
+  final before = FocusManager.instance.primaryFocus;
+  if (from == null || before == null) return;
+  final selection = ref.read(selectionProvider.notifier);
+  final order = SelectionOrder.of(context);
+  if (ref.read(selectionProvider).isEmpty) selection.select(from);
+
+  bool followed() {
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    if (FocusManager.instance.primaryFocus == before) return false;
+    final to = SelectableScope.primaryFocusedId();
+    if (to == null || order.isNotEmpty && !order.contains(to)) {
+      before.requestFocus();
+    } else if (to != from) {
+      selection.reach(to, order: order);
+    }
+    return true;
+  }
+
+  Actions.maybeInvoke(context, DirectionalFocusIntent(way));
+  if (followed()) return;
+  // A graph first builds what is far away, and goes there after the frame.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (context.mounted) followed();
+  });
 }
 
 /// Describes how a selector activation entered the shared action pipeline.

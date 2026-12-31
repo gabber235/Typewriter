@@ -3,12 +3,14 @@ import "dart:io";
 import "package:analyzer/dart/analysis/analysis_context_collection.dart";
 import "package:analyzer/dart/analysis/results.dart";
 import "package:analyzer/dart/ast/ast.dart";
-import "package:analyzer/dart/ast/visitor.dart";
 import "package:analyzer/dart/element/element.dart";
 import "package:analyzer/diagnostic/diagnostic.dart";
 import "package:analyzer/file_system/overlay_file_system.dart";
 import "package:analyzer/file_system/physical_file_system.dart";
+import "package:typewriter_testkit/src/support/architecture/dart_sdk.dart";
+import "package:typewriter_testkit/src/support/architecture/element_references.dart";
 import "package:typewriter_testkit/src/support/architecture/module_graph.dart";
+import "package:typewriter_testkit/src/support/architecture/panel_widgets.dart";
 
 /// One reference from a panel file to a symbol another module declares.
 final class ModuleReference {
@@ -38,17 +40,17 @@ final class ModuleReference {
       "$file:$line uses $symbol ($library); ${from.path} may not depend on it";
 }
 
-/// Follows every identifier, type, operator, index, pattern field and implicit
-/// `call` to the library that declares it. Generated parts resolve to their
-/// declaring library, so `fooProvider` counts for the module of `foo.dart`.
-final class ModuleReferenceCollector extends RecursiveAstVisitor<void> {
+/// Follows every reference to the library that declares it. Generated parts
+/// resolve to their declaring library, so `fooProvider` counts for the module of `foo.dart`.
+final class ModuleReferenceCollector extends ElementReferences {
   ModuleReferenceCollector(this.unit, this.from);
 
   final ResolvedUnitResult unit;
   final PanelModule from;
   final references = <ModuleReference>[];
 
-  void _add(AstNode node, Element? element) {
+  @override
+  void add(AstNode node, Element? element) {
     final uri = element?.library?.uri;
     if (uri == null ||
         uri.scheme != "package" ||
@@ -70,76 +72,6 @@ final class ModuleReferenceCollector extends RecursiveAstVisitor<void> {
       ),
     );
   }
-
-  /// A compound assignment, `++` or `--` reads and writes through its target
-  /// in addition to calling its operator.
-  void _addCompound(CompoundAssignmentExpression node) {
-    _add(node, node.readElement);
-    _add(node, node.writeElement);
-  }
-
-  @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    _add(node, node.element);
-    super.visitSimpleIdentifier(node);
-  }
-
-  @override
-  void visitNamedType(NamedType node) {
-    _add(node, node.element);
-    super.visitNamedType(node);
-  }
-
-  @override
-  void visitBinaryExpression(BinaryExpression node) {
-    _add(node, node.element);
-    super.visitBinaryExpression(node);
-  }
-
-  @override
-  void visitPrefixExpression(PrefixExpression node) {
-    _add(node, node.element);
-    _addCompound(node);
-    super.visitPrefixExpression(node);
-  }
-
-  @override
-  void visitPostfixExpression(PostfixExpression node) {
-    _add(node, node.element);
-    _addCompound(node);
-    super.visitPostfixExpression(node);
-  }
-
-  @override
-  void visitIndexExpression(IndexExpression node) {
-    _add(node, node.element);
-    super.visitIndexExpression(node);
-  }
-
-  @override
-  void visitAssignmentExpression(AssignmentExpression node) {
-    _add(node, node.element);
-    _addCompound(node);
-    super.visitAssignmentExpression(node);
-  }
-
-  @override
-  void visitPatternField(PatternField node) {
-    _add(node, node.element);
-    super.visitPatternField(node);
-  }
-
-  @override
-  void visitFunctionExpressionInvocation(FunctionExpressionInvocation node) {
-    _add(node, node.element);
-    super.visitFunctionExpressionInvocation(node);
-  }
-
-  @override
-  void visitImplicitCallReference(ImplicitCallReference node) {
-    _add(node, node.element);
-    super.visitImplicitCallReference(node);
-  }
 }
 
 /// What resolving the panel libraries found.
@@ -152,6 +84,9 @@ final class ModuleScan {
 
   /// Every module edge a reference crossed, as from and to module paths.
   final observed = <(String, String)>{};
+
+  /// Which declarations use which others.
+  final uses = DeclarationUses();
 
   /// The symbols the rejected references of the library at [libraryPath],
   /// below lib/, use.
@@ -216,6 +151,7 @@ final class ModuleScanner {
         scan.unresolved.add(path);
         continue;
       }
+      scan.uses.addLibrary(library);
       for (final unit in library.units) {
         if (isGeneratedOrBarrel(unit.path, source: unit.content)) continue;
         final from = moduleOf(unit.path.substring(_root.length + 1));
@@ -239,14 +175,4 @@ final class ModuleScanner {
     }
     return scan;
   }
-}
-
-/// The Dart SDK of the Flutter toolchain running the test. Under `flutter test`
-/// the analyzer cannot derive it from Platform.resolvedExecutable (flutter_tester).
-String dartSdkPath() {
-  final path = "${Platform.environment["FLUTTER_ROOT"]}/bin/cache/dart-sdk";
-  if (!Directory(path).existsSync()) {
-    throw StateError("No Dart SDK at $path; run through flutter test");
-  }
-  return path;
 }

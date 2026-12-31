@@ -99,8 +99,8 @@ bool validPublicationStatus(skir.PublicationStatus status) {
   bool root(skir.CompilationRoot value) =>
       value.resource.value.isNotEmpty && value.projection.value.isNotEmpty;
   bool change(skir.PublicationChange value) => switch (value) {
-    skir.PublicationChange_rootAddedWrapper(:final value) ||
-    skir.PublicationChange_rootUpdatedWrapper(:final value) => root(value),
+    skir.PublicationChange_rootAddedWrapper(:final value) => root(value),
+    skir.PublicationChange_rootUpdatedWrapper(:final value) ||
     skir.PublicationChange_rootRemovedWrapper(:final value) => root(value.root),
     skir.PublicationChange.requirementsChanged => true,
     _ => false,

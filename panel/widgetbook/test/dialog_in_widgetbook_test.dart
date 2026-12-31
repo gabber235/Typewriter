@@ -48,7 +48,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(PanelStage),
-        matching: find.text(NavigationCommands.group.label),
+        matching: find.byType(KeyboardShortcutsDialog),
       ),
       findsOneWidget,
     );

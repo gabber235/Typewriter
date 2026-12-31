@@ -19,6 +19,7 @@ final class MutationSubmission<T> extends ChangeNotifier {
     this._integrate,
     this._onDispose,
     this._redelivery,
+    this.check,
     this.replay = SubmissionReplay.unsupported,
     Set<Object> resources = const {},
   }) : resources = Set.unmodifiable(resources);
@@ -26,6 +27,9 @@ final class MutationSubmission<T> extends ChangeNotifier {
   final Object id;
   final Set<Object> resources;
   final String label;
+
+  /// How a person finds out whether it landed, for when no answer comes.
+  final String? check;
   final SubmissionReplay replay;
   final Future<SubmissionResult<T>> Function() _send;
   final Future<void> Function(SubmissionResult<T>)? _integrate;
@@ -52,7 +56,6 @@ final class MutationSubmission<T> extends ChangeNotifier {
   /// Whether the request is on its way: being sent now, or unanswered and
   /// scheduled to be sent again on its own.
   bool get delivering => sending || _resend != null;
-  bool get unsettled => sending || _result is! SubmissionConfirmed<T>;
   bool get canReplay =>
       !sending &&
       _integrationError == null &&

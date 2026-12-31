@@ -37,10 +37,20 @@ void main() {
     holdValueLease(workspace, _key);
     source.update(_title, skir.DataValue.wrapStringValue("Draft"));
 
-    final result = await source.flush();
+    await source.save();
 
-    expect(result, isA<MutationInvalid>());
-    expect(source.saveState(editorRootPath).diagnostics, [diagnostic]);
+    expect(
+      source.phase,
+      isA<EditGroupRejected<ValueEditDocument>>().having(
+        (phase) => phase.cause,
+        "cause",
+        isA<EditPreparationFailure>().having(
+          (failure) => failure.diagnostics,
+          "diagnostics",
+          [diagnostic],
+        ),
+      ),
+    );
   });
 
   test(
@@ -60,14 +70,10 @@ void main() {
       );
       final source = titleDraft(workspace, resource);
 
-      final result = await source.flush();
-      final message = source
-          .saveState(editorRootPath)
-          .diagnostics
-          .single
-          .message;
+      await source.save();
+      final message = source.phase!.message;
 
-      expect(result, isA<MutationUnavailable>());
+      expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
       expect(message, contains("StateError"));
       expect(message, isNot(contains("private preparation detail")));
       expect(reports, hasLength(1));

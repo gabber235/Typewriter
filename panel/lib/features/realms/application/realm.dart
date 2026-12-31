@@ -138,8 +138,13 @@ FutureOr<RealmConnectionState> realmConnection(Ref ref) {
     return RealmConnectionState.unavailable;
   }
 
-  if (realm.state.status != skir.ChildRuntimeStatus.active ||
-      !ref.watch(hostConnectedProvider(realm.ownerHost.id))) {
+  if (realm.state.status != skir.ChildRuntimeStatus.active) {
+    return RealmConnectionState.offline;
+  }
+  // Until the services are known, nothing says that the host is gone.
+  final services = ref.watch(canonicalServicesProvider).unwrapPrevious();
+  if (services.isLoading) services.requireValue;
+  if (!ref.watch(hostConnectedProvider(realm.ownerHost.id))) {
     return RealmConnectionState.offline;
   }
 

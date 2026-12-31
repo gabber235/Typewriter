@@ -8,9 +8,19 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class AppConfig {
   AppConfig._();
 
+  /// The released version of this panel, set by the build that publishes it.
+  static const String version = String.fromEnvironment(
+    "PANEL_VERSION",
+    defaultValue: "development",
+  );
+
+  /// Where a person gets the newest version of Typewriter.
+  static final Uri downloads = Uri.parse(
+    "https://modrinth.com/plugin/typewriter",
+  );
+
   static const NatsConfig nats = NatsConfig._();
   static const AuthConfig auth = AuthConfig._();
-  static const DocsConfig docs = DocsConfig._();
   static const ApiConfig api = ApiConfig._();
   static const TelemetryConfig telemetry = TelemetryConfig._();
 }
@@ -87,20 +97,6 @@ class AuthConfig {
     "AUTH_DISCOVERY_DOCUMENT_URI",
     defaultValue: "https://auth.typewritermc.com/application/o/typewriter-panel/.well-known/openid-configuration",
   );
-}
-
-/// URLs for documentation links presented by the panel.
-class DocsConfig {
-  const DocsConfig._();
-
-  String get baseUrl => const String.fromEnvironment(
-    "DOCS_BASE_URL",
-    defaultValue: "https://docs.typewritermc.com",
-  );
-
-  String get engineDocsUrl => "$baseUrl/develop";
-
-  String get extensionsDocsUrl => "$baseUrl/develop/extensions";
 }
 
 /// Base URL for the panel's HTTP API integrations.

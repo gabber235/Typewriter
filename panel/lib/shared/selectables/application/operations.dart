@@ -3,7 +3,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 const coreSelectionOperations = <SelectionOperation>[
   OpenOperation(),
   UnbindOperation(),
-  DeleteOperation(),
 ];
 
 /// Defines an action available for the current resolved selection.
@@ -25,9 +24,16 @@ abstract class SelectionOperation {
   /// Whether this operation is offered among the inspector controls.
   bool get showInInspector => true;
 
+  /// Whether this takes something away for good, so it stands after the rest.
+  bool get destroys => false;
+
   /// The menu section this operation belongs to. Menus separate neighboring
   /// operations of different groups; null groups operations together.
   Object? get menuGroup => null;
+
+  /// Asks a person to hold whatever starts this operation, or null when a
+  /// press is enough.
+  ButtonHold? get hold => null;
 
   /// Returns whether this operation is valid for [selection].
   ///
@@ -67,7 +73,8 @@ abstract class ShortcutableOperation extends SelectionOperation {
     label: name,
     description: description,
     onInvoke: executeOn,
-    priority: 10,
+    // The most likely thing to do stands closest.
+    priority: command == ItemCommands.mainAction ? 11 : 10,
   );
 }
 
@@ -79,10 +86,6 @@ extension SelectionCapabilitySelectionX on Iterable<Selectable> {
   bool allHaveCapability<T extends SelectionCapability>() =>
       isNotEmpty && every((s) => s.capabilities.any((o) => o is T));
 
-  /// Whether at least one item exposes a capability of type [T].
-  bool anyHaveCapability<T extends SelectionCapability>() =>
-      any((s) => s.capabilities.any((o) => o is T));
-
   /// Collects capabilities of type [T] in selection order.
   Iterable<T> collectCapabilities<T extends SelectionCapability>() =>
       expand((s) => s.capabilities.whereType<T>());
@@ -91,10 +94,6 @@ extension SelectionCapabilitySelectionX on Iterable<Selectable> {
   Iterable<(Selectable, T)>
   collectCapabilitiesWithSelectables<T extends SelectionCapability>() =>
       expand((s) => s.capabilities.whereType<T>().map((o) => (s, o)));
-
-  /// Whether no item exposes a capability of type [T].
-  bool noneHaveCapabilities<T extends SelectionCapability>() =>
-      !anyHaveCapability<T>();
 }
 
 /// Filters registered operations to those valid for [selected].
@@ -131,7 +130,11 @@ List<MenuItem> selectionOperationMenuItems(
   return items;
 }
 
-/// Shows per item failures collected during a batch operation.
+/// Names what an operation is about to change: the item itself, or how many.
+String describeSelection(List<Selectable> selection) =>
+    selection.length == 1 ? selection.single.name : "${selection.length} items";
+
+/// Shows per item failures collected during a batch operation on [selection].
 ///
 /// Successful items are handled by the operation before this dialog opens.
 /// The dialog reports only failures and leaves recovery decisions to the
@@ -139,8 +142,12 @@ List<MenuItem> selectionOperationMenuItems(
 Future<void> showOperationErrorsPopup(
   BuildContext context,
   List<(Selectable, Object)> errors,
+  List<Selectable> selection,
   String operationName,
 ) async {
+  final subject = selection.length == 1
+      ? describeSelection(selection)
+      : "${errors.length} of ${describeSelection(selection)}";
   await showAdvancedDialog<void>(
     context: context,
     builder: (context) {
@@ -153,12 +160,14 @@ Future<void> showOperationErrorsPopup(
         ),
         title: Row(
           children: [
-            Expanded(child: Text("$operationName errors")),
-            IconButton(
+            Expanded(
+              child: Text("Could not ${operationName.toLowerCase()} $subject"),
+            ),
+            Button.icon(
               autofocus: true,
-              splashRadius: 18,
+              label: "Close",
+              command: NavigationCommands.dismiss,
               icon: const Icon(Icons.close),
-              tooltip: "Close",
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
@@ -171,9 +180,6 @@ Future<void> showOperationErrorsPopup(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                Text(
-                  "Failed to ${operationName.toLowerCase()} ${errors.length} item(s). Others were ${operationName.toLowerCase()}d successfully.",
-                ),
                 for (final (selectable, err) in errors)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -183,18 +189,16 @@ Future<void> showOperationErrorsPopup(
                       children: [
                         Text(
                           selectable.name,
-                          style: Theme.of(context).textTheme.bodyMedium!
+                          style: Theme.of(context).textTheme.labelMedium!
                               .copyWith(
-                                fontWeight: FontWeight.w600,
                                 color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 13,
                               ),
                         ),
                         Text(
                           err.toString(),
                           style: Theme.of(context).textTheme.bodyMedium!
                               .copyWith(
-                                color: Theme.of(context).colorScheme.error,
+                                color: context.colors.contentDanger,
                                 fontSize: 12,
                               ),
                         ),

@@ -1,8 +1,8 @@
 import com.typewritermc.buildlogic.generateItemSources
+import com.typewritermc.buildlogic.load
+import com.typewritermc.buildlogic.publishInto
 import com.typewritermc.buildlogic.realmDatabaseCredentials
 import xyz.jpenilla.runpaper.task.RunServer
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 plugins {
     id("com.typewritermc.basic-conventions")
@@ -31,21 +31,11 @@ val stagePaperArtifacts =
         group = "typewriter"
         description = "Stages canonical artifacts in the local Paper loader inbox."
         dependsOn(assembleDevelopmentArtifacts)
-        inputs.files(assembleDevelopmentArtifacts.map { it.outputs.files })
+        val artifacts = files(assembleDevelopmentArtifacts.map { it.outputs.files })
+        val target = paperManualInbox.asFile
+        inputs.files(artifacts)
         outputs.files(stagedPaperArtifactFiles)
-        doLast {
-            val target = paperManualInbox.asFile.also(File::mkdirs)
-            assembleDevelopmentArtifacts.get().outputs.files.forEach { source ->
-                val temporary = target.resolve(".${source.name}.partial")
-                source.copyTo(temporary, overwrite = true)
-                Files.move(
-                    temporary.toPath(),
-                    target.resolve(source.name).toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
-            }
-        }
+        doLast { publishInto(target, artifacts) }
     }
 
 // The module targets Java 21 and runs on Paper's Java 25. Paper publishes its API for Java 25 only, so compilation
@@ -167,8 +157,9 @@ tasks.register<RunServer>("runServerKubernetes") {
     group = "run paper"
     description = "Run a Paper server using the local Kubernetes Realm database."
     configurePaperRuntime("local-kubernetes.properties")
+    val login = realmDatabaseCredentials
     doFirst {
-        val credentials = realmDatabaseCredentials.get()
+        val credentials = login.load()
         environment("REALM_DB_USERNAME", credentials.username)
         environment("REALM_DB_PASSWORD", credentials.password)
     }

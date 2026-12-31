@@ -28,10 +28,39 @@ extension _PortableDiagnosticSeverityPresentation on skir.DiagnosticSeverity {
     _ => 3,
   };
 
+  IconData get icon => switch (kind) {
+    skir.DiagnosticSeverity_kind.informationConst => Icons.info_outline_rounded,
+    skir.DiagnosticSeverity_kind.warningConst => Icons.warning_amber_rounded,
+    _ => Icons.error_outline_rounded,
+  };
+
   Color color(BuildContext context) => switch (kind) {
     skir.DiagnosticSeverity_kind.informationConst => context.colors.info,
     skir.DiagnosticSeverity_kind.warningConst => context.colors.warning,
     _ => context.colors.danger,
+  };
+
+  /// The color of a message of this severity drawn on the current surface.
+  Color messageColor(BuildContext context) {
+    final surface = Surface.colorOf(context);
+    return switch (kind) {
+      skir.DiagnosticSeverity_kind.informationConst =>
+        context.colors.contentInfo.readableOn(surface),
+      skir.DiagnosticSeverity_kind.warningConst =>
+        context.colors.contentWarning.readableOn(surface),
+      _ when context.isDarkMode => Color.alphaBlend(
+        color(context).withValues(alpha: 0.4),
+        surface.on(context),
+      ),
+      _ => context.colors.contentDanger,
+    };
+  }
+
+  /// The color of the label of a field with a diagnostic of this severity.
+  Color labelColor(BuildContext context) => switch (kind) {
+    skir.DiagnosticSeverity_kind.informationConst ||
+    skir.DiagnosticSeverity_kind.warningConst => messageColor(context),
+    _ => context.colors.contentDanger,
   };
 }
 

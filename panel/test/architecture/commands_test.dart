@@ -3,7 +3,23 @@ import "package:typewriter_testkit/architecture.dart";
 
 /// A command list with one good command and one of every kind of mistake.
 const _list = """
-const commandGroups = [ListedCommands.group];
+const commandGroups = [
+  CommandGroup(
+    title: "Listed",
+    sections: [
+      CommandSection([ListedCommands.used, ListedCommands.unused]),
+      CommandSection(
+        [
+          ListedCommands.left,
+          ListedCommands.scroll,
+          ListedCommands.answered,
+          ListedCommands.ignored,
+        ],
+        title: "More",
+      ),
+    ],
+  ),
+];
 
 abstract final class ListedCommands {
   static const used = ItemCommand(id: "used");
@@ -22,19 +38,10 @@ abstract final class ListedCommands {
     id: "ignored",
     intent: CommandFlutterIntent(IgnoredIntent()),
   );
-  static const group = CommandGroup("Listed", [
-    used,
-    unused,
-    left,
-    scroll,
-    answered,
-    ignored,
-  ]);
 }
 
 abstract final class UnlistedCommands {
   static const hidden = ModeCommand(id: "hidden");
-  static const group = CommandGroup("Unlisted", [hidden]);
 }
 """;
 
@@ -61,7 +68,7 @@ void main() {
       expect(
         scan.ungrouped,
         isEmpty,
-        reason: "Add these commands to the group of their class.",
+        reason: "Add these commands to commandGroups.",
       );
     });
 

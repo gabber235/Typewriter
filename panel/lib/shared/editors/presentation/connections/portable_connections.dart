@@ -58,7 +58,7 @@ Widget _connectionDiagnostics(List<String> diagnostics) => Builder(
       child: Text(
         diagnostics.join("\n"),
         style: context.theme.textTheme.bodyMedium?.copyWith(
-          color: context.colors.danger,
+          color: context.colors.contentDanger,
         ),
       ),
     ),

@@ -37,6 +37,14 @@ Trait membershipService({
   ),
 );
 
+/// Lets [service] answer, for a test or story that changes what it holds.
+Trait membershipOf(FakeMembershipService service) =>
+    _MembershipService(() => service, (
+      members: service.members.length,
+      joinCodes: service.joinCodes.length,
+      joinRequests: service.joinRequests.length,
+    ));
+
 /// Builds a fresh service for each world, so a trait list shared between
 /// tests never carries one test's changes into the next.
 final class _MembershipService extends Trait {

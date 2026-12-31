@@ -208,26 +208,3 @@ skir.DataValue hostWorkload(
     ],
   ),
 );
-
-/// A card [id] of [width] by [height] cells for the services packed layout,
-/// drawing nothing.
-ServicesPackedNode packedNode(String id, {int width = 4, int height = 4}) =>
-    ServicesPackedNode(
-      id: GraphIdentifier(id),
-      width: width,
-      height: height,
-      builder: (_) => const SizedBox.shrink(),
-    );
-
-/// A connection [id] of the services packed layout from the card [source]
-/// to the card [target].
-ServicesPackedConnection packedConnection(
-  String id,
-  String source,
-  String target,
-) => ServicesPackedConnection(
-  id: id,
-  source: GraphIdentifier(source),
-  target: GraphIdentifier(target),
-  color: Colors.blue,
-);

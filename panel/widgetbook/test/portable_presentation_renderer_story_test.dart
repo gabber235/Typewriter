@@ -45,7 +45,7 @@ void main() {
         "${name.label}", (tester) async {
       final panel = await tester.pumpStory(
         inheritedFieldPresentationUseCase,
-        knobs: {"Name presentation": presentation},
+        knobs: {"Name field": presentation},
       );
 
       await panel.field(name.label).enter("  Next quest  ");
@@ -57,7 +57,7 @@ void main() {
   testWidgets("a disabled name cannot be edited", (tester) async {
     final panel = await tester.pumpStory(
       inheritedFieldPresentationUseCase,
-      knobs: {"Name presentation": "Disabled"},
+      knobs: {"Name field": "Disabled"},
     );
 
     expect(panel.field("Name").isReadOnly, isTrue);

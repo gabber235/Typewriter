@@ -1,8 +1,10 @@
 library;
 
 export "authored_graph_fixture.dart";
+export "cases.dart";
 export "graph.dart";
 export "movable_graph.dart";
+export "painted_ink.dart";
 export "payload_frames.dart";
 export "portable_fixture.dart";
 export "portable_operations.dart";
@@ -19,11 +21,10 @@ export "color_fixtures.dart";
 export "value_editing_fixtures.dart";
 export "timeline_cues.dart";
 export "ui/animated_items.dart";
+export "ui/arrival_film.dart";
 export "ui/probes.dart";
-export "ui/stagger.dart";
 export "ui/reduced_motion.dart";
 export "ui/resizable_pane.dart";
-export "ui/loading_buttons.dart";
 export "work_sessions.dart";
 export "scripted_save.dart";
 export "ui/choice_dropdown.dart";

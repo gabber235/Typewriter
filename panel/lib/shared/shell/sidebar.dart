@@ -14,10 +14,10 @@ const double kSidebarResizeSmallStep = 10;
 const double kSidebarResizeLargeStep = 50;
 
 /// Smallest width allowed by the sidebar controller, in logical pixels.
-const double kSidebarMinSize = 150;
+const double kSidebarMinSize = 200;
 
 /// Initial sidebar width, in logical pixels.
-const double kSidebarDefaultSize = 220;
+const double kSidebarDefaultSize = 248;
 
 /// Fraction of the viewport width available to the sidebar before clamping.
 const double kSidebarMaxFactor = 1 / 3;

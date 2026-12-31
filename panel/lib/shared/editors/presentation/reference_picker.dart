@@ -25,68 +25,56 @@ const referencePickerResultType = SearchResultType(
   label: "Linked resource",
 );
 
-/// Shows reference choices while the caller retains ownership of mutation.
+/// Shows reference choices under [title] while the caller retains ownership of
+/// mutation.
 Future<T?> showReferencePicker<T extends Object>(
   BuildContext context, {
   required List<ReferencePickerCandidate<T>> candidates,
-  String searchHint = "Search linked resources",
+  String searchHint = "Search what to link",
+  String title = "Available resources",
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
   Future<void>? cancelled,
-  String? problem,
-  skir.LinkCandidatePolicyId? candidatePolicy,
   SearchResultRowBuilder? rowBuilder,
-  SearchSurfaceStyle? surfaceStyle,
-  InputDecoration? queryDecoration,
-  TextStyle? queryStyle,
-  TextAlign queryAlignment = TextAlign.start,
-  bool useDefaultQueryIcon = true,
 }) {
   final byId = {for (final candidate in candidates) candidate.id: candidate};
   if (byId.length != candidates.length) {
     throw ArgumentError("Reference candidate identities must be unique");
   }
-  return showSearchModal<T>(
+  return showPalette<T>(
     context,
-    (_, _) => SearchContribution(
-      session: SearchSession(
-        initialQuery: initialQuery,
-        source: _ReferencePickerSearchSource(
-          candidates,
-          problem: problem,
-          candidatePolicy: candidatePolicy,
-        ),
-        interaction: SearchInteraction(
-          activation: SearchActivation.custom(
-            dependencies: const [],
-            evaluate: (_, result) {
-              final reason = byId[result.id]!.disabledReason;
-              return reason == null
-                  ? const SearchActivationState.enabled()
-                  : SearchActivationState.disabled(reason);
-            },
-            activate: (_, result) async =>
-                SearchActivationResult.complete(result.payload as T),
+    PaletteRequest(
+      contributionBuilder: (_) => SearchContribution(
+        session: SearchSession(
+          initialQuery: initialQuery,
+          source: _ReferencePickerSearchSource(candidates, title: title),
+          interaction: SearchInteraction(
+            activation: SearchActivation.custom(
+              dependencies: const [],
+              evaluate: (_, result) {
+                final reason = byId[result.id]!.disabledReason;
+                return reason == null
+                    ? const SearchActivationState.enabled()
+                    : SearchActivationState.disabled(reason);
+              },
+              activate: (_, result) async =>
+                  SearchActivationResult.complete(result.payload as T),
+            ),
+            selectionMode: SearchSelectionMode.single,
           ),
-          selectionMode: SearchSelectionMode.single,
         ),
       ),
+      hint: searchHint,
+      onBack: onBack,
+      onQueryChanged: onQueryChanged,
+      rowRenderers: {
+        referencePickerResultType.rowRendererId:
+            rowBuilder ??
+            (row) => buildReferencePickerResult(byId[row.result.id]!, row),
+      },
     ),
-    searchHint: searchHint,
-    onBack: onBack,
-    onQueryChanged: onQueryChanged,
     cancelled: cancelled,
-    surfaceStyle: surfaceStyle,
-    queryDecoration: queryDecoration,
-    queryStyle: queryStyle,
-    queryAlignment: queryAlignment,
-    useDefaultQueryIcon: useDefaultQueryIcon,
-    rowRenderers: {
-      referencePickerResultType.rowRendererId:
-          rowBuilder ??
-          (row) => buildReferencePickerResult(byId[row.result.id]!, row),
-    },
   );
 }
 
@@ -95,13 +83,11 @@ final class _ReferencePickerSearchSource<T extends Object>
     implements SearchSource {
   _ReferencePickerSearchSource(
     Iterable<ReferencePickerCandidate<T>> candidates, {
-    this.problem,
-    this.candidatePolicy,
+    required this.title,
   }) : candidates = List.unmodifiable(candidates);
 
   final List<ReferencePickerCandidate<T>> candidates;
-  final String? problem;
-  final skir.LinkCandidatePolicyId? candidatePolicy;
+  final String title;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -128,14 +114,12 @@ final class _ReferencePickerSearchSource<T extends Object>
     );
     _snapshots.add(
       SearchSourceSnapshot(
-        status: problem == null
-            ? SearchSourceStatus.ready
-            : SearchSourceStatus.error,
+        status: SearchSourceStatus.ready,
         nodes: [
           if (matches.isNotEmpty)
             SearchNode.section(
               id: "authoring.link.choices",
-              title: "Available resources",
+              title: title,
               children: [
                 for (final candidate in matches)
                   SearchNode.result(
@@ -143,41 +127,17 @@ final class _ReferencePickerSearchSource<T extends Object>
                       id: candidate.id,
                       type: referencePickerResultType,
                       payload: candidate.value,
-                      title: candidate.label,
+                      title: candidate.label.readable,
                       subtitle: candidate.description,
                     ),
                   ),
               ],
             ),
         ],
-        errorSummaries: [
-          if (problem case final message?)
-            SearchErrorSummary(
-              id: "authoring.link.prepare",
-              message: message,
-              severity: SearchErrorSeverity.error,
-              sourceLabel: "Linked resource",
-            ),
-        ],
-        guidance: [
-          if (candidatePolicy case final policy?)
-            SearchGuidance(
-              id: "authoring.link.candidate_policy",
-              title: "Candidate policy",
-              description: policy.value,
-              visibility: SearchGuidanceVisibility.always,
-            ),
-        ],
       ),
     );
   }
 
-  @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Linked resources do not provide a separate preview",
-  );
   @override
   void dispose() {
     _disposed = true;
@@ -189,21 +149,28 @@ extension SearchResultTypeDisplay on skir.TypeDisplay {
   Color get searchResultAccent => color.toFlutterColor();
 }
 
-Widget referencePickerDescription<T extends Object>(
+/// What the row of [candidate] says beside its kind, null when there is nothing
+/// to say.
+Widget? referencePickerDescription<T extends Object>(
   ReferencePickerCandidate<T> candidate,
-) => Builder(
-  builder: (context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    spacing: context.spacing.space1,
-    children: [
-      if (candidate.description.isNotEmpty)
-        SearchResultDescription(description: candidate.description),
-      if (candidate.disabledReason case final reason?)
-        SearchResultDescription(description: reason),
-    ],
-  ),
-);
+) {
+  final details = [
+    if (candidate.description.isNotEmpty) candidate.description,
+    ?candidate.disabledReason,
+  ];
+  if (details.isEmpty) return null;
+  return Builder(
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space1,
+      children: [
+        for (final detail in details)
+          SearchResultDescription(description: detail),
+      ],
+    ),
+  );
+}
 
 Widget buildReferencePickerResult<T extends Object>(
   ReferencePickerCandidate<T> candidate,
@@ -212,13 +179,13 @@ Widget buildReferencePickerResult<T extends Object>(
   final icon = candidate.display?.icon;
   return SearchResultRow(
     row: row,
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     accent: candidate.display?.searchResultAccent,
     leading: icon?.iconValue == null
         ? const Icon(Icons.link)
         : ResourceIcon(icon: icon),
     kindLabel: candidate.disabledReason == null ? "select" : "unavailable",
-    title: candidate.label,
+    title: candidate.label.readable,
     footer: referencePickerDescription(candidate),
   );
 }

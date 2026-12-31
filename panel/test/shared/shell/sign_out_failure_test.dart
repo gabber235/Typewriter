@@ -6,19 +6,6 @@ const _failureMessage = "Could not sign out. Please try again.";
 final _failure = StateError("sign out failed");
 
 void main() {
-  testWidgets("SignOutButton surfaces one sign out failure", (tester) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada),
-    ], at: PanelLocation.component(const SignOutButton()));
-    panel.world.session.signOutFailure = _failure;
-
-    await panel.tapOn(find.text("Sign out"));
-
-    expect(find.text(_failureMessage), findsOneWidget);
-    expect(tester.takeException(), same(_failure));
-    expect(panel.world.session.user, ada);
-  });
-
   testWidgets("UserMenu surfaces one sign out failure", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada),
@@ -26,7 +13,8 @@ void main() {
     panel.world.session.signOutFailure = _failure;
 
     await panel.tapOn(find.text(ada.name));
-    await panel.tapOn(find.text("Logout"));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
 
     expect(find.text(_failureMessage), findsOneWidget);
     expect(tester.takeException(), same(_failure));

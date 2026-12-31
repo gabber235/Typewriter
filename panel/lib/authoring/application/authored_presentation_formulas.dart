@@ -3,7 +3,7 @@ part of "authored_presentation_host.dart";
 /// What the formulas of this resource can read, and how they read now.
 extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
   FormulaCompleter? _formulaCompleter(skir.ValueLocation at) =>
-      switch ((edit, completeFormula)) {
+      switch ((edit, formulas.complete)) {
         (final binding?, final complete?) =>
           (source, caret) => completeRealmFormula(
             editing: binding.workspace,
@@ -28,7 +28,7 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
   );
 
   FormulaExplainer? _formulaExplainer(skir.ValueLocation at) =>
-      switch ((edit, explainFormula)) {
+      switch ((edit, formulas.explain)) {
         (final binding?, final explain?) => (source) => explainRealmFormula(
           editing: binding.workspace,
           explain: explain,
@@ -39,7 +39,7 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
       };
 
   FormulaFixer? _formulaFixer(skir.ValueLocation at) =>
-      switch ((edit, prepareInputFixes)) {
+      switch ((edit, formulas.prepareFixes)) {
         (final binding?, final prepare?) => (source) async {
           final fixes = await prepareRealmInputFixes(
             editing: binding.workspace,
@@ -64,7 +64,7 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
 
   SavedFormula? _savedFormula(skir.ValueLocation at) {
     final editing = edit?.workspace;
-    final display = displayFormula;
+    final display = formulas.display;
     final confirmed = editing?.state.confirmed;
     if (editing == null || display == null || confirmed == null) return null;
     final formula = _storedAt(confirmed, at);

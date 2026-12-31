@@ -35,8 +35,6 @@ final class AppliedEditorField {
   final skir.EffectiveFieldTemplate template;
   final skir.FieldDefault? fallback;
   final skir.TypeUse? type;
-
-  bool get isAvailable => type != null;
 }
 
 final class AppliedEndpointBinding {
@@ -56,15 +54,6 @@ final class AppliedEndpointBinding {
 /// Whether a resource fits a [skir.ResourceMatch]: yes, no, or not until a
 /// creator chooses more arguments.
 enum ResourceFit { yes, no, undecided }
-
-extension ResourceMatchDefinition on skir.ResourceMatch {
-  /// The definition this match names, or null for every resource.
-  skir.TypeDefinitionId? get definition => switch (this) {
-    skir.ResourceMatch_typeWrapper(:final value) => value.definition,
-    skir.ResourceMatch_definitionWrapper(:final value) => value,
-    _ => null,
-  };
-}
 
 extension ResourceMatchTemplateDefinition on skir.ResourceMatchTemplate {
   /// The definition this template names, or null for every resource and for
@@ -149,7 +138,7 @@ final class CheckedEditorCatalog {
   }) => switch (type) {
     skir.TypeUse_namedWrapper(:final value) => _namedTypeName(value, nameOf),
     skir.TypeUse_nullableWrapper(:final value) =>
-      "${typeUseName(value.value, nameOf: nameOf)}?",
+      "${typeUseName(value.value, nameOf: nameOf)} or empty",
     skir.TypeUse_scalarWrapper(:final value) => _scalarName(value),
     skir.TypeUse_functionWrapper(:final value) =>
       "(${value.parameters.map((parameter) => "${parameter.name}: ${typeUseName(parameter.type, nameOf: nameOf)}").join(", ")}) -> ${typeUseName(value.result, nameOf: nameOf)}",
@@ -210,7 +199,7 @@ final class CheckedEditorCatalog {
         if (!parameter.derived)
           switch (type.chosenAt(index)) {
             final value? => typeUseName(value, nameOf: nameOf),
-            null => "Unfilled",
+            null => "not chosen",
           },
     ];
     if (chosen.isEmpty) return name;
@@ -218,30 +207,30 @@ final class CheckedEditorCatalog {
   }
 
   String _scalarName(skir.ScalarKind scalar) => switch (scalar) {
-    skir.ScalarKind.unit => "Unit",
-    skir.ScalarKind.boolean => "Boolean",
+    skir.ScalarKind.unit => "Nothing",
+    skir.ScalarKind.boolean => "Yes or no",
     skir.ScalarKind.text => "Text",
-    skir.ScalarKind.bytes => "Bytes",
-    skir.ScalarKind.decimal => "Decimal",
-    skir.ScalarKind.timestamp => "Timestamp",
-    skir.ScalarKind.duration => "Duration",
-    skir.ScalarKind.type => "Type",
+    skir.ScalarKind.bytes => "Raw data",
+    skir.ScalarKind.decimal => "Exact number",
+    skir.ScalarKind.timestamp => "Date and time",
+    skir.ScalarKind.duration => "Length of time",
+    skir.ScalarKind.type => "Kind",
     skir.ScalarKind.valueLocation => "Place",
     skir.ScalarKind_integerWrapper(:final value) => switch (value.width) {
-      skir.IntegerWidth.signedEight => "Signed 8 bit integer",
-      skir.IntegerWidth.signedSixteen => "Signed 16 bit integer",
-      skir.IntegerWidth.signedThirtyTwo => "Signed 32 bit integer",
-      skir.IntegerWidth.signedSixtyFour => "Signed 64 bit integer",
-      skir.IntegerWidth.unsignedEight => "Unsigned 8 bit integer",
-      skir.IntegerWidth.unsignedSixteen => "Unsigned 16 bit integer",
-      skir.IntegerWidth.unsignedThirtyTwo => "Unsigned 32 bit integer",
-      skir.IntegerWidth.unsignedSixtyFour => "Unsigned 64 bit integer",
-      _ => "Integer",
+      skir.IntegerWidth.signedEight => "Whole number, -128 to 127",
+      skir.IntegerWidth.signedSixteen => "Whole number, -32,768 to 32,767",
+      skir.IntegerWidth.signedThirtyTwo => "Whole number",
+      skir.IntegerWidth.signedSixtyFour => "Very big whole number",
+      skir.IntegerWidth.unsignedEight => "Whole number, 0 to 255",
+      skir.IntegerWidth.unsignedSixteen => "Whole number, 0 to 65,535",
+      skir.IntegerWidth.unsignedThirtyTwo => "Whole number, 0 or more",
+      skir.IntegerWidth.unsignedSixtyFour => "Very big whole number, 0 or more",
+      _ => "Whole number",
     },
     skir.ScalarKind_floatWrapper(:final value) => switch (value.width) {
-      skir.FloatWidth.thirtyTwo => "32 bit float",
-      skir.FloatWidth.sixtyFour => "64 bit float",
-      _ => "Float",
+      skir.FloatWidth.thirtyTwo => "Number, less exact",
+      skir.FloatWidth.sixtyFour => "Number",
+      _ => "Number",
     },
     _ => "Unknown type",
   };
@@ -301,6 +290,49 @@ final class CheckedEditorCatalog {
 
   skir.PublishedType? selected(skir.TypeSelection selection) =>
       published(selection.definition);
+
+  /// The [fields] in the order a person looks for them: what makes this type
+  /// what it is, then what it shares with others, and last where it sits.
+  List<AppliedEditorField> fieldsInReadingOrder(skir.TypeSelection selection) {
+    final declared = switch (selected(selection)?.definition.representation) {
+      skir.RepresentationTemplate_recordWrapper(:final value) => [
+        for (final field in value.fields) field.owner.name,
+      ],
+      _ => const <String>[],
+    };
+    final all = fields(selection).sortedBy<num>((field) {
+      final at = declared.indexOf(field.template.key);
+      return at < 0 ? declared.length : at;
+    });
+    final ancestors = [
+      for (final ancestor
+          in selected(selection)?.ancestorTemplates ??
+              const <skir.NamedTypeTemplate>[])
+        ?published(ancestor.definition),
+    ];
+    if (ancestors.isEmpty) return all;
+    Set<String> keys(skir.PublishedType type) => {
+      for (final field in type.effectiveFields) field.key,
+    };
+    final shared = ancestors.expand(keys).toSet();
+    // The most general type with a place says all there is about the place.
+    final placing = ancestors
+        .where((ancestor) => ancestor.placementField != null)
+        .map(keys)
+        .fold<Set<String>?>(
+          null,
+          (least, it) => least == null || it.length < least.length ? it : least,
+        );
+    int rank(String key) => switch (key) {
+      _ when placing?.contains(key) ?? false => 2,
+      _ when shared.contains(key) => 1,
+      _ => 0,
+    };
+    return [
+      for (var at = 0; at < 3; at++)
+        ...all.where((field) => rank(field.template.key) == at),
+    ];
+  }
 
   /// Applies effective field templates to the chosen type arguments.
   /// Unfinished arguments leave individual field types unavailable; missing or
@@ -391,6 +423,92 @@ final class CheckedEditorCatalog {
     skir.ValuePath path,
     skir.DataValue value,
   ) => positionAt(root, path, value)?.value;
+
+  /// [value] with the default of every field that is left out of it, at any
+  /// depth. The Realm leaves out what still has its default, while a
+  /// presentation reads and shows all of it.
+  ///
+  /// What a configuration sets for others stays as it is, since what it leaves
+  /// out there means that it says nothing about it.
+  skir.DataValue withDefaults(skir.DataValue value) =>
+      _withDefaults(value, null, 0);
+
+  /// The fields [record] has with what is in effect there: what it stores, and
+  /// the default of what it leaves out, see [withDefaults].
+  List<skir.FieldValue> fieldsInEffect(skir.AuthoringRecord record) =>
+      valueInEffect(record).authoredRecord!.fields.toList(growable: false);
+
+  /// [record] as one value with [fieldsInEffect].
+  skir.DataValue valueInEffect(skir.AuthoringRecord record) {
+    final payload = skir.DataValue.createRecord(fields: record.fields);
+    return switch (completeUse(record.configuration)) {
+      final use? => withDefaults(
+        skir.DataValue.createNamed(actualType: use, payload: payload),
+      ),
+      null => payload,
+    };
+  }
+
+  /// Values keep their identity while others around them change, so each is
+  /// completed once.
+  final Expando<skir.DataValue> _completed = Expando();
+
+  skir.DataValue _withDefaults(
+    skir.DataValue value,
+    skir.NamedTypeUse? type,
+    int depth,
+  ) {
+    if (depth >= _maximumCheckedTypeDepth) return value;
+    skir.DataValue inside(skir.DataValue value) =>
+        _withDefaults(value, null, depth + 1);
+    skir.ListItem item(skir.ListItem item) =>
+        skir.ListItem(id: item.id, value: inside(item.value));
+    switch (value) {
+      case skir.DataValue_namedWrapper(value: final named):
+        if (named.actualType.isPatch) return value;
+        return _completed[value] ??= skir.DataValue.createNamed(
+          actualType: named.actualType,
+          payload: _withDefaults(named.payload, named.actualType, depth + 1),
+        );
+      case skir.DataValue_recordWrapper(value: final record):
+        final given = {for (final field in record.fields) field.name};
+        return skir.DataValue.createRecord(
+          fields: [
+            for (final field in record.fields)
+              skir.FieldValue(name: field.name, value: inside(field.value)),
+            if (type != null)
+              for (final field in fields(selectionOfUse(type)))
+                if (field.fallback case final fallback?
+                    when !given.contains(field.template.key))
+                  skir.FieldValue(
+                    name: field.template.key,
+                    value: inside(fallback.value),
+                  ),
+          ],
+        );
+      case skir.DataValue_listValueWrapper(value: final list):
+        return skir.DataValue.createListValue(
+          items: [for (final it in list.items) item(it)],
+        );
+      case skir.DataValue_setValueWrapper(value: final set):
+        return skir.DataValue.createSetValue(
+          items: [for (final it in set.items) item(it)],
+        );
+      case skir.DataValue_mapValueWrapper(value: final map):
+        return skir.DataValue.createMapValue(
+          rows: [
+            for (final row in map.rows)
+              skir.MapRow(
+                id: row.id,
+                key: inside(row.key),
+                value: inside(row.value),
+              ),
+          ],
+        );
+      default:
+        return value;
+    }
+  }
 
   /// The position at [path] in a value of [use], [path] empty for the whole
   /// value, or null when it leads nowhere.
@@ -561,9 +679,6 @@ final class CheckedEditorCatalog {
     return applications;
   }
 
-  List<skir.TypeRecommendation> get recommendations =>
-      snapshot.recommendations.toList(growable: false);
-
   Set<skir.TypeDefinitionId> nominalDefinitions(skir.TypeSelection selection) {
     final definition = selected(selection);
     if (definition == null) return const {};
@@ -616,15 +731,6 @@ final class CheckedEditorCatalog {
         .toList(growable: false);
   }
 
-  List<AppliedEndpointBinding> endpointBindingsAt(
-    skir.TypeSelection selection,
-    skir.ValuePath path,
-  ) => endpointBindings(selection)
-      .where(
-        (binding) => _patternMatchesPath(binding.template.relativePath, path),
-      )
-      .toList(growable: false);
-
   skir.NamedTypeUse? namedUse(skir.TypeUse? type) => _namedValueUse(type);
 
   skir.TypeUse? collectionItemType(skir.TypeUse? type) {
@@ -675,23 +781,58 @@ final class CheckedEditorCatalog {
         enumCases(definition.id) == null;
   }
 
+  /// The concrete record types that count as [expected], with the arguments
+  /// [expected] already chose. What it leaves open stays open.
   List<skir.TypeSelection> concreteRecordSelections(
     skir.TypeSelection expected,
   ) {
     final root = selected(expected)?.definition.id;
     if (root == null) return const [];
-    final selections = <skir.TypeSelection>[];
-    for (final published in snapshot.types) {
-      final representation = published.definition.representation;
-      if (published.status != skir.DeclarationStatus.ready ||
-          representation is! skir.RepresentationTemplate_recordWrapper ||
-          !representation.isInstantiable ||
-          !isNominalSubtype(published.definition.id, root)) {
-        continue;
-      }
-      selections.add(beginSelection(published.definition.id));
-    }
-    return selections;
+    return [
+      for (final published in _concreteRecords[root] ??= _concreteBelow(root))
+        _choosingLike(published, expected),
+    ];
+  }
+
+  /// The concrete record types that count as each type asked for so far.
+  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _concreteRecords =
+      {};
+
+  List<skir.PublishedType> _concreteBelow(skir.TypeDefinitionId root) => [
+    for (final published in snapshot.types)
+      if (published.status == skir.DeclarationStatus.ready &&
+          published.definition.representation.isInstantiable &&
+          published.definition.representation
+              is skir.RepresentationTemplate_recordWrapper &&
+          isNominalSubtype(published.definition.id, root))
+        published,
+  ];
+
+  /// [published] with the arguments that make it an [expected], where its
+  /// declaration passes one of its own parameters on.
+  skir.TypeSelection _choosingLike(
+    skir.PublishedType published,
+    skir.TypeSelection expected,
+  ) {
+    final definition = published.definition;
+    if (definition.id == expected.definition) return expected;
+    final ancestor = published.ancestorTemplates.firstWhereOrNull(
+      (ancestor) => ancestor.definition == expected.definition,
+    );
+    final passedOn = {
+      for (final (index, argument)
+          in (ancestor?.arguments ?? const <skir.TypeTemplate>[]).indexed)
+        if (argument case skir.TypeTemplate_parameterWrapper(:final value))
+          value: ?expected.chosenAt(index),
+    };
+    return skir.TypeSelection(
+      definition: definition.id,
+      arguments: [
+        for (final (index, parameter) in definition.parameters.indexed)
+          if (passedOn[parameter.key] case final type? when !parameter.derived)
+            skir.ChosenArgument(parameter: index, type: type),
+      ],
+    );
   }
 
   TypeArgumentChoice chooseArgument(
@@ -835,15 +976,6 @@ final class CheckedEditorCatalog {
       switch (template.definition) {
         final definition? => skir.ResourceMatch.wrapDefinition(definition),
         null => skir.ResourceMatch.anyResource,
-      };
-
-  bool selectionMatches(skir.TypeSelection actual, skir.TypeUse? expected) =>
-      switch (completeUse(actual)) {
-        final value? when expected != null => isReadableAs(
-          skir.TypeUse.wrapNamed(value),
-          expected,
-        ),
-        _ => false,
       };
 
   /// Checks nominal readability and nullable widening for valid type uses.
@@ -1216,7 +1348,7 @@ final class CheckedEditorCatalog {
   /// What a creator reads for the case [name] of the enum [id].
   String enumCaseLabel(skir.TypeDefinitionId id, String name) =>
       published(id)?.definition.representation.givenCaseName(id.member(name)) ??
-      name;
+      name.sentenceCase();
 
   skir.RepresentationKind? _representationKind(
     skir.TypeDefinition? definition,
@@ -1361,36 +1493,6 @@ final class CheckedEditorCatalog {
 }
 
 const _maximumCheckedTypeDepth = 512;
-
-bool _patternMatchesPath(
-  skir.RelativeFieldPattern pattern,
-  skir.ValuePath path,
-) {
-  final expected = pattern.segments.toList(growable: false);
-  final actual = path.segments.toList(growable: false);
-  if (expected.length != actual.length) return false;
-  for (var index = 0; index < expected.length; index++) {
-    final matches = switch ((expected[index], actual[index])) {
-      (
-        skir.FieldPatternSegment_fieldWrapper(value: final field),
-        skir.PathSegment_fieldWrapper(value: final segment),
-      ) =>
-        field.name == segment.name,
-      (final pattern, skir.PathSegment_itemWrapper())
-          when pattern == skir.FieldPatternSegment.items =>
-        true,
-      (final pattern, final segment)
-          when pattern == skir.FieldPatternSegment.keys =>
-        segment == skir.PathSegment.mapKey,
-      (final pattern, final segment)
-          when pattern == skir.FieldPatternSegment.values =>
-        segment == skir.PathSegment.mapValue,
-      _ => false,
-    };
-    if (!matches) return false;
-  }
-  return true;
-}
 
 /// Whether a type argument choice was admitted into the pending selection.
 @freezed

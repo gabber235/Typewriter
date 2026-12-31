@@ -20,27 +20,6 @@ void main() {
         expect(list.randomElement(), 42);
       });
     });
-
-    group("intersection", () {
-      test("returns common elements", () {
-        final list1 = [1, 2, 3, 4];
-        final list2 = [3, 4, 5, 6];
-        expect(list1.intersection(list2).toList(), [3, 4]);
-      });
-
-      test("returns empty when no overlap", () {
-        final list1 = [1, 2];
-        final list2 = [3, 4];
-        expect(list1.intersection(list2).toList(), isEmpty);
-      });
-
-      test("handles empty lists", () {
-        final list1 = <int>[];
-        final list2 = [1, 2, 3];
-        expect(list1.intersection(list2).toList(), isEmpty);
-        expect(list2.intersection(list1).toList(), isEmpty);
-      });
-    });
   });
 
   group("IterableX", () {
@@ -75,26 +54,6 @@ void main() {
       test("uses custom selector", () {
         final list = ["aaa", "b", "cc"];
         expect(list.maxByOrNull((s) => s.length), "aaa");
-      });
-    });
-
-    group("excluding", () {
-      test("filters out specified types", () {
-        final list = <Object>[1, "a", 2, "b", 3.0];
-        final result = list.excluding([String]).toList();
-        expect(result, [1, 2, 3.0]);
-      });
-
-      test("returns all when no matching types", () {
-        final list = [1, 2, 3];
-        final result = list.excluding([String]).toList();
-        expect(result, [1, 2, 3]);
-      });
-
-      test("returns empty when all excluded", () {
-        final list = [1, 2, 3];
-        final result = list.excluding([int]).toList();
-        expect(result, isEmpty);
       });
     });
   });

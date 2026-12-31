@@ -34,9 +34,8 @@ final class NatsRealmEditorCatalogSource {
 
   Future<skir.EditorCatalog> fetch(
     skir.RecordId organizationId,
-    skir.RecordId realmId, {
-    skir.CatalogGeneration? expectedGeneration,
-  }) async {
+    skir.RecordId realmId,
+  ) async {
     final disposed = Completer<void>();
     ref.onDispose(() {
       if (!disposed.isCompleted) disposed.complete();
@@ -45,9 +44,8 @@ final class NatsRealmEditorCatalogSource {
       () => ref.read(natsProvider.future),
       () => ref.read(panelTelemetryProvider.future),
     );
-    final operation = skir.CatalogFetchRequest(
-      expectedGeneration: expectedGeneration,
-    ).operation(organizationId: organizationId, realmId: realmId);
+    final operation = skir.CatalogFetchRequest(expectedGeneration: null)
+        .operation(organizationId: organizationId, realmId: realmId);
     final response = await transport.request(
       operation.subject,
       operation.requestBytes,

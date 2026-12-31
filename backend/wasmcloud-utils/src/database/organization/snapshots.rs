@@ -152,7 +152,7 @@ pub async fn join_codes(
         r#"
         RETURN {
             sequence: (SELECT VALUE join_codes_sequence FROM ONLY $organization),
-            values: (SELECT id, created_at, expires_at, single_use, auto_accept_roles
+            values: (SELECT id, created_at, expires_at, single_use, auto_accept_roles, created_by, uses
                 FROM organization_join_code WHERE organization = $organization
                     AND (expires_at IS NONE OR expires_at IS NULL OR expires_at > time::now())
                 ORDER BY created_at DESC)

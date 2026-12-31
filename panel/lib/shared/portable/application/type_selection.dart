@@ -28,26 +28,6 @@ extension TypeSelectionArguments on skir.TypeSelection {
   /// parameter is unfilled.
   skir.TypeUse? chosenAt(int parameter) => arguments.findByKey(parameter)?.type;
 
-  /// This selection with [type] chosen for the parameter at [parameter].
-  skir.TypeSelection withChosen(int parameter, skir.TypeUse type) =>
-      skir.TypeSelection(
-        definition: definition,
-        arguments: [
-          for (final argument in arguments)
-            if (argument.parameter != parameter) argument,
-          skir.ChosenArgument(parameter: parameter, type: type),
-        ]..sort((a, b) => a.parameter.compareTo(b.parameter)),
-      );
-
-  /// This selection with the parameter at [parameter] unfilled.
-  skir.TypeSelection withoutChosen(int parameter) => skir.TypeSelection(
-    definition: definition,
-    arguments: [
-      for (final argument in arguments)
-        if (argument.parameter != parameter) argument,
-    ],
-  );
-
   /// The parameters of this selection's definition as [declaration], its
   /// published declaration, lists them: none for a type a resource declares
   /// (content declarations take no parameters), and null when the definition

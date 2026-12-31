@@ -13,33 +13,33 @@ import {
 } from "editor/v1/type_catalog.skir";
 
 /// Reads an externally supplied input at an authored value path.
-struct ExpressionInput(84150001) {
+struct ExpressionInput(84160001) {
   binding: ExpressionBindingId = 0;
   path: ValuePath = 1;
 }
 
 /// Reads a lambda frame. Depth zero is the innermost frame; slots are defined by the lambda's
 /// parameter. A local holds a value an earlier read or literal produced, so it is never a new read.
-struct ExpressionLocal(84150002) {
+struct ExpressionLocal(84160002) {
   depth: int32 = 0;
   slot: int32 = 1;
   path: ValuePath = 2;
 }
 
 /// Projects a path from a computed value. Map key and value segments project entries.
-struct FieldExpression(84150003) {
+struct FieldExpression(84160003) {
   source: ExpressionNode = 0;
   path: ValuePath = 1;
 }
 
 /// Evaluates right only when left does not decide the result.
-struct LogicalExpression(84150004) {
+struct LogicalExpression(84160004) {
   left: ExpressionNode = 0;
   right: ExpressionNode = 1;
 }
 
 /// Evaluates only the branch the test selects.
-struct ConditionalExpression(84150005) {
+struct ConditionalExpression(84160005) {
   test: ExpressionNode = 0;
   then: ExpressionNode = 1;
   otherwise: ExpressionNode = 2;
@@ -47,28 +47,28 @@ struct ConditionalExpression(84150005) {
 
 /// Evaluates fallback for missing, null, or unfilled value. Evaluation failures remain
 /// failures instead of being hidden by the fallback.
-struct FallbackExpression(84150006) {
+struct FallbackExpression(84160006) {
   value: ExpressionNode = 0;
   fallback: ExpressionNode = 1;
 }
 
 /// Identity of a declared operation, for example "integer.gcd". Checking resolves it once;
 /// evaluators never choose between overloads at runtime.
-struct OperationId(84150007) {
+struct OperationId(84160007) {
   value: string = 0;
 }
 
 /// Calls one declared operation of skir-src/editor/v1/operations.yaml. Arguments follow its
 /// declared parameters; a lambda parameter takes a lambda node. Type arguments appear only where
 /// arguments cannot determine them, such as reading a resource by identity.
-struct CallExpression(84150008) {
+struct CallExpression(84160008) {
   operation: OperationId = 0;
   type_arguments: [TypeTemplate] = 1;
   arguments: [ExpressionNode] = 2;
 }
 
 /// Body of a lambda argument. It opens one frame of `arity` locals.
-struct LambdaExpression(84150009) {
+struct LambdaExpression(84160009) {
   arity: int32 = 0;
   body: ExpressionNode = 1;
 }
@@ -77,14 +77,14 @@ struct LambdaExpression(84150009) {
 /// that fills the field. It never reads the value there, so an empty field has a place too and naming
 /// one is no authored read. It is missing for an input that is not bound to a field of a resource.
 /// `type` is what the place takes: the type of the field, or the value type of a Var field.
-struct BoundPathExpression(84150010) {
+struct BoundPathExpression(84160010) {
   input: ExpressionInput = 0;
   type: TypeTemplate = 1;
 }
 
 /// Closed expression language. Hosts evaluate the structural forms themselves; every other
 /// operation is a call to the declared operation catalog.
-enum ExpressionNode(84150011) {
+enum ExpressionNode(84160011) {
   literal: DataValue = 1;
   input: ExpressionInput = 2;
   local: ExpressionLocal = 3;
@@ -100,7 +100,7 @@ enum ExpressionNode(84150011) {
 
 /// Structural expression results retain nominal catalog identities only where they are meaningful.
 /// Null is a value; unavailable input is represented separately by ExpressionType.may_be_missing.
-enum ExpressionValueType(84150012) {
+enum ExpressionValueType(84160012) {
   nominal: TypeUse = 1;
   list: ExpressionType = 2;
   map: ExpressionMappingType = 3;
@@ -109,40 +109,40 @@ enum ExpressionValueType(84150012) {
   null_value = 6;
 }
 
-struct ExpressionMappingType(84150013) {
+struct ExpressionMappingType(84160013) {
   key: ExpressionType = 0;
   value: ExpressionType = 1;
 }
 
-struct ExpressionType(84150014) {
+struct ExpressionType(84160014) {
   value: ExpressionValueType = 0;
   may_be_missing: bool = 1;
 }
 
 /// Limits one evaluation by executed steps and inspected collection items.
 /// Exhaustion is an evaluation failure, not a successful partial expression result.
-struct EvaluationBudget(84150015) {
+struct EvaluationBudget(84160015) {
   max_steps: int64 = 0;
   max_collection_items: int64 = 1;
 }
 
-struct ExpressionBinding(84150016) {
+struct ExpressionBinding(84160016) {
   id: ExpressionBindingId = 0;
   location: ValueLocation = 1;
 }
 
-struct ExpressionBindings(84150017) {
+struct ExpressionBindings(84160017) {
   values: [ExpressionBinding] = 0;
 }
 
 /// Identity of a declared failure from the operation catalog, for example "regex_limit".
-struct FailureId(84150018) {
+struct FailureId(84160018) {
   value: string = 0;
 }
 
 /// A failed evaluation: the declared failure, a message, and the observed inputs plus located
 /// frame values as context.
-struct EvaluationDiagnostic(84150019) {
+struct EvaluationDiagnostic(84160019) {
   failure: FailureId = 0;
   message: string = 1;
   locations: [ValueLocation] = 2;

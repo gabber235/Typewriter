@@ -219,7 +219,7 @@ String portableText(skir.DataValue value) {
     skir.DataValue_timestampWrapper(:final value) => portableTimestampText(
       value,
     ),
-    skir.DataValue_durationWrapper(:final value) => portableDurationText(
+    skir.DataValue_durationWrapper(:final value) => durationText(
       Duration(milliseconds: value.value.milliseconds),
     ),
     _ => portableJsonText(payload),

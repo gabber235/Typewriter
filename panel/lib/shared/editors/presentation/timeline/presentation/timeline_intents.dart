@@ -9,17 +9,15 @@ class TimelineMoveIntent extends Intent {
 
 /// Requests one frame resize step for the active segment edge.
 class TimelineResizeIntent extends Intent {
-  const TimelineResizeIntent({required this.direction});
+  const TimelineResizeIntent({required this.direction, this.both = false});
 
   final TraversalDirection direction;
+
+  /// Whether the segment that the edge touches goes along.
+  final bool both;
 }
 
 /// Requests the enclosing timeline to finish and delegate the current draft.
 class TimelineCommitIntent extends Intent {
   const TimelineCommitIntent();
-}
-
-/// Requests viewport centering on the primary focused element.
-class TimelineCenterFocusedIntent extends Intent {
-  const TimelineCenterFocusedIntent();
 }

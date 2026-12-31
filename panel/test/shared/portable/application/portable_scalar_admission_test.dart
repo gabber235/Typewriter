@@ -189,43 +189,4 @@ void main() {
       "10",
     );
   });
-
-  test("input acceptance keeps temporary states and rejects invalid text", () {
-    final signed = skir.TypeUse.wrapScalar(
-      skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
-    );
-
-    expect(
-      acceptsPortableNumericInput(
-        current: skir.DataValue.unfilled,
-        expected: signed,
-        text: "",
-      ),
-      isTrue,
-    );
-    expect(
-      acceptsPortableNumericInput(
-        current: skir.DataValue.unfilled,
-        expected: signed,
-        text: "-",
-      ),
-      isTrue,
-    );
-    expect(
-      acceptsPortableNumericInput(
-        current: skir.DataValue.unfilled,
-        expected: signed,
-        text: "12x",
-      ),
-      isFalse,
-    );
-    expect(
-      acceptsPortableNumericInput(
-        current: skir.DataValue.unfilled,
-        expected: signed,
-        text: "2147483648",
-      ),
-      isFalse,
-    );
-  });
 }

@@ -112,9 +112,7 @@ void main() {
 
     expect(fields.map((field) => field.template.key), ["title", "payload"]);
     expect(fields.first.type, skir.TypeUse.wrapScalar(skir.ScalarKind.text));
-    expect(fields.first.isAvailable, isTrue);
     expect(fields.last.type, isNull);
-    expect(fields.last.isAvailable, isFalse);
     expect(
       fixture.catalog
           .knownApplications(selection)
@@ -182,7 +180,7 @@ void main() {
     expect(fixture.catalog.isReadableAs(base, root), isFalse);
   });
 
-  test("a function type shows as (level: Text) -> Boolean", () {
+  test("a function type shows as (level: Text) -> Yes or no", () {
     final fixture = inheritedPresentationCatalog();
     final function = skir.TypeUse.createFunction(
       context: const [],
@@ -195,7 +193,7 @@ void main() {
       result: skir.TypeUse.wrapScalar(skir.ScalarKind.boolean),
     );
 
-    expect(fixture.catalog.typeUseName(function), "(level: Text) -> Boolean");
+    expect(fixture.catalog.typeUseName(function), "(level: Text) -> Yes or no");
   });
 
   test("readability is covariant through matching generic arguments", () {

@@ -20,7 +20,6 @@ const mockEntrySearchResultType = SearchResultType(
 const mockElementDefinitionSearchResultType = SearchResultType(
   id: "elementDefinition",
   rowRendererId: "mockElementDefinitionRow",
-  previewRendererId: "mockElementDefinitionPreview",
   label: "Element definition",
 );
 
@@ -38,44 +37,56 @@ const mockTagSearchResultType = SearchResultType(
 
 enum MockSearchDisplayState { ready, loading, error }
 
-final class MockSearchPreviewData {
-  const MockSearchPreviewData({
-    required this.title,
-    required this.description,
-    this.fields = const {},
-  });
+/// What a sample result is about: its [name], and the value it has for each
+/// filter that applies to it, by the ID of the filter.
+@immutable
+final class MockSample {
+  const MockSample(this.name, this.facts);
 
-  final String title;
-  final String description;
-  final Map<String, String> fields;
+  final String name;
+  final Map<String, String> facts;
+
+  bool has(SearchParsedSelector selector) {
+    final value = selector.value?.toLowerCase();
+    if (value == null || value.isEmpty) return true;
+    return facts[selector.selectorId]?.toLowerCase() == value;
+  }
+
+  bool fits(SearchSelectorExpression expression) => switch (expression) {
+    SearchSelectorLeafExpression(:final selector) => has(selector),
+    SearchSelectorBinaryExpression(
+      :final operator,
+      :final left,
+      :final right,
+    ) =>
+      switch (operator) {
+        SearchSelectorOperator.and => fits(left) && fits(right),
+        SearchSelectorOperator.or => fits(left) || fits(right),
+      },
+    SearchSelectorNotExpression(:final expression) => !fits(expression),
+  };
 
   @override
-  String toString() {
-    final details = fields.entries
-        .map((e) => "${e.key}: ${e.value}")
-        .join("\n");
-    if (details.isEmpty) return "$title\n\n$description";
-    return "$title\n\n$description\n\n$details";
-  }
+  String toString() => [name, ...facts.values].join(" ");
 }
 
-final class MockSearchSource implements SearchSource {
+/// Searches [nodes], whose payloads are [MockSample]s.
+final class MockSearchSource
+    implements SearchSource, SearchSelectorCompletionSource {
   MockSearchSource({
     this.state = MockSearchDisplayState.ready,
     this.sourceSelectors = const [],
     this.nodes = const [],
     this.guidance = const [],
     this.errorSummaries = const [],
-    this.previewResults = const {},
     this.searchDelay = Duration.zero,
   });
 
   final MockSearchDisplayState state;
   final List<QuerySelectorDefinition> sourceSelectors;
-  final List<SearchNode> nodes;
+  List<SearchNode> nodes;
   final List<SearchGuidance> guidance;
   final List<SearchErrorSummary> errorSummaries;
-  final Map<String, SearchPreviewRequestResult> previewResults;
   final Duration searchDelay;
 
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
@@ -93,7 +104,7 @@ final class MockSearchSource implements SearchSource {
   void initialize(SearchQueryContext context) {
     scheduleMicrotask(() {
       if (_snapshots.isClosed) return;
-      _snapshots.add(_snapshotForState(nodes));
+      _snapshots.add(_snapshotForState(_filterNodes(context)));
     });
   }
 
@@ -104,9 +115,7 @@ final class MockSearchSource implements SearchSource {
       _emitSearchResult(context);
       return;
     }
-    _snapshots.add(
-      SearchSourceSnapshot.loading(nodes: nodes, guidance: guidance),
-    );
+    _snapshots.add(SearchSourceSnapshot.loading(guidance: guidance));
     _searchTimer = Timer(searchDelay, () => _emitSearchResult(context));
   }
 
@@ -214,70 +223,50 @@ final class MockSearchSource implements SearchSource {
     List<SearchParsedSelector> selectors,
     SearchSelectorExpression? selectorExpression,
   ) {
-    final payload = result.payload;
     final haystack = _searchableValuesForResult(result).join(" ").toLowerCase();
-    final queryTerms = query
-        .split(RegExp(r"\s+"))
-        .where((term) => term.isNotEmpty)
-        .map((term) => term.toLowerCase())
-        .toList();
-    final queryMatches = queryTerms.every(haystack.contains);
-    final selectorsMatch = selectorExpression == null
-        ? selectors.every(
-            (selector) => _matchesSelector(payload, haystack, selector),
-          )
-        : _matchesSelectorExpression(payload, haystack, selectorExpression);
-    return queryMatches && selectorsMatch;
+    final sample = result.payload as MockSample;
+    return query.split(RegExp(r"\s+")).every(haystack.contains) &&
+        (selectorExpression == null
+            ? selectors.every(sample.has)
+            : sample.fits(selectorExpression));
   }
 
-  bool _matchesSelectorExpression(
-    Object payload,
-    String haystack,
-    SearchSelectorExpression expression,
-  ) {
-    return switch (expression) {
-      SearchSelectorLeafExpression(:final selector) => _matchesSelector(
-        payload,
-        haystack,
-        selector,
-      ),
-      SearchSelectorBinaryExpression(
-        :final operator,
-        :final left,
-        :final right,
-      ) =>
-        switch (operator) {
-          SearchSelectorOperator.and =>
-            _matchesSelectorExpression(payload, haystack, left) &&
-                _matchesSelectorExpression(payload, haystack, right),
-          SearchSelectorOperator.or =>
-            _matchesSelectorExpression(payload, haystack, left) ||
-                _matchesSelectorExpression(payload, haystack, right),
-        },
-      SearchSelectorNotExpression(:final expression) =>
-        !_matchesSelectorExpression(payload, haystack, expression),
-    };
-  }
-
-  bool _matchesSelector(
-    Object payload,
-    String haystack,
-    SearchParsedSelector selector,
-  ) {
-    final value = selector.value?.toLowerCase();
-    if (value == null || value.isEmpty) return true;
-    return haystack.contains(value);
-  }
-
+  /// The values that results fitting the other filters of the query have.
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
+  Future<SearchSelectorCompletionResult> completeSelector(
+    SearchSelectorCompletionRequest request,
   ) async {
-    await Future<void>.delayed(2.seconds);
-    return previewResults[request.resultId] ??
-        const SearchPreviewRequestResult.error(
-          message: "No preview data found",
-        );
+    final SearchSelectorCompletionRequest(:selectorId, :partial, :scope) =
+        request;
+    final values = nodes
+        .walk()
+        .whereType<SearchResultNode>()
+        .map((node) => node.result.payload as MockSample)
+        .where((sample) => scope == null || sample.fits(scope))
+        .map((sample) => sample.facts[selectorId])
+        .nonNulls
+        .where((value) => value.toLowerCase().contains(partial.toLowerCase()))
+        .toSet();
+    return SearchSelectorCompletionResult(
+      values: [
+        for (final value in values.sorted()) _filterValue(selectorId, value),
+      ],
+      exhaustive: true,
+    );
+  }
+
+  /// Puts [result] in the place of the one with its ID. The next search finds
+  /// it.
+  void replace(SearchResult result) {
+    SearchNode replaced(SearchNode node) => switch (node) {
+      SearchSectionNode(:final children) => node.copyWith(
+        children: children.map(replaced).toList(),
+      ),
+      SearchResultNode(result: SearchResult(:final id)) when id == result.id =>
+        SearchNode.result(result: result),
+      _ => node,
+    };
+    nodes = nodes.map(replaced).toList();
   }
 
   @override
@@ -297,18 +286,74 @@ Iterable<String> _searchableValuesForResult(SearchResult result) sync* {
 }
 
 /// A single selection [searchSession] over [source], as the stories show it.
-SearchSession<void> mockSearchSession(SearchSource source) =>
-    searchSession(source, selectionMode: SearchSelectionMode.single);
+/// The first of [commands] is what a result opens with.
+SearchSession<void> mockSearchSession(
+  SearchSource source, {
+  List<SearchCommand> commands = const [],
+}) => searchSession(
+  source,
+  selectionMode: SearchSelectionMode.single,
+  commands: commands,
+);
 
-SearchSource mockMixedGlobalSearchSource({
+/// The filters of the sample data, which are the ones a Realm has. The values
+/// of each depend on the rest of the query.
+const mockSampleSelectors = <QuerySelectorDefinition>[
+  KeyValueSelectorDefinition(
+    id: "book",
+    key: "book:",
+    name: "Book",
+    icon: IconValue.iconify("material-symbols:book"),
+    description: "Only show what is in one book",
+    multiplicity: QueryMultiplicity.single,
+    value: QuerySelectorValue.sourceBacked(),
+  ),
+  KeyValueSelectorDefinition(
+    id: "page",
+    key: "page:",
+    name: "Page",
+    icon: IconValue.iconify("material-symbols:description"),
+    description: "Only show what is in one page",
+    multiplicity: QueryMultiplicity.single,
+    value: QuerySelectorValue.sourceBacked(),
+  ),
+  authoringTypeSelector,
+];
+
+/// The value [name] of the filter [selectorId], as a Realm would tell it.
+SearchFilterValue _filterValue(String selectorId, String name) =>
+    switch (selectorId) {
+      "book" => SearchFilterValue(
+        name,
+        kind: "Book",
+        icon: const IconValue.iconify("material-symbols:book"),
+        color: const Color(0xff3f51b5),
+      ),
+      "page" => SearchFilterValue(
+        name,
+        kind: "Page",
+        detail: "In ${_bookOf(name)}",
+        icon: const IconValue.iconify("material-symbols:description"),
+        color: const Color(0xff009688),
+      ),
+      _ => SearchFilterValue(
+        name,
+        kind: switch (name) {
+          "Book" || "Tag" || "Page" => "Type",
+          _ => "Entry type",
+        },
+        icon: const IconValue.iconify("material-symbols:category-outline"),
+      ),
+    };
+
+MockSearchSource mockMixedGlobalSearchSource({
   MockSearchDisplayState state = MockSearchDisplayState.ready,
   bool hasData = true,
   bool includeGuidance = false,
-  List<QuerySelectorDefinition> selectors = const [],
   Duration searchDelay = Duration.zero,
 }) => MockSearchSource(
   state: state,
-  sourceSelectors: selectors,
+  sourceSelectors: mockSampleSelectors,
   searchDelay: searchDelay,
   guidance: includeGuidance
       ? const [
@@ -320,24 +365,208 @@ SearchSource mockMixedGlobalSearchSource({
       : const [],
   nodes: hasData
       ? [
-          SearchNode.result(
-            result: SearchResult(
-              id: "book:story",
-              type: mockBookSearchResultType,
-              payload: "Story book",
-              title: "Story book",
-              subtitle: "Book",
-            ),
-          ),
-          SearchNode.result(
-            result: SearchResult(
-              id: "tag:quest",
-              type: mockTagSearchResultType,
-              payload: "Quest",
-              title: "Quest",
-              subtitle: "Tag",
-            ),
-          ),
+          _section("Books", [
+            for (final name in ["Story book", "Coastal Tales"])
+              _sample(mockBookSearchResultType, name, "Book", {"book": name}),
+          ]),
+          _section("Tags", [
+            for (final name in ["Quest", "Main story"])
+              _sample(mockTagSearchResultType, name, "Tag"),
+          ]),
+          _section("Pages", _samplePages.values),
+          _section("Entries", _sampleEntries),
         ]
       : const [],
 );
+
+/// What can be done with a result of [source]: opening it, moving an entry to
+/// another page and copying a name. Copying never ends unless they [finish].
+List<SearchCommand> mockSampleCommands(
+  MockSearchSource source, {
+  bool finish = true,
+}) => [
+  _AnySampleCommand(
+    id: const SearchCommandId("sample.open"),
+    presentation: const SearchCommandPresentation(
+      label: "Open",
+      icon: MaterialSymbols.open_in_new_rounded,
+    ),
+    onExecute: (_) async => const SearchCommandResult.completed(),
+  ),
+  SearchCommand.single<MockSample>(
+    id: const SearchCommandId("sample.move"),
+    presentation: SearchCommandPresentation(
+      label: "Move to page",
+      icon: MaterialSymbols.drive_file_move,
+    ),
+    matcher: const SearchResultMatcher(mockEntrySearchResultType),
+    execute: (context, entry, target) async {
+      final page = await context.prompts.show<String>(
+        (context) => showPalette(context, _pageQuestion(entry)),
+      );
+      if (page == null) return const SearchCommandResult.cancelled();
+      source.replace(_onPage(target.primary, page));
+      return const SearchCommandResult.completed(
+        surfaceEffect: SearchSurfaceEffect.refresh(),
+      );
+    },
+  ),
+  _AnySampleCommand(
+    id: const SearchCommandId("sample.copyName"),
+    presentation: SearchCommandPresentation(
+      label: "Copy name",
+      icon: MaterialSymbols.content_copy_rounded,
+    ),
+    onExecute: (target) async {
+      if (!finish) await Completer<void>().future;
+      final name = (target.primary.payload as MockSample).name;
+      await Clipboard.setData(ClipboardData(text: name));
+      return const SearchCommandResult.completed(
+        surfaceEffect: SearchSurfaceEffect.refresh(),
+      );
+    },
+  ),
+];
+
+/// A command for a sample of any kind.
+class _AnySampleCommand implements SearchCommand {
+  const _AnySampleCommand({
+    required this.id,
+    required this.presentation,
+    required this.onExecute,
+  });
+
+  @override
+  final SearchCommandId id;
+  @override
+  final SearchCommandPresentation presentation;
+  final Future<SearchCommandResult> Function(SearchCommandTarget target)
+  onExecute;
+
+  @override
+  Iterable<Listenable> get dependencies => const [];
+
+  @override
+  SearchCommandState evaluate(SearchCommandTarget target) =>
+      const SearchCommandState.enabled();
+
+  @override
+  Future<SearchCommandResult> execute(
+    SearchCommandExecutionContext context,
+    SearchCommandTarget target,
+  ) => onExecute(target);
+}
+
+/// Asks which page [entry] moves to.
+PaletteRequest<String> _pageQuestion(MockSample entry) => PaletteRequest(
+  hint: "Move ${entry.name} to",
+  rowRenderers: mockSampleRowRenderers,
+  contributionBuilder: (_) => SearchContribution(
+    session: SearchSession(
+      source: MockSearchSource(
+        nodes: [
+          _section("Pages", [
+            for (final MapEntry(key: name, value: page) in _samplePages.entries)
+              if (name != entry.facts["page"]) page,
+          ]),
+        ],
+      ),
+      interaction: SearchInteraction(
+        activation: SearchActivation.custom(
+          dependencies: const [],
+          evaluate: (_, _) => const SearchActivationState.enabled(),
+          activate: (_, result) async => SearchActivationResult.complete(
+            (result.payload as MockSample).name,
+          ),
+        ),
+        selectionMode: SearchSelectionMode.single,
+      ),
+    ),
+  ),
+);
+
+final mockSampleRowRenderers = <String, SearchResultRowBuilder>{
+  for (final type in [
+    mockPageSearchResultType,
+    mockEntrySearchResultType,
+    mockElementDefinitionSearchResultType,
+    mockBookSearchResultType,
+    mockTagSearchResultType,
+  ])
+    type.rowRendererId: (row) => SearchResultRow(
+      row: row,
+      density: SearchResultDensity.row,
+      title: row.result.title,
+      kindLabel: row.result.subtitle ?? "",
+    ),
+};
+
+SearchNode _section(String title, Iterable<SearchResult> results) =>
+    SearchNode.section(
+      id: "sample.$title",
+      title: title,
+      children: [
+        for (final result in results) SearchNode.result(result: result),
+      ],
+    );
+
+SearchResult _sample(
+  SearchResultType type,
+  String name,
+  String subtitle, [
+  Map<String, String> facts = const {},
+]) => SearchResult(
+  id: "${type.id}:$name",
+  type: type,
+  payload: MockSample(name, {"type": type.label!, ...facts}),
+  title: name,
+  subtitle: subtitle,
+);
+
+const _bookOfPage = {
+  "Arrival": "Story book",
+  "Market": "Story book",
+  "Quest journal": "Story book",
+  "Nightfall": "Story book",
+  "The lighthouse": "Coastal Tales",
+};
+
+String _bookOf(String page) => _bookOfPage[page]!;
+
+final _samplePages = {
+  for (final MapEntry(key: name, value: book) in _bookOfPage.entries)
+    name: _sample(mockPageSearchResultType, name, "Page in $book", {
+      "book": book,
+      "page": name,
+    }),
+};
+
+final _sampleEntries = [
+  for (final (type, name, page) in const [
+    ("Dialogue", "Welcome to the village", "Arrival"),
+    ("Dialogue", "A missing map", "Quest journal"),
+    ("Dialogue", "A light in the fog", "The lighthouse"),
+    ("Dialogue choice", "Follow the trail", "Arrival"),
+    ("Quest objective", "Find the bronze key", "Market"),
+    ("Quest reward", "The cartographer’s compass", "Quest journal"),
+    ("Play sound", "Ferry bell", "Nightfall"),
+    ("Teleport", "Return to the pier", "Market"),
+    ("Give item", "A weathered map", "Arrival"),
+    ("Timed dialogue", "Before the last ferry", "Nightfall"),
+    ("Random dialogue", "Market chatter", "Market"),
+    ("Start quest", "A strange arrival", "Arrival"),
+  ])
+    _onPage(
+      _sample(mockEntrySearchResultType, name, type, {"type": type}),
+      page,
+    ),
+];
+
+/// [entry] with [page] as the page it is on, and the book of that page.
+SearchResult _onPage(SearchResult entry, String page) {
+  final MockSample(:name, :facts) = entry.payload as MockSample;
+  return entry.copyWith(
+    payload: MockSample(name, {...facts, "page": page, "book": _bookOf(page)}),
+    subtitle: "${facts["type"]} on $page",
+  );
+}

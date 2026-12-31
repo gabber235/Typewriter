@@ -7,15 +7,16 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 @widgetbook.UseCase(
-  name: "Configured scalar controls",
+  name: "Basic value fields",
   type: PortablePresentationRenderer,
+  path: "Inspector/Fields",
 )
 Widget configuredScalarControlsUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(
-        label: "Scalar gallery width",
+        label: "Width",
         initialValue: 580,
         min: 340,
         max: 900,
@@ -24,9 +25,9 @@ Widget configuredScalarControlsUseCase(BuildContext context) => Story(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: _ConfiguredScalars(
-          readOnly: context.knobs.boolean(label: "Scalar read only"),
-          compact: context.knobs.boolean(label: "Scalar compact"),
-          noIcon: context.knobs.boolean(label: "Scalar remove icons"),
+          readOnly: context.knobs.boolean(label: "Read only"),
+          compact: context.knobs.boolean(label: "Compact"),
+          noIcon: context.knobs.boolean(label: "Without icons"),
         ),
       ),
     ),

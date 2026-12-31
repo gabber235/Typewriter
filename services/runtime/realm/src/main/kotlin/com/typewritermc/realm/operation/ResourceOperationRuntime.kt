@@ -35,10 +35,12 @@ import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.consequence.Consequence
+import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.diagnostic.ValueProblem
+import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.operation.OperationAvailability
 import skirout.editor.v1.operation.OperationCardinality
-import skirout.editor.v1.operation.OperationConfirmation
 import skirout.editor.v1.operation.ResolvedResourceOperation
 import skirout.editor.v1.operation.ResolvedResourceOperations
 import skirout.editor.v1.resource_operations.AuthoringAction
@@ -63,7 +65,7 @@ import com.typewritermc.types.ResourceId as AuthorResourceId
 internal sealed interface OperationPreparationResult {
     data class Preview(
         val edit: PreparedEdit,
-        val confirmation: OperationConfirmation?,
+        val consequence: Consequence?,
         val selection: List<ResourceId>?,
     ) : OperationPreparationResult
 
@@ -134,7 +136,11 @@ internal class ResourceOperationRuntime(
                         if (availability == OperationAvailability.HIDDEN) {
                             null
                         } else {
-                            ResolvedResourceOperation(definition = operation.definition, availability = availability)
+                            ResolvedResourceOperation(
+                                definition = operation.definition,
+                                availability = availability,
+                                consequence = operation.consequenceIn(view, invocation.targets),
+                            )
                         }
                     }.sortedWith(
                         compareBy(
@@ -244,7 +250,7 @@ internal class ResourceOperationRuntime(
                 operation.prepare(invocation.targets, input, session)
                 OperationPreparationResult.Preview(
                     edit.finish(),
-                    session.confirmation ?: operation.definition.presentation.confirmation,
+                    session.consequence ?: operation.consequenceIn(baseline, invocation.targets),
                     session.selection,
                 )
             } catch (needed: NeedsChoices) {
@@ -269,6 +275,18 @@ internal class ResourceOperationRuntime(
         reads: OperationReads,
         captured: CapturedAuthoringReads,
     ): OperationAvailability = guarded(captured) { availability(subjects, reads) }
+
+    /**
+     * What this operation leads to for [subjects]. It only informs, so its reads stay out of the preview: a text that
+     * counts must not refuse an edit that is still right.
+     */
+    private fun BoundResourceOperation.consequenceIn(
+        view: AuthoringView,
+        subjects: List<AuthorResourceId>,
+    ): Consequence? {
+        val captured = CapturedAuthoringReads(view)
+        return guarded(captured) { consequence(subjects, RealmOperationReads(captured)) }
+    }
 
     private fun validateOrigin(
         invocation: OperationInvocation,
@@ -362,8 +380,8 @@ internal class RuntimeOperationPreparation(
     private val layouts = OperationLayoutPreparation(relations)
     private val cloner = OperationClonePreparation(relations, relationEdits, layouts)
 
-    /** What the creator agrees to before this very edit is staged, when only the preparation can say that. */
-    var confirmation: OperationConfirmation? = null
+    /** What this very edit leads to, when only the preparation can say that. */
+    var consequence: Consequence? = null
         private set
 
     override val identities: OperationIdentities =
@@ -430,8 +448,12 @@ internal class RuntimeOperationPreparation(
                 use,
                 BookNames(title, use = name),
             ).turn()
-        confirmation =
-            OperationConfirmation(title = "Turn into a reusable book", message = made.told, confirmationLabel = "Turn into a book")
+        consequence =
+            Consequence(
+                outcome = null,
+                recovery = Recovery.UNDO,
+                readFirst = ExpressionNode.LiteralWrapper(DataValue.StringValueWrapper(made.told)),
+            )
         return made.use.toResourceId()
     }
 }

@@ -5,7 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Network failures and absent URLs are intentionally presentation failures. The
 /// organization projection remains intact while the widget falls back to the
 /// business icon, preventing a broken image from disrupting navigation.
-class OrganizationLogo extends StatelessWidget {
+class OrganizationLogo extends HookWidget {
   const OrganizationLogo({
     super.key,
     this.logoUrl,
@@ -18,14 +18,27 @@ class OrganizationLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (logoUrl == null) {
+    final url = logoUrl ?? "";
+    // A picture that holds itself would otherwise be read again every time.
+    final pixels = size * MediaQuery.devicePixelRatioOf(context);
+    final picture = useMemoized(
+      () => organizationPicture(url, pixels: pixels),
+      [url, pixels],
+    );
+    if (Shimmer.shapesOnly(context)) {
+      return Bone(
+        radius: borderRadius,
+        child: SizedBox.square(dimension: size),
+      );
+    }
+    if (url.isEmpty) {
       return _buildPlaceholder(context);
     }
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.network(
-        logoUrl!,
+      child: Image(
+        image: picture,
         width: size,
         height: size,
         fit: BoxFit.cover,

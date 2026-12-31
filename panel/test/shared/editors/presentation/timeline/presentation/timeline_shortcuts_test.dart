@@ -62,6 +62,65 @@ void main() {
     });
   }
 
+  testWidgets(
+    "Alt and an arrow resize a cue together with the one it touches",
+    (tester) async {
+      final timeline = CueTimeline(const [
+        ..._cues,
+        CueSpec.segment("After", track: "Track", from: 21, to: 30),
+      ], selectable: true);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(timeline),
+      );
+      await panel.tabTo(_cue);
+      await panel.press(LogicalKeyboardKey.space);
+      await panel.pressShifted(LogicalKeyboardKey.keyR);
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await panel.press(LogicalKeyboardKey.escape);
+
+      expect(timeline.commits.single, [
+        (id: _cue, start: 10, end: 22),
+        (id: "After", start: 23, end: 30),
+      ]);
+    },
+  );
+
+  testWidgets("zooming halfway a move keeps the frames it already went", (
+    tester,
+  ) async {
+    final timeline = CueTimeline(const [
+      ..._cues,
+      CueSpec.segment("Far", track: "Other", from: 0, to: 300),
+    ], selectable: true);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(timeline),
+    );
+    await panel.tabTo(_cue);
+    await panel.press(LogicalKeyboardKey.space);
+    await panel.pressShifted(LogicalKeyboardKey.keyM);
+    for (var step = 0; step < 20; step++) {
+      await panel.press(LogicalKeyboardKey.arrowRight);
+    }
+
+    await tester.sendEventToBinding(
+      PointerScaleEvent(
+        position: tester.getCenter(find.byType(TimelinePlane)),
+        scale: 2,
+      ),
+    );
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.arrowRight);
+    await panel.press(LogicalKeyboardKey.escape);
+
+    expect(timeline.commits.single, [(id: _cue, start: 31, end: 41)]);
+  });
+
   testWidgets("a timeline its caller cannot save offers no edit mode", (
     tester,
   ) async {

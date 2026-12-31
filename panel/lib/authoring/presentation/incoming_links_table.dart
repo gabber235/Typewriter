@@ -28,7 +28,7 @@ final class IncomingLinksTable extends StatelessWidget {
     if (links.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space3,
+      spacing: context.spacing.space4,
       children: [
         const SectionTitle(title: "Incoming links"),
         for (final input in inputs)
@@ -79,23 +79,16 @@ final class _InputColumn extends HookWidget {
         if (item == null) link,
     ];
     final shown = all.value ? cells : cells.take(_shownAtFirst);
-    final quiet = context.theme.textTheme.bodySmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space1,
+      spacing: context.spacing.space2,
       children: [
-        Text(input.name, style: context.theme.textTheme.titleSmall),
-        Text(
-          [
-            switch (input.type) {
-              final type? => binding.document.typeUseName(type),
-              null => "This input has no type yet",
-            },
-            if (input.needed) "needed",
-            if (open.isNotEmpty)
-              "${open.length} of ${cells.length} links are still open",
-          ].join(", "),
-          style: quiet,
+        EntryInputHeading(
+          input: input,
+          document: binding.document,
+          open: open.isEmpty
+              ? null
+              : "${open.length} of ${cells.length} links are still open",
         ),
         for (final (:link, :item) in shown)
           _LinkCell(
@@ -113,10 +106,12 @@ final class _InputColumn extends HookWidget {
         if (shown.length < cells.length)
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
+            child: Button(
+              label: "Show all ${cells.length} links",
+              icon: const Icon(Icons.expand_more_rounded),
+              strength: ButtonStrength.plain,
+              size: ButtonSize.small,
               onPressed: () => all.value = true,
-              icon: const Icon(Icons.expand_more),
-              label: Text("Show all ${cells.length} links"),
             ),
           ),
       ],
@@ -151,6 +146,11 @@ final class _LinkCell extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final origin = binding.document.originOf(link.link);
+    final appearance = resourceAppearanceIn(
+      binding.document.catalog,
+      binding.document,
+      link.link.source,
+    );
     final name = "${input.name} from $origin";
     final editable = binding.control.canEdit;
     final openSource = openResource;
@@ -173,38 +173,59 @@ final class _LinkCell extends HookWidget {
             Expanded(
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
+                child: Button(
+                  label: origin,
+                  icon: switch (appearance?.icon) {
+                    final icon? => ResourceIcon(icon: icon, size: 16),
+                    null => null,
+                  },
+                  strength: ButtonStrength.plain,
+                  size: ButtonSize.small,
                   onPressed: openSource == null
                       ? null
                       : () => openSource(link.link.source),
-                  child: Text(origin),
                 ),
               ),
             ),
             if (item case final item?) ...[
-              if (open.isNotEmpty)
-                IconButton(
-                  tooltip: "Fill down $name",
+              if (commands.formulas.display case final display?
+                  when open.isNotEmpty)
+                Button.icon(
+                  label: "Fill down $name",
+                  size: ButtonSize.small,
                   onPressed: editable
                       ? () => thenEdit(
                           binding.fillDown(
                             link.valueAt(item),
                             input,
                             open: open,
-                            display: commands.displayFormula,
+                            display: display,
                           ),
                         )
                       : null,
-                  icon: const Icon(Icons.arrow_downward),
+                  icon: const Icon(Icons.arrow_downward_rounded),
                 ),
-              IconButton(
-                tooltip: "Clear $name",
+              Button.icon(
+                label: "Clear $name",
+                size: ButtonSize.small,
                 onPressed: editable
                     ? () => binding.clearInput(link.values, item)
                     : null,
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close_rounded),
               ),
-            ],
+            ] else
+              FillInButton(
+                about: name,
+                onPressed: editable && input.type != null
+                    ? () => thenEdit(
+                        binding.fillIn(
+                          link.values,
+                          input,
+                          prepareValue: commands.prepareValue,
+                        ),
+                      )
+                    : null,
+              ),
           ],
         ),
         Focus(
@@ -218,25 +239,80 @@ final class _LinkCell extends HookWidget {
               commands: commands,
               openResource: openResource,
             ),
-            null => OutlinedButton.icon(
-              onPressed: editable && input.type != null
-                  ? () => thenEdit(
-                      binding.fillIn(
-                        link.values,
-                        input,
-                        prepareValue: commands.prepareValue,
-                      ),
-                    )
-                  : null,
-              icon: const Icon(Icons.add),
-              label: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text("Fill in", semanticsLabel: "Fill in $name"),
-              ),
-            ),
+            null => const SizedBox.shrink(),
           },
         ),
       ],
     );
   }
+}
+
+/// What an entry asks for, over what links fill in for it.
+class EntryInputHeading extends StatelessWidget {
+  const EntryInputHeading({
+    required this.input,
+    required this.document,
+    this.open,
+    this.about,
+    super.key,
+  });
+
+  final EntryInput input;
+  final AuthoringDocument document;
+
+  /// Tells that something is not filled in yet.
+  final String? open;
+
+  /// What it means that this is not filled in, when nothing is missing.
+  final String? about;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = helperTextStyleOf(context).resolve({});
+    final open = this.open;
+    final urgent = input.needed || input.type == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(input.name, style: context.theme.textTheme.labelLarge),
+        Text(switch (input.type) {
+          final type? => document.typeUseName(type),
+          null => "This input has no type yet",
+        }, style: quiet),
+        if (about case final about?) Text(about, style: quiet),
+        if (open != null)
+          Row(
+            spacing: context.spacing.space1,
+            children: [
+              Icon(
+                Icons.pending_outlined,
+                size: 16,
+                color: urgent ? context.colors.warning : quiet.color,
+              ),
+              Flexible(child: Text(open, style: quiet)),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Gives what a link fills in [about] its target a first value.
+class FillInButton extends StatelessWidget {
+  const FillInButton({required this.about, required this.onPressed, super.key});
+
+  /// Which value of which link.
+  final String about;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Button(
+    label: "Fill in",
+    tooltip: "Fill in $about",
+    hint: about,
+    size: ButtonSize.small,
+    icon: const Icon(Icons.add_rounded),
+    onPressed: onPressed,
+  );
 }

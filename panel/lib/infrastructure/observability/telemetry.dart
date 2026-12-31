@@ -2,6 +2,31 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "telemetry.g.dart";
 
+/// A failure with the trace it happened in, so whoever helps can look it up.
+///
+/// It exists only while tracing is on. Use [untraced] to branch on what went
+/// wrong, which works for a failure without a trace as well.
+final class TracedFailure implements Exception {
+  const TracedFailure(this.cause, this.traceId);
+
+  /// What went wrong, unchanged.
+  final Object cause;
+  final String traceId;
+
+  /// What went wrong in [error], and its trace when it has one.
+  static ({Object cause, String? traceId}) untraced(Object error) =>
+      switch (error) {
+        TracedFailure(:final cause, :final traceId) => (
+          cause: cause,
+          traceId: traceId,
+        ),
+        _ => (cause: error, traceId: null),
+      };
+
+  @override
+  String toString() => "$cause";
+}
+
 /// Observability boundary for outbound panel calls.
 ///
 /// Implementations add trace context to the headers passed to [operation]. The
@@ -27,6 +52,17 @@ abstract interface class PanelTelemetry {
     required Uri uri,
     required Future<Response> Function(Map<String, String> headers) operation,
   });
+
+  /// Traces one attempt to get the panel going, with every request in it.
+  ///
+  /// [operation] receives the id of the trace at once, or null while tracing is
+  /// off. An error of a traced attempt becomes a [TracedFailure]. Only the type
+  /// of the error is recorded, since credentials pass through these attempts.
+  Future<T> traceAttempt<T>({
+    required String name,
+    required Future<T> Function(String? traceId) operation,
+    Map<String, Object> attributes = const {},
+  });
 }
 
 /// Preserves outbound call behavior when telemetry is disabled.
@@ -47,6 +83,13 @@ final class NoopPanelTelemetry implements PanelTelemetry {
     required Uri uri,
     required Future<Response> Function(Map<String, String> headers) operation,
   }) => operation(const {});
+
+  @override
+  Future<T> traceAttempt<T>({
+    required String name,
+    required Future<T> Function(String? traceId) operation,
+    Map<String, Object> attributes = const {},
+  }) => operation(null);
 }
 
 /// Emits outbound panel spans and W3C trace context through OpenTelemetry.
@@ -111,6 +154,35 @@ final class OpenTelemetryPanelTelemetry implements PanelTelemetry {
       return response;
     },
   );
+
+  @override
+  Future<T> traceAttempt<T>({
+    required String name,
+    required Future<T> Function(String? traceId) operation,
+    Map<String, Object> attributes = const {},
+  }) async {
+    String? traceId;
+    try {
+      return await _tracer.startActiveSpanAsync(
+        name: name,
+        kind: SpanKind.client,
+        attributes: Attributes.of(attributes),
+        exceptionOptions: SpanExceptionOptions(
+          exceptionSanitizer: (error, _) => SanitizedSpanException(
+            type: "${error.runtimeType}",
+            message: "The attempt failed",
+          ),
+        ),
+        fn: (span) => operation(traceId = span.spanContext.traceId.hexString),
+      );
+    } on Object catch (error, stackTrace) {
+      final trace = traceId;
+      Error.throwWithStackTrace(
+        trace == null ? error : TracedFailure(error, trace),
+        stackTrace,
+      );
+    }
+  }
 }
 
 final class _MapTextMapSetter implements TextMapSetter<String> {
@@ -122,7 +194,7 @@ final class _MapTextMapSetter implements TextMapSetter<String> {
   void set(String key, String value) => _carrier[key] = value;
 }
 
-@Riverpod(keepAlive: true)
+@Riverpod(keepAlive: true, retry: noAutomaticRetry)
 /// Initializes the process wide tracing exporter and exposes the panel tracer.
 ///
 /// Disabled tracing returns [NoopPanelTelemetry] without validating or opening

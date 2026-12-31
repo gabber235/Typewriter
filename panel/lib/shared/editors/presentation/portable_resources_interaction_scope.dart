@@ -20,6 +20,25 @@ abstract class PortableResourcesView with _$PortableResourcesView {
   }) = _PortableResourcesView;
 }
 
+/// What an application adds to the graph of a resources element.
+@freezed
+abstract class PortableGraphCompanion with _$PortableGraphCompanion {
+  const factory PortableGraphCompanion({
+    /// Lets a person draw, lead and cut the lines.
+    GraphLinking? linking,
+
+    /// The way something took through the members.
+    GraphTrail? trail,
+
+    /// What stands under a member while the [trail] shows.
+    Widget? Function(BuildContext context, skir.ResourceId member)? noteOf,
+
+    /// What is wrong with the members, beyond what their own values tell.
+    @Default(<skir.ResourceId, List<PortablePresentationDiagnostic>>{})
+    Map<skir.ResourceId, List<PortablePresentationDiagnostic>> problems,
+  }) = _PortableGraphCompanion;
+}
+
 /// One group of a tree layout: the hierarchy path [field] its members are
 /// grouped by, the group's [path], and every member at or below it.
 @freezed
@@ -30,6 +49,39 @@ abstract class PortableResourcesGroup with _$PortableResourcesGroup {
     required String name,
     required List<PortableResourceMember> members,
   }) = _PortableResourcesGroup;
+}
+
+/// The resources a person carries, first the one under the pointer.
+@freezed
+abstract class PortableArrivals with _$PortableArrivals {
+  const factory PortableArrivals({
+    required List<skir.ResourceId> resources,
+
+    /// Where on the first the pointer is, from 0 to 1 on each side.
+    required Offset grip,
+
+    /// Those among them that others can lie on, so they cover nothing.
+    @Default(<skir.ResourceId>{}) Set<skir.ResourceId> carrying,
+  }) = _PortableArrivals;
+}
+
+/// How a layout takes part in what is selected.
+@freezed
+abstract class PortableResourcesSelection with _$PortableResourcesSelection {
+  const factory PortableResourcesSelection({
+    /// What selecting the member [resource] selects.
+    required SelectableIdentifier Function(skir.ResourceId resource) of,
+
+    /// Receives the members that a box touches.
+    required void Function(
+      BuildContext context,
+      Iterable<skir.ResourceId> resources,
+    )
+    onBoxed,
+
+    /// What is selected now, to bring it into sight.
+    required ValueListenable<List<SelectableIdentifier>> selected,
+  }) = _PortableResourcesSelection;
 }
 
 /// Lets an application supply member interaction, such as selection, opening,
@@ -43,10 +95,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     required this.layoutBuilder,
     required super.child,
     this.groupBuilder,
+    this.draggedMember,
     this.canvasBuilder,
+    this.arrivals,
+    this.graphCompanion,
+    this.onGraphCentered,
     this.edgeBuilder,
     this.linkFieldBuilder,
-    this.selectableFor,
+    this.selection,
     super.key,
   });
 
@@ -77,15 +133,40 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   groupBuilder;
 
-  /// Wraps the viewport of a graph layout. [toGrid] converts a global
-  /// position into grid units of the canvas.
+  /// Which one resource a drag with this data holds and where the pointer is,
+  /// so that lists and grids make room for it. Null for anything else.
+  final ({skir.ResourceId resource, Offset pointer})? Function(Object data)?
+  draggedMember;
+
+  /// Wraps the plane of a graph or timeline layout, where a drop can come to
+  /// stand on its [ground].
   final Widget Function(
     BuildContext context,
     PortableResourcesView view,
-    Offset? Function(Offset globalPosition) toGrid,
+    GraphGround ground,
     Widget canvas,
   )?
   canvasBuilder;
+
+  /// What a person carries over the plane of [view] that is not on it yet.
+  final PortableArrivals? Function(
+    BuildContext context,
+    PortableResourcesView view,
+  )?
+  arrivals;
+
+  /// What the application adds to a graph layout with these lines.
+  final PortableGraphCompanion? Function(
+    BuildContext context,
+    PortableResourcesView view,
+    List<PortableResourceEdge> edges,
+  )?
+  graphCompanion;
+
+  /// Hears what a person looks at in the middle of a graph layout, in grid
+  /// units, and null when the layout leaves.
+  final void Function(PortableResourcesView view, Offset? center)?
+  onGraphCentered;
 
   /// The handle on a link of a graph layout, by which a person selects it.
   final Widget Function(
@@ -103,9 +184,9 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   linkFieldBuilder;
 
-  /// What selecting the member [resource] selects, for layouts that render
-  /// members without [itemBuilder], such as timeline cues.
-  final SelectableIdentifier Function(skir.ResourceId resource)? selectableFor;
+  /// The selection, for layouts that take part in it themselves instead of
+  /// through [itemBuilder], such as a timeline.
+  final PortableResourcesSelection? selection;
 
   static PortableResourcesInteractionScope? maybeOf(
     BuildContext context,
@@ -132,8 +213,39 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       itemBuilder != oldWidget.itemBuilder ||
       layoutBuilder != oldWidget.layoutBuilder ||
       groupBuilder != oldWidget.groupBuilder ||
+      draggedMember != oldWidget.draggedMember ||
       canvasBuilder != oldWidget.canvasBuilder ||
+      arrivals != oldWidget.arrivals ||
+      graphCompanion != oldWidget.graphCompanion ||
       edgeBuilder != oldWidget.edgeBuilder ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
-      selectableFor != oldWidget.selectableFor;
+      selection != oldWidget.selection;
+}
+
+/// Lets what is around a resources layout choose which members show and in
+/// which order, such as a search above it. The edited order stays as it is.
+class PortableMemberArrangement extends InheritedWidget {
+  const PortableMemberArrangement({
+    required this.arrange,
+    required super.child,
+    super.key,
+  });
+
+  final List<PortableResourceMember> Function(
+    List<PortableResourceMember> members,
+  )
+  arrange;
+
+  static List<PortableResourceMember> of(
+    BuildContext context,
+    List<PortableResourceMember> members,
+  ) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PortableMemberArrangement>()
+          ?.arrange(members) ??
+      members;
+
+  @override
+  bool updateShouldNotify(PortableMemberArrangement old) =>
+      arrange != old.arrange;
 }

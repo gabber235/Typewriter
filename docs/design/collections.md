@@ -249,7 +249,7 @@ Prepared text is how the resource source answers a view. Nothing outside that so
 
 ### Measured cost
 
-`cargo xtask check realm-scale` searches a realm that saves in memory, with 8,000 made up notes that have realistic titles and nested text. The words are in 7,638 of them, so nearly every note is ranked. Times are from one development machine and are printed, not gated.
+The `scale` part of the night searches a realm that saves in memory, with 8,000 made up notes that have realistic titles and nested text. The words are in 7,638 of them, so nearly every note is ranked. Times are from one development machine and are printed, not gated.
 
 | Search over 8,000 notes | Time |
 | --- | --- |
@@ -274,14 +274,14 @@ Keep a large search fixture in `realm-scale`, on a realm that saves in memory, a
 - **Lost access is immediate.** Rows, previews and caches are cleared.
 - Loading and errors are shown per group, and reduced motion is respected.
 
-This is the goal. Global search, link fields, search fields and the type picker already share one result list in the panel. What it does now:
+This is the goal. Global search, link fields, search fields and the type picker already share one result list in the panel. All but search fields also share one palette, where a command can ask its next question. What it does now:
 
 | Part | State |
 | --- | --- |
 | Ranges | Built for everything `ReadCollection` answers. A range has 100 rows and is asked for by position, from 25 rows before it is needed. The first range, the ranges near the screen and those with a selected or previewed row stay. Reading on from a known row is not built |
 | Focus on the same row | Built in the shared list |
 | Order waits | Built for global search and for pickers over authored resources: link fields, Move to and published collections. A notice below the list offers the new order. Opting into moving at once is not built |
-| Pickers in place | Built for search fields, such as icons and Move to. A link field, such as tags, opens a dialog |
+| Pickers in place | Built for search fields, such as icons and Move to. A link field, such as tags, opens the search palette of global search in a window |
 | Lost access | Built, see [when access is refused](#when-access-is-refused). The panel learns of it when a read or search is refused, not before |
 | Loading and errors per group | Partly. A range that is loading shows placeholder rows. Errors name their source but stand above the whole list |
 | A group as a full list | Built in global search. Pickers do not offer it |

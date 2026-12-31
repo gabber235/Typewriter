@@ -1,0 +1,32 @@
+name: pack
+description: >-
+  Packs the tools of this commit's toolchain for every later job (.github/layers/layers.sh), when they
+  are not packed yet. Ends in seconds when they are.
+
+inputs:
+  op-service-account-token:
+    description: As in the devenv action, which builds the shell the tools are packed from.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: missing
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        layers=$(.github/layers/layers.sh missing base checks jvm services flutter desktop | xargs)
+        echo "layers=$layers" | tee -a "$GITHUB_OUTPUT"
+    - if: steps.missing.outputs.layers != ''
+      uses: ./.github/actions/devenv
+      with:
+        op-service-account-token: ${{ inputs.op-service-account-token }}
+    - if: steps.missing.outputs.layers != ''
+      shell: bash
+      env:
+        LAYERS: ${{ steps.missing.outputs.layers }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        # shellcheck disable=SC2086
+        devenv shell -- .github/layers/layers.sh push $LAYERS

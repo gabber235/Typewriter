@@ -74,9 +74,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final cancelOld in [false, true]) {
+  for (final cancelled in [false, true]) {
     testWidgets(
-      "same ID avatar cannot change replacement movement with old cancel $cancelOld",
+      "a drag goes on when its element is built anew and is let go with cancel "
+      "$cancelled",
       (tester) async {
         final generation = ValueNotifier(0);
         addTearDown(generation.dispose);
@@ -110,47 +111,31 @@ void main() {
             ),
           ),
         );
-        final oldGesture = await panel.graph.grab("Source", pointer: 1);
-        await oldGesture.moveBy(const Offset(25, 0));
+        final gesture = await panel.graph.grab("Source");
+        await gesture.moveBy(const Offset(25, 0));
         await tester.pump();
         final controller = tester
             .widget<GraphDrag>(find.byType(GraphDrag))
             .controller;
-        final old = controller.value!.payload;
+        final held = controller.value!.payload;
         generation.value++;
         await tester.pump();
         await tester.pump();
-        expect(old.phase, GraphDragPhase.retired);
-
-        final newGesture = await panel.graph.grab("Source", pointer: 2);
-        await newGesture.moveBy(const Offset(25, 0));
+        expect(controller.value!.payload, same(held));
+        await gesture.moveBy(const Offset(75, 0));
         await tester.pump();
-        await newGesture.moveBy(const Offset(50, 0));
-        await tester.pump();
-        final replacement = controller.value!.payload;
-        expect(replacement.value.graphId, old.value.graphId);
-        expect(replacement, isNot(same(old)));
-        final position = controller.value!.globalPosition;
-        final preview = controller.preview(50);
-
-        await oldGesture.moveTo(const Offset(790, 590));
-        await tester.pump();
-        await oldGesture.moveTo(position);
-        await tester.pump();
-        if (cancelOld) {
-          await oldGesture.cancel();
-        } else {
-          await oldGesture.up();
-        }
-        await tester.pump();
-        expect(moves, isEmpty);
-        expect(controller.value!.payload, same(replacement));
-        expect(controller.value!.globalPosition, position);
-        expect(controller.preview(50), preview);
-        await newGesture.up();
+        expect(controller.moveDelta(50), (2, 0));
+        cancelled ? await gesture.cancel() : await gesture.up();
         await tester.pumpAndSettle();
-        expect(moves, hasLength(1));
-        expect(moves.single.single.id, const GraphIdentifier("same"));
+        expect(held.phase, GraphDragPhase.retired);
+        expect(moves.expand((it) => it), [
+          if (!cancelled)
+            const GraphMoveCommitPayload(
+              id: GraphIdentifier("same"),
+              x: 2,
+              y: 0,
+            ),
+        ]);
         expect(controller.value, isNull);
         expect(tester.takeException(), isNull);
       },

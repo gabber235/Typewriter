@@ -11,6 +11,51 @@ extension BookUses on PortableAuthoringView {
   bool isOutlet(skir.ResourceId id, CheckedEditorCatalog catalog) =>
       _isA(id, catalog.snapshot.reuse.outlet, catalog);
 
+  /// Whether a link to [end] leads to an entry, so that it can also go through
+  /// an inlet or outlet: something that stands on a page like a use does.
+  bool leadsToEntries(
+    skir.EndpointDefinition end,
+    CheckedEditorCatalog catalog,
+  ) {
+    final type = end.resource.definition;
+    final use = catalog.snapshot.reuse.use.definition;
+    return type != null &&
+        catalog.ownershipRelations.any(
+          (ownership) =>
+              ownership.member.resource.definition != null &&
+              catalog.endpointAdmits(ownership.member, use) &&
+              catalog.endpointAdmits(ownership.member, type),
+        );
+  }
+
+  /// The book that [resource] is in or is itself, or null outside of any.
+  skir.ResourceId? bookOf(
+    skir.ResourceId resource,
+    CheckedEditorCatalog catalog,
+  ) {
+    final setting = catalog.snapshot.reuse.setting;
+    final owners = {for (final it in catalog.ownershipRelations) it.owner.id};
+    final ownerFirst = {
+      for (final relation in catalog.snapshot.relations)
+        if (relation.ownsResources)
+          relation.id: owners.contains(relation.first.id),
+    };
+    final passed = <skir.ResourceId>{};
+    skir.ResourceId? at = resource;
+    while (at != null && passed.add(at)) {
+      if (_isA(at, setting, catalog)) return at;
+      at = [
+        for (final link in links)
+          if (ownerFirst[link.contract] case final first?)
+            if (first && link.second == at)
+              link.first
+            else if (!first && link.first == at)
+              link.second,
+      ].firstOrNull;
+    }
+    return null;
+  }
+
   /// The book that [use] is a use of, or null when it names none yet.
   skir.ResourceId? bookOfUse(
     skir.ResourceId use,

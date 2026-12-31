@@ -13,40 +13,30 @@ class ColorPickerSurface extends HookConsumerWidget {
     required this.color,
     required this.includeAlpha,
     required this.onChanged,
+    required this.onClose,
     this.enabled = true,
-    this.warnsAboutAlpha = false,
     this.replacing = false,
-    this.initialFormat,
-    this.showFormatSelector = true,
-    this.showCopyAction = true,
-    this.offeredSwatches = const [],
-    this.popupPadding,
-    this.popupColor,
-    this.popupShape,
+    this.parts = const ColorPickerParts(),
+    this.popup = const PickerPopup(),
     super.key,
   });
 
-  final ColorFieldFormat? initialFormat;
-  final bool showFormatSelector;
-  final bool showCopyAction;
-  final List<int> offeredSwatches;
-  final EdgeInsetsGeometry? popupPadding;
-  final Color? popupColor;
-  final ShapeBorder? popupShape;
   final Color color;
   final bool includeAlpha;
   final ValueChanged<Color> onChanged;
+  final VoidCallback onClose;
   final bool enabled;
-  final bool warnsAboutAlpha;
   final bool replacing;
+  final ColorPickerParts parts;
+  final PickerPopup popup;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(colorLibraryProvider);
     final libraryController = ref.read(colorLibraryProvider.notifier);
-    final localFormat = useState(initialFormat);
+    final localFormat = useState(parts.format);
     void setFormat(ColorFieldFormat value) {
-      if (initialFormat == null) {
+      if (parts.format == null) {
         libraryController.setFormat(value);
       } else {
         localFormat.value = value;
@@ -66,12 +56,22 @@ class ColorPickerSurface extends HookConsumerWidget {
       onChanged(value);
     }
 
+    final isFavorite = library.favorites.contains(color.argbValue);
+    void toggleFavorite() => libraryController.toggleFavorite(color.argbValue);
+    Future<void> copy() => Clipboard.setData(
+      ClipboardData(text: color.formatHex(includeAlpha: includeAlpha)),
+    );
+    // While a person types a color, the letters belong to the text.
+    final typing = ref.watch(activeCommandModeProvider) == CommandMode.typing;
+
     return FocusScope(
       child: FocusTraversalGroup(
-        policy: OrderedTraversalPolicy(),
+        policy: OrderedTraversalPolicy(
+          requestFocusCallback: FollowsFocus.onlyFocus,
+        ),
         child: RegisteredActionShortcuts(
           shortcuts: [
-            if (showFormatSelector)
+            if (parts.formats)
               ActionShortcut.number(
                 command: FieldCommands.chooseColorFormat,
                 priority: 0,
@@ -79,26 +79,39 @@ class ColorPickerSurface extends HookConsumerWidget {
                 onNumber: (_, index) =>
                     setFormat(ColorFieldFormat.values[index]),
               ),
+            if (!typing) ...[
+              if (parts.copy)
+                ActionShortcut(
+                  command: ItemCommands.copy,
+                  label: "Copy color",
+                  priority: 0,
+                  onInvoke: (_) => copy(),
+                ),
+              if (enabled)
+                ActionShortcut(
+                  command: FieldCommands.favoriteColor,
+                  priority: 0,
+                  onInvoke: (_) => toggleFavorite(),
+                ),
+              ActionShortcut(
+                command: FieldCommands.togglePicker,
+                priority: 0,
+                onInvoke: (_) => onClose(),
+              ),
+            ],
           ],
-          child: Surface(
-            color: Theme.of(context).colorScheme.surfaceContainer,
-            foreground: context.colors.contentPrimary,
-            secondaryForeground: context.colors.contentSecondary,
+          child: MenuSurface(
+            color: popup.color,
+            shape: popup.shape,
             child: Material(
-              color:
-                  popupColor ?? Theme.of(context).colorScheme.surfaceContainer,
-              shape: popupShape,
-              elevation: 8,
-              borderRadius: popupShape == null
-                  ? context.shapes.largeBorderRadius
-                  : null,
+              type: MaterialType.transparency,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
                   maxWidth: 340,
                   maxHeight: 620,
                 ),
                 child: SingleChildScrollView(
-                  padding: popupPadding ?? const EdgeInsets.all(14),
+                  padding: popup.padding ?? const EdgeInsets.all(14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,14 +121,11 @@ class ColorPickerSurface extends HookConsumerWidget {
                         const Text("Choose one replacement color."),
                       SizedBox(
                         height: 180,
-                        child: ClipRRect(
-                          borderRadius: context.shapes.largeBorderRadius,
-                          child: ColorArea(
-                            color: hsv,
-                            enabled: enabled,
-                            autofocus: true,
-                            onChanged: (value) => update(value.toColor()),
-                          ),
+                        child: ColorArea(
+                          color: hsv,
+                          enabled: enabled,
+                          autofocus: true,
+                          onChanged: (value) => update(value.toColor()),
                         ),
                       ),
                       ColorChannelSlider(
@@ -157,54 +167,37 @@ class ColorPickerSurface extends HookConsumerWidget {
                         ),
                       Row(
                         children: [
-                          Checkerboard(
+                          ColorPreview(
+                            key: const ValueKey("color_picker_preview"),
+                            color: color,
+                            size: 48,
                             borderRadius: context.shapes.mediumBorderRadius,
-                            child: Container(
-                              key: const ValueKey("color_picker_preview"),
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: color,
-                                borderRadius: context.shapes.mediumBorderRadius,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.outline,
-                                ),
-                              ),
-                            ),
                           ),
                           const Spacer(),
-                          if (showCopyAction)
-                            IconButton(
-                              tooltip: "Copy color",
-                              onPressed: () => Clipboard.setData(
-                                ClipboardData(
-                                  text: color.formatHex(
-                                    includeAlpha: includeAlpha,
-                                  ),
-                                ),
-                              ),
+                          if (parts.copy)
+                            Button.icon(
+                              label: "Copy color",
+                              command: ItemCommands.copy,
                               icon: const Icones(
                                 MaterialSymbols.content_copy_rounded,
                               ),
+                              onPressed: copy,
                             ),
-                          IconButton(
-                            tooltip: library.favorites.contains(color.argbValue)
+                          Button.icon(
+                            label: isFavorite
                                 ? "Remove from favorites"
                                 : "Add to favorites",
-                            onPressed: enabled
-                                ? () => libraryController.toggleFavorite(
-                                    color.argbValue,
-                                  )
-                                : null,
+                            command: FieldCommands.favoriteColor,
                             icon: Icones(
-                              library.favorites.contains(color.argbValue)
+                              isFavorite
                                   ? MaterialSymbols.star_rounded
                                   : MaterialSymbols.star_outline_rounded,
                             ),
+                            onPressed: enabled ? toggleFavorite : null,
                           ),
                         ],
                       ),
-                      if (warnsAboutAlpha)
+                      if (!includeAlpha && color.alphaByte != 0xFF)
                         const Admonition.warning(
                           child: Text(
                             "This opaque editor will set alpha to FF when the color changes.",
@@ -213,23 +206,23 @@ class ColorPickerSurface extends HookConsumerWidget {
                       ColorFields(
                         color: color,
                         format: localFormat.value ?? library.format,
-                        showFormatSelector: showFormatSelector,
+                        showFormatSelector: parts.formats,
                         includeAlpha: includeAlpha,
                         enabled: enabled,
                         onFormatChanged: setFormat,
                         onChanged: update,
                       ),
-                      if (offeredSwatches.isNotEmpty)
+                      if (parts.swatches.isNotEmpty)
                         ColorSwatchGrid(
                           label: "Offered colors",
-                          colors: offeredSwatches,
+                          colors: parts.swatches,
                           enabled: enabled,
                           onSelected: (value) => update(Color(value)),
                         ),
                       if (library.recent.isNotEmpty) ...[
                         Text(
                           "Recent",
-                          style: Theme.of(context).textTheme.labelLarge,
+                          style: Theme.of(context).textTheme.labelMedium,
                         ),
                         ColorSwatchGrid(
                           label: "Recent colors",
@@ -241,7 +234,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                       if (library.favorites.isNotEmpty) ...[
                         Text(
                           "Favorites",
-                          style: Theme.of(context).textTheme.labelLarge,
+                          style: Theme.of(context).textTheme.labelMedium,
                         ),
                         ColorSwatchGrid(
                           label: "Favorite colors",
@@ -262,4 +255,25 @@ class ColorPickerSurface extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// What a color picker offers besides choosing a color.
+@immutable
+final class ColorPickerParts {
+  const ColorPickerParts({
+    this.format,
+    this.formats = true,
+    this.copy = true,
+    this.swatches = const [],
+  });
+
+  /// The format it starts with, or null for the one a person used last.
+  final ColorFieldFormat? format;
+
+  /// Whether a person can choose another format.
+  final bool formats;
+  final bool copy;
+
+  /// Colors to choose from at once.
+  final List<int> swatches;
 }

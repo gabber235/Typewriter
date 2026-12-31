@@ -14,9 +14,6 @@ extension RefSkirMutation on Ref {
   PreparedCommit<TResponse> prepareSkir<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
-    String Function(TResponse)? rejectionMessage,
-    Future<void> Function(TResponse)? onResponse,
-    String? submissionId,
     Set<Object> resources = const {},
     SubmissionReplay replay = SubmissionReplay.unsupported,
   }) {
@@ -25,41 +22,22 @@ extension RefSkirMutation on Ref {
           () => read(natsProvider.future),
           () => read(panelTelemetryProvider.future),
         )
-        .prepare(
-          operation,
-          label: label,
-          rejectionMessage: rejectionMessage,
-          onResponse: onResponse,
-          submissionId: submissionId,
-          resources: resources,
-          replay: replay,
-        )
+        .prepare(operation, label: label, resources: resources, replay: replay)
         .copyWith(dispose: retention.close);
   }
 
   /// Prepares and immediately submits one mutation through local work control.
   ///
   /// Unlike [prepareSkir], this operation transfers the prepared commit to the
-  /// current work owner before returning its decoded response.
+  /// current work owner before returning its decoded response. With [told], a
+  /// failure is only for the caller, see [LocalWorkCommands.execute].
   Future<TResponse> mutateSkir<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
-    String Function(TResponse)? rejectionMessage,
-    Future<void> Function(TResponse)? onResponse,
-    String? submissionId,
-    Set<Object> resources = const {},
-    SubmissionReplay replay = SubmissionReplay.unsupported,
-  }) => read(localWorkControllerProvider).execute(
-    prepareSkir(
-      operation,
-      label: label,
-      rejectionMessage: rejectionMessage,
-      onResponse: onResponse,
-      submissionId: submissionId,
-      resources: resources,
-      replay: replay,
-    ),
-  );
+    ToldFailures? told,
+  }) =>
+      read(localWorkControllerProvider)
+          .execute(prepareSkir(operation, label: label), told: told);
 }
 
 /// Bridges typed Skir mutations to the shared submission owner.
@@ -85,8 +63,8 @@ final class SkirMutationClient {
   /// returns the complete reply, however large. The response is decoded here,
   /// where the Skir serializer belongs, while transport failures remain
   /// transport failures for the caller to handle. Completing [cancelled] stops
-  /// the request with [TransferCancelled]. [limits] are the route's payload
-  /// framing limits; routes that keep the manifest defaults omit them.
+  /// the request with [TransferCancelled]. A route that moves more than others
+  /// brings its own [limits].
   Future<T> request<T>(
     FutureOr<String> subject,
     Uint8List bytes,
@@ -113,6 +91,14 @@ final class SkirMutationClient {
     return serializer.fromBytes(response.payload);
   }
 
+  /// Performs the [operation] of a route like [request], within its limits.
+  Future<T> ask<T>(SkirRouteOperation<T> operation) => request(
+    operation.subject,
+    operation.requestBytes,
+    operation.responseSerializer,
+    limits: operation.limits,
+  );
+
   /// Captures a mutation attempt and returns a commit for the shared owner.
   ///
   /// The byte copy makes every send of this commit use the same request. The
@@ -125,6 +111,7 @@ final class SkirMutationClient {
   PreparedCommit<TResponse> prepare<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
+    String? check,
     String Function(TResponse)? rejectionMessage,
     Future<void> Function(TResponse)? onResponse,
     String? submissionId,
@@ -136,6 +123,7 @@ final class SkirMutationClient {
     return PreparedCommit<TResponse>(
       id: submissionId ?? uuid.v4(),
       label: label,
+      check: check,
       replay: replay,
       resources: resources,
       integrate: (result) async {

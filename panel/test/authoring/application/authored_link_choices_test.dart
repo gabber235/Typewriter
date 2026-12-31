@@ -654,7 +654,12 @@ void main() {
       source: fixture.source,
       linkFieldBuilder: (context, location, control) {
         wrapped.add(location);
-        return Semantics(label: "Wrapped link field", child: control);
+        return Semantics(
+          label: "Wrapped link field",
+          container: true,
+          explicitChildNodes: true,
+          child: control,
+        );
       },
     );
     expect(wrapped, everyElement(fixture.source));
@@ -662,7 +667,7 @@ void main() {
     expect(
       find.descendant(
         of: find.bySemanticsLabel("Wrapped link field"),
-        matching: find.tooltip("Choose linked resource"),
+        matching: find.tooltip("Choose what to link"),
       ),
       findsOneWidget,
     );
@@ -684,7 +689,7 @@ void main() {
         },
       );
       expect(wrapped, isEmpty);
-      expect(find.tooltip("Choose linked resource"), findsOneWidget);
+      expect(find.tooltip("Choose what to link"), findsOneWidget);
     },
   );
 

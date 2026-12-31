@@ -103,7 +103,7 @@ void main() {
             SearchErrorSummary(
               id: "alpha",
               message: "Alpha was incomplete",
-              severity: SearchErrorSeverity.warning,
+              severity: SearchErrorSeverity.error,
             ),
           ],
         ),
@@ -179,119 +179,6 @@ void main() {
       expect(snapshots.last.nodes, isEmpty);
     });
 
-    test("caches successful preview results by resultId", () async {
-      final inner = FakeSearchSource();
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      const request = SearchPreviewRequest(resultId: "alpha");
-
-      final first = await source.preview(request);
-      inner.previewResult = const SearchPreviewRequestResult.data(
-        data: "changed",
-      );
-      final second = await source.preview(request);
-
-      expect(first, const SearchPreviewRequestResult.data(data: "preview"));
-      expect(second, const SearchPreviewRequestResult.data(data: "preview"));
-      expect(inner.previewRequests, [request]);
-    });
-
-    test("forgets the previews of results that lost access", () async {
-      final inner = FakeSearchSource();
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      const secret = SearchPreviewRequest(resultId: "secret");
-      const public = SearchPreviewRequest(resultId: "public");
-      source.initialize(SearchQueryContext.empty);
-      inner.emitSnapshot(
-        readySnapshot(nodes: [resultNode("secret"), resultNode("public")]),
-      );
-      await source.preview(secret);
-      await source.preview(public);
-
-      inner
-        ..emitSnapshot(
-          lostAccessSnapshot({"secret"}, nodes: [resultNode("public")]),
-        )
-        ..previewResult = const SearchPreviewRequestResult.error(
-          message: "refused",
-        );
-
-      expect(
-        await source.preview(secret),
-        const SearchPreviewRequestResult.error(message: "refused"),
-      );
-      expect(
-        await source.preview(public),
-        const SearchPreviewRequestResult.data(data: "preview"),
-      );
-    });
-
-    test("a preview on its way cannot return after access was lost", () async {
-      final inner = FakeSearchSource();
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      const secret = SearchPreviewRequest(resultId: "secret");
-      const public = SearchPreviewRequest(resultId: "public");
-      source.initialize(SearchQueryContext.empty);
-      final found = readySnapshot(
-        nodes: [resultNode("secret"), resultNode("public")],
-      );
-      inner.emitSnapshot(found);
-      final lateSecret = Completer<SearchPreviewRequestResult>();
-      final latePublic = Completer<SearchPreviewRequestResult>();
-      inner.pendingPreview = lateSecret.future;
-      final refused = source.preview(secret);
-      inner.pendingPreview = latePublic.future;
-      final allowed = source.preview(public);
-
-      inner.emitSnapshot(
-        lostAccessSnapshot({"secret"}, nodes: [resultNode("public")]),
-      );
-      expect(await refused, isA<SearchPreviewRequestResultError>());
-
-      // Access returns before the old answer arrives.
-      source.search(SearchQueryContext.empty);
-      inner.emitSnapshot(found);
-      lateSecret.complete(const SearchPreviewRequestResult.data(data: "old"));
-      latePublic.complete(
-        const SearchPreviewRequestResult.data(data: "public"),
-      );
-      await pumpEventQueue();
-      inner.pendingPreview = null;
-
-      expect(
-        await allowed,
-        const SearchPreviewRequestResult.data(data: "public"),
-      );
-      expect(
-        await source.preview(public),
-        const SearchPreviewRequestResult.data(data: "public"),
-      );
-      expect(
-        await source.preview(secret),
-        const SearchPreviewRequestResult.data(data: "preview"),
-      );
-    });
-
-    test("a preview answered as access is lost is refused", () async {
-      final inner = FakeSearchSource();
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      source.initialize(SearchQueryContext.empty);
-      inner.emitSnapshot(readySnapshot(nodes: [resultNode("secret")]));
-      final answer = Completer<SearchPreviewRequestResult>();
-      inner.pendingPreview = answer.future;
-      final preview = source.preview(
-        const SearchPreviewRequest(resultId: "secret"),
-      );
-
-      answer.complete(const SearchPreviewRequestResult.data(data: "secret"));
-      inner.emitSnapshot(lostAccessSnapshot({"secret"}));
-
-      expect(await preview, isA<SearchPreviewRequestResultError>());
-    });
-
     test("a replayed answer does not report lost access again", () {
       final inner = FakeSearchSource();
       final source = inner.cached();
@@ -314,43 +201,6 @@ void main() {
 
       expect(resultIds(snapshots.last), ["public"]);
       expect(snapshots.last.accessLosses, isEmpty);
-    });
-
-    test("does not cache preview errors", () async {
-      final inner = FakeSearchSource()
-        ..previewResult = const SearchPreviewRequestResult.error(
-          message: "boom",
-        );
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      const request = SearchPreviewRequest(resultId: "alpha");
-
-      final first = await source.preview(request);
-      final second = await source.preview(request);
-
-      expect(first, const SearchPreviewRequestResult.error(message: "boom"));
-      expect(second, const SearchPreviewRequestResult.error(message: "boom"));
-      expect(inner.previewRequests, [request, request]);
-    });
-
-    test("preview cache key uses resultId only", () async {
-      final inner = FakeSearchSource();
-      final source = inner.cached();
-      addTearDown(source.dispose);
-      final firstRequest = SearchPreviewRequest(
-        resultId: "alpha",
-        queryContext: queryContext("first"),
-      );
-      final secondRequest = SearchPreviewRequest(
-        resultId: "alpha",
-        queryContext: queryContext("second"),
-      );
-
-      await source.preview(firstRequest);
-      final second = await source.preview(secondRequest);
-
-      expect(second, const SearchPreviewRequestResult.data(data: "preview"));
-      expect(inner.previewRequests, [firstRequest]);
     });
 
     test("loading before any ready snapshot passes through unchanged", () {

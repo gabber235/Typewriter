@@ -19,18 +19,15 @@ extension _PortableTypeInputRendering on PortablePresentationNodeRenderer {
     return _controlFrame(
       input.control,
       childScope,
-      OutlinedButton.icon(
+      ChoiceWell(
         key: ValueKey("${node.nodeId}.type"),
         icon: const Icon(Icons.category_outlined),
-        label: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(switch (chosen) {
-            final type? =>
-              catalog?.typeUseName(type, nameOf: creatorTypes?.nameOf) ??
+        label: "Type",
+        value: chosen == null
+            ? null
+            : catalog?.typeUseName(chosen, nameOf: creatorTypes?.nameOf) ??
                   "Unknown type",
-            null => "Choose a type",
-          }),
-        ),
+        placeholder: "Choose a type",
         onPressed: catalog == null || !childScope.enabled || childScope.readOnly
             ? null
             : () async {

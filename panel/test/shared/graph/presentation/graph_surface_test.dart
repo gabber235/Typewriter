@@ -37,7 +37,7 @@ void main() {
         ),
       ],
     );
-    await tester.pump();
+    await panel.settle();
 
     final replaced = panel.graph.paint().lines;
     expect(replaced.map((line) => line.color.toARGB32()).toSet(), {
@@ -46,12 +46,12 @@ void main() {
     expect(replaced.first.start, const Offset(50, 100));
 
     data.value = GraphData(cellSize: 50, elements: elements, edges: const []);
-    await tester.pump();
+    await panel.settle();
 
     expect(panel.graph.paint().lines, isEmpty);
   });
 
-  testWidgets("an edge is an opaque rounded arrow from source to target", (
+  testWidgets("an edge is an opaque arrow from source to target", (
     tester,
   ) async {
     final data = ValueNotifier(
@@ -71,24 +71,19 @@ void main() {
     addTearDown(data.dispose);
     final panel = await tester.pumpGraphData(data);
 
-    final [shaft, ...head] = panel.graph.paint().lines;
+    final paint = panel.graph.paint();
+    final shaft = paint.lines.single;
+    final head = paint.heads.single;
 
-    // The shaft leaves the source's right side and stops short of the
-    // target's left side, so the tip stays visible beside the target.
+    // The shaft leaves the source's right side and the tip stops short of the
+    // target's left side, so it stays visible beside the target.
     expect(shaft.start, const Offset(100, 50));
     expect(shaft.end.dy, 50);
-    expect(shaft.end.dx, inExclusiveRange(150, 200));
-    // Two strokes leave the tip back towards the source, one on each side.
-    expect(head, hasLength(2));
-    for (final stroke in head) {
-      expect(stroke.start, shaft.end);
-      expect(stroke.end.dx, lessThan(shaft.end.dx));
-    }
-    expect(head.map((stroke) => (stroke.end.dy - 50).sign).toSet(), {-1, 1});
-    for (final line in [shaft, ...head]) {
-      expect(line.cap, StrokeCap.round);
-      expect(line.color.a, 1);
-    }
+    expect(head.bounds.left, closeTo(shaft.end.dx, 0.01));
+    expect(head.bounds.right, inExclusiveRange(190, 200));
+    expect(head.bounds.center.dy, closeTo(50, 0.01));
+    expect(shaft.color.a, 1);
+    expect(head.color.a, 1);
   });
 
   testWidgets("a reordered node keeps its state; a removed node drops it", (
@@ -107,8 +102,9 @@ void main() {
     expect(find.text("b:2"), findsOneWidget);
     expect(probes.disposed, isEmpty);
 
+    // It fades away first.
     data.value = probes.graph(["a"]);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text("a:1"), findsOneWidget);
     expect(probes.disposed, ["b"]);
 
@@ -176,7 +172,7 @@ void main() {
     const crowded = 66 * 66;
     var faded = false;
     while (panel.graph.rectOf("Node").width > width * Graph.kGraphMinScale) {
-      final dots = panel.graph.paint().circles;
+      final dots = panel.graph.paint().dots;
       expect(dots, isNotEmpty);
       expect(dots.length, lessThanOrEqualTo(crowded));
       faded |= dots.map((dot) => dot.color.a).toSet().length > 1;
@@ -189,7 +185,7 @@ void main() {
       panel.graph.rectOf("Node").width,
       closeTo(width * Graph.kGraphMinScale, 1),
     );
-    expect(panel.graph.paint().circles.length, lessThanOrEqualTo(crowded));
+    expect(panel.graph.paint().dots.length, lessThanOrEqualTo(crowded));
     expect(faded, isTrue, reason: "dots between two densities fade out");
   });
 }

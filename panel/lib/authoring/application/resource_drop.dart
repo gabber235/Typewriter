@@ -51,6 +51,46 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
   };
 }
 
+/// What a person drags right now, wherever they took it, so that what takes it
+/// can show itself. Another page can open under it.
+@Riverpod(keepAlive: true)
+class ResourceInHand extends _$ResourceInHand {
+  ProviderSubscription<Object?>? _candidates;
+  GraphDragPayload<ResourceDrag>? _held;
+
+  @override
+  GraphDragPayload<ResourceDrag>? build() {
+    ref.onDispose(_forget);
+    return null;
+  }
+
+  /// A person took [drag]. A hand holds one thing, so the one before ends. What
+  /// it can do is asked once, through [from], and kept as long as it is held.
+  void take(
+    GraphDragPayload<ResourceDrag> drag, {
+    required ProviderContainer from,
+  }) {
+    final before = _held;
+    _forget();
+    before?.retire();
+    _candidates = from.listen(dropCandidatesProvider(drag.value), (_, _) {});
+    state = _held = drag..addListener(_changed);
+  }
+
+  void _changed() {
+    if (_held?.isDragging ?? false) return;
+    _forget();
+    state = null;
+  }
+
+  void _forget() {
+    _held?.removeListener(_changed);
+    _held = null;
+    _candidates?.close();
+    _candidates = null;
+  }
+}
+
 /// A dragged tree group: the hierarchy path field its members are grouped by
 /// and the group's path.
 @freezed
@@ -334,14 +374,7 @@ extension ResourceDropFacts on AuthoringDocument {
         value: skir.DataValue.createRecord(fields: record.fields),
       ),
     );
-    final link = catalog.onlyReferenceIn(item);
-    if (link == null) return null;
-    return LinkItems(
-      link: link,
-      record: link.segments.isEmpty
-          ? null
-          : selectionOfUse(catalog.namedUse(item)!),
-    );
+    return catalog.linkItemsOf(item);
   }
 
   /// The resources linked at or below [location].
@@ -436,7 +469,11 @@ String _joinPath(List<String> segments) =>
   skir.ValueLocation source,
   skir.ResourceId target,
 ) {
-  final plans = view.linkPlans(catalog: catalog, source: source);
+  final plans = view.linkPlans(
+    catalog: catalog,
+    source: source,
+    among: [target],
+  );
   if (plans is! PortableLinkPlanReady) return null;
   final matches = [
     for (final plan in plans.plans)
@@ -447,6 +484,19 @@ String _joinPath(List<String> segments) =>
           (plan: plan, target: choice),
   ];
   return matches.length == 1 ? matches.single : null;
+}
+
+extension CollectionItems on skir.ValueLocation {
+  /// Where [id] is in the collection here.
+  skir.ValueLocation item(skir.ItemId id) => skir.ValueLocation(
+    resource: resource,
+    path: skir.ValuePath(
+      segments: [
+        ...path.segments,
+        skir.PathSegment.createItem(id: id),
+      ],
+    ),
+  );
 }
 
 /// How the items of one collection hold a link: each item at [link] below it.
@@ -474,6 +524,19 @@ abstract class LinkItems with _$LinkItems {
       );
 }
 
+extension LinkItemTypes on CheckedEditorCatalog {
+  /// How items of the type [item] hold a link, or null when they do not hold
+  /// one each.
+  LinkItems? linkItemsOf(skir.TypeUse? item) {
+    final link = onlyReferenceIn(item);
+    if (link == null) return null;
+    return LinkItems(
+      link: link,
+      record: link.segments.isEmpty ? null : selectionOfUse(namedUse(item)!),
+    );
+  }
+}
+
 /// A new item for a dropped link: what the Realm was asked to prepare, and what
 /// it prepared.
 @freezed
@@ -482,6 +545,36 @@ abstract class PreparedLinkItem with _$PreparedLinkItem {
     required skir.ValuePreparationRequest request,
     required skir.PreparedValue prepared,
   }) = _PreparedLinkItem;
+}
+
+extension LinkItemStarts on AuthoringDocument {
+  /// What a new item of the collection at [location] starts as, when its items
+  /// are more than a link.
+  Future<PreparedLinkItem?> startOfLinkItem(
+    skir.ValueLocation location,
+    Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)
+    prepareValue,
+  ) async {
+    final record = linkItemsAt(location)?.record;
+    return record == null ? null : startOfLinkRecord(record, prepareValue);
+  }
+
+  /// What a new item of the type [record] starts as.
+  Future<PreparedLinkItem> startOfLinkRecord(
+    skir.TypeSelection record,
+    Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)
+    prepareValue,
+  ) async {
+    final request = skir.ValuePreparationRequest(
+      catalog: generation,
+      target: skir.PreparationTarget.wrapRecord(record),
+      suppliedValue: skir.DataValue.createRecord(fields: const []),
+    );
+    return PreparedLinkItem(
+      request: request,
+      prepared: await prepareValue(request),
+    );
+  }
 }
 
 /// Runs drop offers for one drag. Operation offers go through the same path
@@ -509,6 +602,8 @@ extension DropOfferRuns on DropOffer {
           operation: skir.ResolvedResourceOperation(
             definition: operation,
             availability: skir.OperationAvailability.enabled,
+            // Nobody holds a drop. Its preview tells what it leads to.
+            consequence: null,
           ),
           canMutate: canMutate,
         ).executeOn(
@@ -521,7 +616,7 @@ extension DropOfferRuns on DropOffer {
           ),
         );
       case LinkDropOffer(:final location, :final anchor):
-        final item = await _prepareItem(ref, drag.scope, document, location);
+        final item = await _startOfItem(ref, drag.scope, document, location);
         if (!canMutate()) return;
         _report(
           ref,
@@ -539,7 +634,7 @@ extension DropOfferRuns on DropOffer {
         final [entry] = drag.subjects;
         final list = document.waysFrom(entry);
         if (list == null) return;
-        final item = await _prepareItem(ref, drag.scope, document, list);
+        final item = await _startOfItem(ref, drag.scope, document, list);
         if (!canMutate()) return;
         _report(
           ref,
@@ -572,28 +667,15 @@ extension DropOfferRuns on DropOffer {
     }
   }
 
-  /// The start of a new item of the collection at [location], when its items
-  /// are more than a link.
-  Future<PreparedLinkItem?> _prepareItem(
+  static Future<PreparedLinkItem?> _startOfItem(
     WidgetRef ref,
     AuthoringScope scope,
     AuthoringDocument document,
-    skir.ValueLocation location,
-  ) async {
-    final record = document.linkItemsAt(location)?.record;
-    if (record == null) return null;
-    final request = skir.ValuePreparationRequest(
-      catalog: document.generation,
-      target: skir.PreparationTarget.wrapRecord(record),
-      suppliedValue: skir.DataValue.createRecord(fields: const []),
-    );
-    return PreparedLinkItem(
-      request: request,
-      prepared: await ref
-          .read(authoredResourceCommandsProvider(scope))
-          .prepareValue(request),
-    );
-  }
+    skir.ValueLocation list,
+  ) => document.startOfLinkItem(
+    list,
+    ref.read(authoredResourceCommandsProvider(scope)).prepareValue,
+  );
 
   void _report(WidgetRef ref, EditStageResult result) {
     if (ref.context.mounted) result.report(ref.context);
@@ -623,25 +705,8 @@ skir.DataValue? seedDropInput(
       for (final field in fields)
         skir.FieldValue(
           name: field.template.key,
-          value: switch (_withoutNullable(field.type)) {
-            skir.TypeUse_namedWrapper(:final value)
-                when anchor != null &&
-                    value.definition == placementAnchorTypeRef =>
-              skir.DataValue.createNamed(
-                actualType: value,
-                payload: skir.DataValue.createRecord(
-                  fields: [
-                    skir.FieldValue(
-                      name: "x",
-                      value: skir.DataValue.wrapFloat(anchor.dx),
-                    ),
-                    skir.FieldValue(
-                      name: "y",
-                      value: skir.DataValue.wrapFloat(anchor.dy),
-                    ),
-                  ],
-                ),
-              ),
+          value: switch (placementAnchorOf(field.type)) {
+            final type? when anchor != null => placementAnchor(type, anchor),
             _ => document.defaultValue(field.type),
           },
         ),
@@ -665,11 +730,6 @@ skir.DataValue? seedDropInput(
     PortablePathUnavailable() => null,
   };
 }
-
-skir.TypeUse? _withoutNullable(skir.TypeUse? type) => switch (type) {
-  skir.TypeUse_nullableWrapper(:final value) => _withoutNullable(value.value),
-  _ => type,
-};
 
 extension ResourceDropEdits on AuthoringEdit {
   /// Links every one of [subjects] at [location] with its declared
@@ -707,26 +767,37 @@ extension ResourceDropEdits on AuthoringEdit {
         ),
       );
     }
-    if (anchor == null) return stored;
+    if (anchor != null) {
+      placeGraphMembers(subjects, occupants, anchor, exact: true);
+    }
+    return stored;
+  }
+
+  /// Places the graph members among [subjects] around [anchor], in grid units,
+  /// clear of the graph members among [occupants]. An [exact] anchor is a place
+  /// a person saw already, so it counts whatever stands there.
+  void placeGraphMembers(
+    Iterable<skir.ResourceId> subjects,
+    Iterable<skir.ResourceId> occupants,
+    Offset anchor, {
+    bool exact = false,
+  }) {
+    final checked =
+        catalog ?? (throw StateError("The editor catalog is unavailable"));
     final moving = [
       for (final subject in subjects)
         if (resource(subject)?.graphRect(checked) case final rect?)
           (subject, rect),
     ];
-    if (moving.isEmpty) return stored;
+    if (moving.isEmpty) return;
     final placed = const GraphIncrementalPlacer().placeGroup(
-      obstacles: [
-        for (final occupant in occupants)
-          if (!subjects.contains(occupant))
-            ?resource(occupant)?.graphRect(checked),
-      ],
+      obstacles: exact ? const [] : obstaclesFor(subjects, among: occupants),
       group: [for (final (_, rect) in moving) rect],
       anchor: anchor,
     );
     for (var index = 0; index < moving.length; index++) {
       moveGraphPlacement(moving[index].$1, placed[index].x, placed[index].y);
     }
-    return stored;
   }
 
   void _insertLinkItem(

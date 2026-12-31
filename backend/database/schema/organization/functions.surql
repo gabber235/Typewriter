@@ -295,3 +295,179 @@ DEFINE FUNCTION OVERWRITE fn::organization::members::approve_requests(
 
     RETURN $result;
 } PERMISSIONS NONE;
+
+-- Records one use of $code, as `organization_join_code.uses` defines it. A single use code is
+-- deleted by it, and then `code` is NONE.
+DEFINE FUNCTION OVERWRITE fn::organization::join_codes::record_use(
+    $code: record<organization_join_code>
+) {
+    LET $organization = $code.organization;
+    LET $used = IF $code.single_use {
+        DELETE $code;
+        NONE
+    } ELSE {
+        UPDATE ONLY $code SET uses += 1
+            RETURN id, created_at, expires_at, single_use, auto_accept_roles, created_by, uses
+    };
+    LET $sequence = UPDATE ONLY $organization SET join_codes_sequence += 1
+        RETURN VALUE join_codes_sequence;
+
+    RETURN {
+        code: $used,
+        sequence: $sequence
+    };
+} PERMISSIONS NONE;
+
+-- Only the founder may change, transfer or delete an organization. Nobody is the founder of one
+-- that does not exist.
+DEFINE FUNCTION OVERWRITE fn::organization::require_founder(
+    $org: record<organization>,
+    $actor: record<user>
+) {
+    IF $org.founder != $actor {
+        THROW 'not-founder-error'
+    };
+} PERMISSIONS NONE;
+
+-- Advances the organization list of every member of $org. Returns each user with the sequence of
+-- the change that their list must be told.
+DEFINE FUNCTION OVERWRITE fn::organization::lists_changed(
+    $org: record<organization>
+) -> array<object> {
+    LET $users = SELECT VALUE in FROM member_of WHERE out = $org;
+    RETURN $users.map(|$user| {
+        LET $sequence = UPDATE ONLY $user SET organizations_sequence += 1
+            RETURN VALUE organizations_sequence;
+        RETURN { user: $user, sequence: $sequence };
+    });
+} PERMISSIONS NONE;
+
+-- Changes the name and the logo under the organization's revision. A stale request whose values
+-- are already stored, as when its first send landed, returns the stored organization with the
+-- list of the actor as it is and writes nothing.
+DEFINE FUNCTION OVERWRITE fn::organization::update(
+    $org: record<organization>,
+    $actor: record<user>,
+    $expected_revision: int,
+    $name: string,
+    $logo_url: option<string>
+) {
+    fn::organization::require_founder($org, $actor);
+
+    LET $current = SELECT * FROM ONLY $org;
+    IF $current.revision != $expected_revision {
+        IF $current.name = $name AND $current.logo_url = $logo_url {
+            RETURN {
+                outcome: 'updated',
+                organization: $current,
+                lists: [{ user: $actor, sequence: $actor.organizations_sequence }]
+            }
+        };
+        RETURN { outcome: 'conflict-error', actual: $current }
+    };
+
+    IF !fn::is_id($name) {
+        THROW 'name-invalid-error'
+    };
+    IF $logo_url != NONE AND !fn::is_http_url($logo_url) {
+        THROW 'logo-url-invalid-error'
+    };
+    -- Its files are being deleted.
+    IF $logo_url != $current.logo_url AND (SELECT VALUE id FROM organization_picture
+        WHERE address = $logo_url AND leaving_at != NONE) != [] {
+        THROW 'logo-url-invalid-error'
+    };
+    IF (SELECT VALUE id FROM organization WHERE name = $name AND id != $org) != [] {
+        THROW 'name-taken-error'
+    };
+
+    LET $updated = UPDATE ONLY $org SET
+        name = $name,
+        logo_url = $logo_url,
+        revision += 1
+        RETURN AFTER;
+    LET $result = {
+        outcome: 'updated',
+        organization: $updated,
+        lists: fn::organization::lists_changed($org)
+    };
+    RETURN $result;
+} PERMISSIONS NONE;
+
+-- Makes $next the founder. They gain the founder role first, so the organization never is without
+-- a holder. The founder before loses it, and gets the default roles when no other role is left.
+DEFINE FUNCTION OVERWRITE fn::organization::transfer(
+    $org: record<organization>,
+    $actor: record<user>,
+    $next: record<user>
+) {
+    fn::organization::require_founder($org, $actor);
+    IF $next = $actor {
+        THROW 'already-founder-error'
+    };
+    IF !fn::organization::member($next, $org) {
+        THROW 'user-not-member-error'
+    };
+
+    LET $founder_role = (SELECT VALUE id FROM organization_role
+        WHERE organization = $org AND name = 'founder')[0];
+    LET $defaults = SELECT VALUE id
+        FROM organization_role
+        WHERE organization = $org AND default_role;
+    LET $kept = (SELECT VALUE roles FROM member_of WHERE in = $actor AND out = $org)[0]
+        .filter(|$role| $role != $founder_role);
+
+    UPDATE member_of SET roles = array::distinct(array::concat([$founder_role], roles))
+        WHERE in = $next AND out = $org;
+    UPDATE member_of SET roles = IF array::is_empty($kept) { $defaults } ELSE { $kept }
+        WHERE in = $actor AND out = $org;
+    LET $updated = UPDATE ONLY $org SET
+        founder = $next,
+        revision += 1,
+        members_sequence += 1
+        RETURN AFTER;
+
+    LET $result = {
+        organization: $updated,
+        lists: fn::organization::lists_changed($org),
+        members: (
+            SELECT
+                in.id AS user_id,
+                in.name AS name,
+                in.email AS email,
+                in.avatar_url AS avatar_url,
+                roles.* AS roles,
+                joined_at
+            FROM member_of
+            WHERE in IN [$actor, $next] AND out = $org
+            FETCH roles
+        ),
+        members_sequence: $updated.members_sequence
+    };
+    RETURN $result;
+} PERMISSIONS NONE;
+
+-- Deletes the organization with everything that only exists in it. Its services stay, unbound.
+-- Returns the lists of the members, and the requests that nobody can answer anymore.
+DEFINE FUNCTION OVERWRITE fn::organization::delete(
+    $org: record<organization>,
+    $actor: record<user>
+) {
+    fn::organization::require_founder($org, $actor);
+
+    LET $lists = fn::organization::lists_changed($org);
+    LET $waiting = SELECT id, in AS user FROM request_to_join WHERE out = $org;
+    LET $requests = $waiting.map(|$request| {
+        LET $sequence = UPDATE ONLY $request.user SET join_requests_sequence += 1
+            RETURN VALUE join_requests_sequence;
+        RETURN { user: $request.user, request: $request.id, sequence: $sequence };
+    });
+
+    LET $services = SELECT VALUE id FROM service WHERE organization = $org;
+    DELETE ONLY $org RETURN BEFORE;
+    FOR $service IN $services {
+        fn::service::service_engine_changed($service);
+    };
+
+    RETURN { lists: $lists, requests: $requests };
+} PERMISSIONS NONE;

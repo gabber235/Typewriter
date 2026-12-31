@@ -28,8 +28,8 @@ import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.literalColor
 import com.typewritermc.presentation.monochromeOn
 import com.typewritermc.presentation.on
+import com.typewritermc.presentation.over
 import com.typewritermc.presentation.resource
-import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.presentation.searchChip
 import com.typewritermc.presentation.stateColor
 import com.typewritermc.presentation.stateTransition
@@ -58,17 +58,19 @@ object TagInspectorPresentation : Authoring {
         TagDefinition.presentation {
             val tagOptions = libraryTagCollectionSource()
             inspectorLayout {
-                resourceHeading(title = appearance.label, color = appearance.accent)
-                inspectorSection("name", "Name", input = name.input) {
-                    name { textInput { onComplete { value.trim() } } }
+                name {
+                    label("Name")
+                    textInput { onComplete { value.trim() } }
                 }
-                inspectorSection("color", "Color", input = color.input) {
-                    color { colorInput { includeAlpha(false) } }
+                color {
+                    label("Color")
+                    colorInput { includeAlpha(false) }
                 }
-                inspectorSection("parents", "Direct Parents", input = parents.input) {
-                    parents { collectionInput { items { linkInput() } } }
+                parents {
+                    label("Parents")
+                    collectionInput { items { linkInput() } }
                 }
-                tagInheritanceSection("inheritance", "Inheritance", tagOptions, expressions.parents.map { target })
+                tagInheritanceSection("inheritance", "Tags that apply", tagOptions, expressions.parents.map { target })
                 inspectorSection("placement", "Placement", input = placement.input) {
                     placement(using = PlacementSdkProvider)
                 }
@@ -96,20 +98,15 @@ object TagGraphNodePresentation : Authoring {
         }
 }
 
-object TagReferencePresentation : Authoring {
-    val tagView =
-        TagDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
-            librarySubjectLayout(appearance.label) { icon(appearance.icon) }
-        }
-}
-
 private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
     val accent = appearance.accent.asPresentationColor()
+    // Lines and the dots of the canvas run below it, so nothing may shine through.
+    val ground = ambientBackground()
     val background =
-        stateColor(accent.withAlpha(0.2)) {
-            whenAll(SELECTED, HOVERED, color = accent.withAlpha(0.7))
+        stateColor(accent.withAlpha(0.2).over(ground)) {
+            whenAll(SELECTED, HOVERED, color = accent.withAlpha(0.7).over(ground))
             whenAll(SELECTED, color = accent)
-            whenAll(HOVERED, color = accent.withAlpha(0.5))
+            whenAll(HOVERED, color = accent.withAlpha(0.5).over(ground))
         }
     val foreground =
         stateColor(accent) {
@@ -138,27 +135,22 @@ object PageInspectorPresentation : Authoring {
     val pageView =
         PageDefinition.presentation {
             inspectorLayout {
-                resourceHeading(title = appearance.label, color = appearance.accent)
-                inspectorSection("book", "Book", input = book.input) {
-                    book { linkInput() }
+                name {
+                    label("Name")
+                    textInput { onComplete { value.trim() } }
                 }
-                inspectorSection("name", "Name", input = name.input) {
-                    name { textInput { onComplete { value.trim() } } }
+                chapter {
+                    label("Chapter")
+                    textInput { onComplete { value.trim() } }
                 }
-                inspectorSection("chapter", "Chapter", input = chapter.input) {
-                    chapter { textInput { onComplete { value.trim() } } }
+                book {
+                    label("Book")
+                    linkInput()
                 }
                 remainingFields {
                     exclude(elements)
                 }
             }
-        }
-}
-
-object PageReferencePresentation : Authoring {
-    val pageView =
-        PageDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
-            librarySubjectLayout(appearance.label) { icon(appearance.icon) }
         }
 }
 

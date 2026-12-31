@@ -44,6 +44,8 @@ final class FakeMembershipService {
   /// How long the service takes to answer a command.
   Duration latency = Duration.zero;
 
+  late void Function(skir.OrganizationMembersChanged event) _tellMembers;
+
   var _memberSequence = 1;
   var _codeSequence = 1;
   var _requestSequence = 1;
@@ -64,6 +66,11 @@ final class FakeMembershipService {
     required String user,
     required skir.RecordId organization,
   }) {
+    _tellMembers = (event) => nats.connection.emitMessageOnSubject(
+      "cloud.from.organization.${organization.id.transportIdentity}"
+      ".members.changed",
+      skir.OrganizationMembersChanged.serializer.toBytes(event),
+    );
     final command = nats.commands(
       latency: latency,
       failure: () => commandFailure,
@@ -142,7 +149,7 @@ final class FakeMembershipService {
         organizationId: organization,
       ),
       skir.GenerateOrganizationJoinCodeRequest.serializer,
-      _generate,
+      (request) => _generate(request, skir.recordId("user:$user")),
     );
     command(
       skir.RevokeOrganizationJoinCodeRequest.defaultInstance.operation(
@@ -188,6 +195,7 @@ final class FakeMembershipService {
 
   skir.GenerateOrganizationJoinCodeResponse _generate(
     skir.GenerateOrganizationJoinCodeRequest request,
+    skir.RecordId maker,
   ) {
     final now = clock.now();
     final code = skir.JoinCode(
@@ -202,6 +210,8 @@ final class FakeMembershipService {
       },
       singleUse: request.singleUse,
       autoAccept: skir.JoinCode_AutoAccept(roleIds: request.autoAccept.roleIds),
+      createdBy: maker,
+      uses: 0,
     );
     _codes?.add(code);
     return skir.GenerateOrganizationJoinCodeResponse.createSuccess(
@@ -285,14 +295,12 @@ final class FakeMembershipService {
     if (members != null) {
       for (final (index, member) in members.indexed) {
         if (!request.userIds.contains(member.userId)) continue;
-        final next = skir.OrganizationMember(
-          userId: member.userId,
-          name: member.name,
-          email: member.email,
-          avatarUrl: member.avatarUrl,
-          roles: roles,
-          joinedAt: member.joinedAt,
-        );
+        // Roles only the organization gives stay whatever is asked.
+        final next = member.withRoles([
+          for (final role in member.roles)
+            if (!role.assignable) role,
+          ...roles,
+        ]);
         members[index] = next;
         updated.add(next);
       }
@@ -306,16 +314,46 @@ final class FakeMembershipService {
     );
   }
 
+  /// [user] leaves, and everybody hears it.
+  void removed(skir.RecordId user) => _tellMembers(_without(user));
+
+  skir.OrganizationMembersChanged _without(skir.RecordId user) {
+    _members?.removeWhere((member) => member.userId == user);
+    return _membersChanged([skir.OrganizationMembersChange.wrapRemove(user)]);
+  }
+
+  /// The founder role goes [from] one member [to] another. Whoever has no role
+  /// left gets the default ones, as on the server.
+  skir.OrganizationMembersChanged handOver({
+    required skir.RecordId from,
+    required skir.RecordId to,
+  }) {
+    final roles = _roles ?? const <skir.OrganizationRole>[];
+    final members = _members ?? [];
+    final changes = <skir.OrganizationMembersChange>[];
+    for (final (index, member) in members.indexed) {
+      if (member.userId != from && member.userId != to) continue;
+      final own = [
+        for (final role in member.roles)
+          if (role.assignable) role,
+      ];
+      members[index] = member.withRoles(
+        member.userId == to
+            ? [...roles.where((role) => !role.assignable), ...own]
+            : own.isEmpty
+            ? [...roles.where((role) => role.defaultRole)]
+            : own,
+      );
+      changes.add(skir.OrganizationMembersChange.wrapUpdate(members[index]));
+    }
+    return _membersChanged(changes);
+  }
+
   skir.RemoveOrganizationMemberResponse _remove(
     skir.RemoveOrganizationMemberRequest request,
-  ) {
-    _members?.removeWhere((member) => member.userId == request.userId);
-    return skir.RemoveOrganizationMemberResponse.createSuccess(
-      event: _membersChanged([
-        skir.OrganizationMembersChange.wrapRemove(request.userId),
-      ]),
-    );
-  }
+  ) => skir.RemoveOrganizationMemberResponse.createSuccess(
+    event: _without(request.userId),
+  );
 
   skir.OrganizationMembersChanged _membersChanged(
     List<skir.OrganizationMembersChange> changes,

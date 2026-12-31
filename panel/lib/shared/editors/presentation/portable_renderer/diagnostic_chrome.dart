@@ -15,14 +15,16 @@ class PortableDiagnosticFrame extends HookWidget {
     required this.value,
     required this.child,
     this.label,
+    this.labelTrailing,
     this.description,
     this.scope,
-    this.appearance,
     super.key,
   });
   final PortablePresentationScope? scope;
-  final skir.InputAppearance? appearance;
   final String? label;
+
+  /// What stands at the end of the line of [label], if there is a label.
+  final Widget? labelTrailing;
   final String? description;
   final PortableDiagnosticTarget target;
   final skir.DataValue? value;
@@ -37,6 +39,8 @@ class PortableDiagnosticFrame extends HookWidget {
     );
     final currentIdentity = useRef(identity)..value = identity;
     final parseMessage = useState<String?>(null);
+    // Nothing a person did is wrong yet while a field waits for them.
+    final quiet = useState(false);
     useEffect(() {
       parseMessage.value = null;
       return null;
@@ -66,17 +70,15 @@ class PortableDiagnosticFrame extends HookWidget {
         diagnostics: local,
       ),
       builder: (context, summary, owner) {
-        final direct = {...summary.direct, ...local}.toList();
+        final direct = [
+          if (!quiet.value) ...{...summary.direct, ...local},
+        ];
         final effective = PortableDiagnosticSummary(
           direct: direct,
-          descendants: summary.descendants,
+          descendants: quiet.value ? const [] : summary.descendants,
         );
         final severity = effective.highestSeverity;
-        final color = severity?.color(context);
-        final colors = context.theme.colorScheme;
-        final fill = severity == skir.DiagnosticSeverity.error
-            ? colors.errorContainer
-            : color?.withValues(alpha: 0.18);
+        final labelColor = severity?.labelColor(context);
         final hasLabel =
             (label != null && label!.isNotEmpty) ||
             (description != null && description!.isNotEmpty);
@@ -88,7 +90,7 @@ class PortableDiagnosticFrame extends HookWidget {
               : _controlStyle(
                   context,
                   scope!,
-                  appearance,
+                  null,
                   environment: PresentationValueEnvironment.of(context)
                       .copyWith(
                         interaction: nativeInteraction.copyWith(
@@ -100,55 +102,52 @@ class PortableDiagnosticFrame extends HookWidget {
           return _diagnostic(failure.message);
         }
         final authoredLabelColor =
-            appearance?.labelStyle?.color != null ||
-            (scope?.appearanceLayers.any(
-                  (layer) => layer.appearance.labelStyle?.color != null,
+            scope?.appearanceLayers.any(
+              (layer) => layer.appearance.labelStyle?.color != null,
+            ) ??
+            false;
+        final title = ExcludeSemantics(
+          child: LabeledMessage(
+            label: label,
+            message: description,
+            labelStyle:
+                style?.labelStyle.copyWith(
+                  color: authoredLabelColor
+                      ? style.labelStyle.color
+                      : labelColor ?? style.labelStyle.color,
                 ) ??
-                false);
+                context.theme.textTheme.labelLarge?.copyWith(color: labelColor),
+            messageStyle: style?.descriptionStyle,
+          ),
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            ExcludeSemantics(
-              child: LabeledMessage(
+            if (hasLabel)
+              _LabelLine(
                 label: label,
-                message: description,
-                labelStyle:
-                    style?.labelStyle.copyWith(
-                      color: authoredLabelColor
-                          ? style.labelStyle.color
-                          : color ?? style.labelStyle.color,
-                    ) ??
-                    context.theme.textTheme.labelLarge?.copyWith(color: color),
-                messageStyle: style?.descriptionStyle,
+                title: title,
+                trailing: label == null || label!.isEmpty
+                    ? null
+                    : labelTrailing,
+              ),
+            _LabelEndsBelow(
+              label: label,
+              child: PortableControlDiagnostics(
+                identity: identity,
+                invalid: severity == skir.DiagnosticSeverity.error,
+                onValidationChanged: reportParseMessage,
+                child: NotificationListener<AwaitsFirstLetter>(
+                  onNotification: (field) {
+                    quiet.value = field.waits;
+                    return true;
+                  },
+                  child: child,
+                ),
               ),
             ),
-            if (hasLabel) const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 120),
-              decoration: BoxDecoration(
-                color: fill ?? context.colors.surface.withValues(alpha: 0),
-                borderRadius: context.shapes.mediumBorderRadius,
-              ),
-              padding: severity == null
-                  ? EdgeInsets.zero
-                  : EdgeInsets.all(context.spacing.space2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PortableControlDiagnostics(
-                    identity: identity,
-                    invalid: severity == skir.DiagnosticSeverity.error,
-                    onValidationChanged: reportParseMessage,
-                    child: child,
-                  ),
-                  PortableDiagnosticMessages(diagnostics: direct),
-                ],
-              ),
-            ),
+            PortableDiagnosticMessages(diagnostics: direct),
           ],
         );
       },
@@ -179,6 +178,7 @@ class PortableControlDiagnostics extends InheritedWidget {
 class PortableDiagnosticMessages extends StatelessWidget {
   const PortableDiagnosticMessages({required this.diagnostics, super.key});
   final List<PortablePresentationDiagnostic> diagnostics;
+
   @override
   Widget build(BuildContext context) {
     return ElasticMessageSwitcher(
@@ -186,31 +186,23 @@ class PortableDiagnosticMessages extends StatelessWidget {
           ? const SizedBox.shrink()
           : Padding(
               key: ValueKey(PortableDiagnosticSummary(direct: diagnostics)),
-              padding: EdgeInsets.only(
-                top: context.spacing.space1,
-                left: context.spacing.space2,
-                right: context.spacing.space2,
-              ),
+              padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
-                label: diagnostics.map((item) => item.message).join("\n"),
+                label: problemWords(diagnostics),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final diagnostic in diagnostics)
-                        Text(
+                        ProblemLine(
                           diagnostic.message,
+                          severe:
+                              diagnostic.severity ==
+                              skir.DiagnosticSeverity.error,
                           style: context.theme.textTheme.bodySmall?.copyWith(
-                            color: Color.alphaBlend(
-                              diagnostic.severity
-                                  .color(context)
-                                  .withValues(
-                                    alpha: context.isDarkMode ? 0.4 : 0.9,
-                                  ),
-                              Surface.colorOf(context).on(context),
-                            ),
+                            color: diagnostic.severity.messageColor(context),
                           ),
                         ),
                     ],
@@ -228,20 +220,13 @@ class PortableDiagnosticHeaderMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = {...summary.direct, ...summary.descendants}.length;
-    final label = count == 1
-        ? "1 field diagnostic"
-        : "$count field diagnostics";
+    final label = count == 1 ? "1 problem" : "$count problems";
     return Tooltip(
       message: label,
       child: Semantics(
         label: label,
         child: Icon(
-          switch (summary.highestSeverity?.kind) {
-            skir.DiagnosticSeverity_kind.informationConst => Icons.info_outline,
-            skir.DiagnosticSeverity_kind.warningConst =>
-              Icons.warning_amber_rounded,
-            _ => Icons.error_outline,
-          },
+          (summary.highestSeverity ?? skir.DiagnosticSeverity.error).icon,
           size: 18,
           color: summary.highestSeverity?.color(context),
         ),
@@ -263,7 +248,7 @@ class PortablePresentationChrome extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltip = useMemoized(GlobalKey<TooltipState>.new);
+    final tooltip = useMemoized(GlobalKey<RawTooltipState>.new);
     final placement = PortableDiagnosticScope.of(context).placement;
     final expanded =
         role == skir.PresentationRole.workspace ||
@@ -290,7 +275,7 @@ class PortablePresentationChrome extends HookWidget {
       if (hasFocus && diagnostics.isNotEmpty) {
         tooltip.currentState?.ensureTooltipVisible();
       } else {
-        Tooltip.dismissAllToolTips();
+        RawTooltip.dismissAllToolTips();
       }
     }, [focus, diagnostics]);
     if (expanded) {
@@ -321,29 +306,25 @@ class PortablePresentationChrome extends HookWidget {
               visible: diagnostics.isNotEmpty,
               maintainState: true,
               child: IgnorePointer(
-                child: Tooltip(
-                  key: tooltip,
-                  message: diagnostics.map((item) => item.message).join("\n"),
-                  triggerMode: TooltipTriggerMode.manual,
+                child: ProblemTip(
+                  state: tooltip,
+                  problems: diagnostics,
+                  trigger: TooltipTriggerMode.manual,
                   excludeFromSemantics: true,
                   child: Semantics(
                     label: label,
-                    child: IconButton(
+                    child: Pressable(
                       focusNode: focus,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(20),
-                        maximumSize: const Size.square(20),
-                        fixedSize: const Size.square(20),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.standard,
-                        padding: const EdgeInsets.all(2),
-                      ),
+                      radius: 6,
                       onPressed: () =>
                           tooltip.currentState?.ensureTooltipVisible(),
-                      icon: Icon(
-                        icon,
-                        size: 16,
-                        color: severity?.color(context),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          icon,
+                          size: 16,
+                          color: severity?.color(context),
+                        ),
                       ),
                     ),
                   ),

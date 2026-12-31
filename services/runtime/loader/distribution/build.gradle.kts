@@ -32,15 +32,10 @@ val verifyDistribution =
     tasks.register("verifyDistribution") {
         group = "verification"
         description = "Verifies that the loader distribution contains both entrypoints."
-        dependsOn(tasks.shadowJar)
+        val distribution = tasks.shadowJar.flatMap { it.archiveFile }
+        inputs.file(distribution)
         doLast {
-            ZipFile(
-                tasks.shadowJar
-                    .get()
-                    .archiveFile
-                    .get()
-                    .asFile,
-            ).use { archive ->
+            ZipFile(distribution.get().asFile).use { archive ->
                 val entries =
                     archive
                         .entries()

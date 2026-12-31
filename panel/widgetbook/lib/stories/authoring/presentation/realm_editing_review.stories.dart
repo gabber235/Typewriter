@@ -5,11 +5,22 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/retained_rename.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Retained rename", type: RealmEditingReview)
+/// The review of a rename that is not saved yet: against what it changes, or,
+/// once someone else saved the same quest, against their version with the
+/// choice which one to keep.
+@widgetbook.UseCase(
+  name: "Conflict review",
+  type: RealmEditingReview,
+  path: "Inspector/Problems and conflicts",
+)
 Widget realmEditingReviewUseCase(BuildContext context) {
+  final saved = context.knobs.object.dropdown(
+    label: "Saved Realm",
+    options: savedChanges.keys.toList(),
+  );
   return Story(
     [
-      ...retainedRenameWorld(const []),
+      ...retainedRenameWorld(savedChanges[saved]!),
       ...context.knobs.traits("Saved values", {
         "Readable": const [],
         "Unreadable": const [savedDocumentUnreadable],

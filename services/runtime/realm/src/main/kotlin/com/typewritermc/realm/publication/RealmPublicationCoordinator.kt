@@ -560,7 +560,7 @@ internal class RealmPublicationCoordinator(
 private fun PublishedContent?.baseline(): PublicationBaseline =
     this?.let { PublicationBaseline.SelectedWrapper(it.publication) } ?: PublicationBaseline.INITIAL
 
-/** Names each root's record; a root without one is a broken publication record, not an unnamed removal. */
+/** Names each root's record; a root without one is a broken publication record, not an unnamed change. */
 private fun List<PublishedRoot>.records(): (CompilationRoot) -> AuthoringRecord {
     val records = associate { it.root to it.record }
     return { root -> checkNotNull(records[root]) { "The selected publication holds no record for ${root.resource.value}" } }

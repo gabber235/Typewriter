@@ -35,9 +35,6 @@ abstract class EngineViewState with _$EngineViewState {
     @Default({}) Map<String, int> evidence,
     @Default(skir.FollowState.none) skir.FollowState follow,
 
-    /// Who shares with this tab since before the view was opened.
-    skir.Session? sharing,
-
     /// The last thing the followed player picked. Two equal picks differ in
     /// their occurrence.
     skir.ViewPick? pick,
@@ -58,7 +55,6 @@ abstract class EngineViewState with _$EngineViewState {
       status: EngineViewStatus.open,
       gateway: value.gateway,
       lease: Duration(milliseconds: value.leaseMilliseconds),
-      sharing: value.sharing,
     ),
     skir.WatchViewResponse_refusedErrorWrapper(
       value: skir.ViewRefusal_notPermittedWrapper(),

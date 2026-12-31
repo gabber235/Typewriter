@@ -1,27 +1,24 @@
 package com.typewritermc.realm.testing
 
-import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogContributions
 import com.typewritermc.discovery.DeploymentFacts
-import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
-import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.OwnedConfiguration
 import com.typewritermc.discovery.OwnedDynamic
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.ProviderOrigin
-import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.pages.StaticPage
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.COMMON_SOURCE_PART
 import com.typewritermc.library.Book
 import com.typewritermc.operations.OperationDeclaration
-import com.typewritermc.presentation.DefaultPresentationRuntime
-import com.typewritermc.presentation.PresentationRuntime
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.catalog.RealmCatalogStore
+import com.typewritermc.realm.catalog.assembleCatalog
+import com.typewritermc.realm.catalog.loadRealmProviders
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.qualified
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RuleOrigin
@@ -51,13 +48,7 @@ data class RealmCatalog(
 
     /** The catalog discovery assembles from these artifacts, as Realm activation does. */
     fun incarnation(generation: String): RealmCatalogIncarnation {
-        val deployment =
-            GeneratedProviderLoader().load(
-                realm + artifacts,
-                DeploymentFacts(),
-                DiscoveryDomains.Realm,
-                runtimeServices = mapOf(PresentationRuntime::class.java to DefaultPresentationRuntime()),
-            )
+        val deployment = loadRealmProviders(realm + artifacts, DeploymentFacts())
         val loaded = deployment.providers.contributions
         val origin = loaded.declarations.first().origin
         val contributions =
@@ -83,7 +74,7 @@ data class RealmCatalog(
                             )
                         },
             )
-        val assembly = contributions.assemble(CatalogAssemblyContext(CatalogGeneration(value = generation)))
+        val assembly = deployment.assembleCatalog(CatalogGeneration(value = generation), contributions)
         check(assembly.operations.failures.isEmpty()) { assembly.operations.failures.joinToString { it.cause.stackTraceToString() } }
         return RealmCatalogIncarnation(assembly, deployment)
     }
@@ -110,15 +101,24 @@ data class RealmCatalog(
 private object AssembledCatalogs {
     private const val KEPT = 8
 
-    private val stores = LinkedHashMap<Pair<RealmCatalog, String>, RealmCatalogStore>(KEPT, 0.75f, true)
+    private val stores = LinkedHashMap<Pair<RealmCatalog, String>, Lazy<RealmCatalogStore>>(KEPT, 0.75f, true)
 
     @Synchronized
     fun lease(
         catalog: RealmCatalog,
         generation: String,
     ): RealmCatalogLease {
-        val store = stores.getOrPut(catalog to generation) { RealmCatalogStore().apply { replace(catalog.incarnation(generation)) } }
-        return store.captureCurrent().also { if (stores.size > KEPT) stores.pollFirstEntry().value.close() }
+        val store =
+            stores
+                .getOrPut(catalog to generation) {
+                    sharedBySuites { RealmCatalogStore().apply { replace(catalog.incarnation(generation)) } }
+                }.value
+        val lease = store.captureCurrent()
+        if (stores.size > KEPT) {
+            val (_, oldest) = stores.pollFirstEntry()
+            oldest.value.close()
+        }
+        return lease
     }
 }
 

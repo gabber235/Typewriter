@@ -195,6 +195,16 @@ abstract class PortableGraphPlacement with _$PortableGraphPlacement {
       other.y < y + height;
 }
 
+/// The part a resource has in what happens on its graph.
+enum ResourceFlow {
+  /// A chain leaves from it and nothing on the graph leads to it.
+  begins,
+  goesOn,
+
+  /// It leads on in one of several ways.
+  chooses,
+}
+
 /// One resource laid out by a resources element: the target of one link of the
 /// bound field, with the link value the layout binds while ordering members.
 @freezed
@@ -205,6 +215,17 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     required skir.DataValue link,
     required PortableResourceProjection resourceProjection,
     PortableGraphPlacement? graph,
+
+    /// Whether what lies on it on the graph goes along with it.
+    @Default(false) bool carries,
+
+    /// Whether it is only there for the people who author.
+    @Default(false) bool authoringOnly,
+    @Default(ResourceFlow.goesOn) ResourceFlow flow,
+
+    /// The fields through which it leads on, first the one it takes when all
+    /// is well.
+    @Default(<String>[]) List<String> exits,
 
     /// Whether this resource has its place somewhere else and is only shown
     /// here, because a link joins it to a member.
@@ -224,6 +245,14 @@ abstract class PortableResourceEdge with _$PortableResourceEdge {
     required skir.ResourceId source,
     required skir.ResourceId target,
     required skir.ValueLocation link,
+
+    /// The field of [source] that holds the link, and where in it the link is.
+    /// Null when the link belongs to [target] or cannot be changed from here.
+    String? outlet,
+    skir.LinkOccurrence? at,
+
+    /// How likely this one is among the others of its field, from 0 to 1.
+    double? share,
   }) = _PortableResourceEdge;
 
   const PortableResourceEdge._();
@@ -247,23 +276,28 @@ sealed class PortableTimelinePlacement with _$PortableTimelinePlacement {
 abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
-    required skir.ResourceId resource,
-    required String label,
+    required PortableResourceProjection resourceProjection,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
-    resource: resource,
-    label: label,
+    resourceProjection: resourceProjection,
+    kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
-    required skir.ResourceId resource,
-    required String label,
+    required PortableResourceProjection resourceProjection,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;
+
+  const PortableTimelineCueProjection._();
+
+  skir.ResourceId get resource => resourceProjection.resource;
+  skir.ResourceAppearance get appearance => resourceProjection.appearance;
 }
 
 /// The members of a resources binding in link order, the edges among them,
@@ -310,21 +344,36 @@ final class PortableGraphSizeChange {
 }
 
 final class PortableTimelineChange {
-  const PortableTimelineChange(this.resource, this.startFrame, this.endFrame);
+  const PortableTimelineChange(
+    this.resource,
+    this.startFrame,
+    this.endFrame, {
+    this.owner,
+  });
 
   final skir.ResourceId resource;
   final int startFrame;
   final int endFrame;
+
+  /// The resource it goes to, or null when it stays with its owner.
+  final skir.ResourceId? owner;
 }
 
 /// Lays out the resources of a bound link field for every resources layout.
 /// Members are the link targets of the bound field; geometry writes go to each
 /// member's published placement field.
 abstract interface class PortableResourcesHost {
+  /// The members of [source], with [arrivals] after them as if they were linked
+  /// there already.
   PortableResourcesProjection projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   });
+
+  /// Where [resource] stands on its graph, whichever that is, or null when it
+  /// stands on none.
+  PortableGraphPlacement? graphPlacementOf(skir.ResourceId resource);
 
   PortablePresentationWriteResult moveGraphNodes(
     List<PortableGraphPositionChange> changes, {
@@ -341,29 +390,6 @@ abstract interface class PortableResourcesHost {
     required PortableInvocationContext context,
   });
 
-  /// Unlinks [member] from the bound field, or deletes it when [delete].
-  PortablePresentationWriteResult removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  });
-}
-
-extension PortablePresentationRootInvocation on PortablePresentationHost {
-  PortableInvocationContext get rootInvocation {
-    final observation = document;
-    return PortableInvocationContext(
-      bindings: {
-        for (final entry in observation.bindings.entries)
-          entry.key: PortableExpressionBinding(
-            value: entry.value.value,
-            location: entry.value.location,
-            schema: entry.value.schema,
-          ),
-      },
-      catalogGeneration: observation.catalog.snapshot.generation,
-      queries: observation.queries,
-      resourceDiagnostics: observation.resourceDiagnostics,
-    );
-  }
+  /// Whether [owner] has a field that can hold [resource] as its own.
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource);
 }

@@ -1,3 +1,4 @@
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
 
@@ -19,4 +20,25 @@ final class _RealmDocumentFails extends Trait {
   @override
   void applyTo(WorldBuilder world) =>
       world.onStart((started) => started.requireRealm.fail(failure));
+}
+
+/// The saved document of the Realm never arrives, so the panel keeps showing
+/// that it loads.
+const Trait realmDocumentLoads = _RealmDocumentLoads();
+
+final class _RealmDocumentLoads extends Trait {
+  const _RealmDocumentLoads();
+
+  @override
+  Slot get slot => const Slot("realm document");
+
+  @override
+  String get description => "realmDocumentLoads";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    workingAuthoringDocumentProvider.overrideWith(
+      (ref, scope) => const AsyncLoading(),
+    ),
+  );
 }

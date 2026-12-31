@@ -22,7 +22,7 @@ void main() {
       remote: remote,
       remoteRevision: 2,
       dirtyPaths: {_name},
-      mergePolicies: {_tags: EditorMergePolicy.set},
+      mergePolicies: const {},
     );
 
     expect(result.base, remote);
@@ -38,7 +38,7 @@ void main() {
       }),
       remoteRevision: 2,
       dirtyPaths: {_name},
-      mergePolicies: {_tags: EditorMergePolicy.set},
+      mergePolicies: const {},
     );
 
     expect(
@@ -60,7 +60,7 @@ void main() {
       remote: recordWithFields(gate, {"name": textValue("Same")}),
       remoteRevision: 2,
       dirtyPaths: {_name},
-      mergePolicies: {_tags: EditorMergePolicy.set},
+      mergePolicies: const {},
     );
 
     expect(result.draft, recordWithFields(gate, {"name": textValue("Same")}));
@@ -93,7 +93,7 @@ void main() {
         remote: change.remote,
         remoteRevision: 2,
         dirtyPaths: {change.path},
-        mergePolicies: {_tags: EditorMergePolicy.set},
+        mergePolicies: const {},
       );
 
       final local = change.local.editorValueAt(change.path)!;
@@ -110,39 +110,6 @@ void main() {
     });
   }
 
-  final memberships = {
-    "a local addition and a remote removal both apply": (
-      local: ["a", "b", "c"],
-      remote: ["a"],
-      merged: ["a", "c"],
-    ),
-    "a local removal and a remote addition both apply": (
-      local: ["a"],
-      remote: ["a", "b", "d"],
-      merged: ["a", "d"],
-    ),
-  };
-  for (final MapEntry(key: name, value: sets) in memberships.entries) {
-    test("set membership merges: $name", () {
-      final result = const EditorReconciler().reconcile(
-        base: gate,
-        local: recordWithFields(gate, {"tags": textSet(sets.local)}),
-        remote: recordWithFields(gate, {"tags": textSet(sets.remote)}),
-        remoteRevision: 2,
-        dirtyPaths: {_tags},
-        mergePolicies: {_tags: EditorMergePolicy.set},
-      );
-
-      final merged = result.draft.editorValueAt(_tags)!.authoredItems!;
-      expect(
-        [for (final item in merged) item.value],
-        [for (final value in sets.merged) textValue(value)],
-      );
-      expect(result.dirtyPaths, {_tags});
-      expect(result.conflicts, isEmpty);
-    });
-  }
-
   test("a path the remote value no longer has becomes a diagnostic", () {
     final remote = recordEditorValue({"name": textValue("Gate")});
 
@@ -154,7 +121,7 @@ void main() {
       remote: remote,
       remoteRevision: 2,
       dirtyPaths: {_tags},
-      mergePolicies: {_tags: EditorMergePolicy.set},
+      mergePolicies: const {},
     );
 
     expect(result.draft, remote);

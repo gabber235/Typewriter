@@ -181,7 +181,8 @@ sealed class EditGroupPhase<S> with _$EditGroupPhase<S> {
       "The editor contract changed. Review or discard pending work",
     EditGroupRepeatedContention() =>
       "The resource changed repeatedly. Retry when other edits stop",
-    EditGroupUncertain() => "The outcome is unknown. Local work is retained",
+    EditGroupUncertain() =>
+      "Nobody knows whether this was saved. Trying again is safe.",
     EditGroupResourceMissing() =>
       "The resource was removed. Its proposal is retained for comparison",
   };
@@ -217,7 +218,6 @@ abstract class EditingState<S> with _$EditingState<S> {
     S? working,
     @Default({}) Map<EditGroupId, EditGroup<S>> groups,
     Object? failure,
-    @Default(true) bool available,
   }) = _EditingState<S>;
 }
 
@@ -237,7 +237,7 @@ sealed class EditStageResult with _$EditStageResult {
 extension EditStagePresentation on EditStageResult {
   void report(BuildContext context) {
     if (this case EditStageRejected(:final message)) {
-      showErrorSnackBar(context, message);
+      Teller.of(context).problem(message);
     }
   }
 }

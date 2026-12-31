@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Tag inheritance", type: AuthoredResourceInspection)
+@widgetbook.UseCase(
+  name: "Tag inheritance",
+  type: AuthoredResourceInspection,
+  path: "Inspector/Whole inspector",
+)
 Widget tagInheritanceUseCase(BuildContext context) {
   final topology = context.knobs.object.dropdown(
     label: "Topology",
@@ -26,7 +30,7 @@ Widget tagInheritanceUseCase(BuildContext context) {
     initialOption: "Left to right",
   );
   final width = context.knobs.double.slider(
-    label: "Inspector width",
+    label: "Width",
     initialValue: 520,
     min: 280,
     max: 700,

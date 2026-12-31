@@ -47,6 +47,7 @@ void main() {
       appearance: null,
       action: sayHello(),
       secondary: const [],
+      consequence: null,
     ),
   );
 
@@ -141,9 +142,10 @@ void main() {
           semanticLabel: textLiteral("Say hello"),
           appearance: null,
           action: sayHello(),
+          consequence: null,
         ),
       ),
-      find.byType(IconButton),
+      find.byType(Button),
     ),
     "header action": (
       (presentationColumn("say", const []).toMutable()
@@ -227,6 +229,8 @@ void main() {
       if (name == "menu item") {
         await tester.tap(find.byTooltip("More"));
         await tester.pump();
+        // The menu grows open, and a press beside it would close it.
+        await tester.pump(const Duration(milliseconds: 500));
       }
       // A menu item shows its reason below its name, any other control as its
       // tooltip.
@@ -312,8 +316,10 @@ void main() {
             icon: textLiteral("material-symbols:chat"),
             label: textLiteral("Say hello"),
             action: sayHello(),
+            consequence: null,
           ),
         ],
+        consequence: null,
       ),
     );
     final host = BoundPresentationHost(

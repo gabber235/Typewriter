@@ -51,6 +51,14 @@ final class FakeSession {
   /// The identity provider's end session flow.
   final providerLogout = FakeProviderLogout();
 
+  /// What the identity provider does with somebody who wants to sign in; null
+  /// when a test does not expect that.
+  Future<void> Function()? onSignIn;
+
+  /// Whether somebody closes the window of the identity provider instead of
+  /// signing in there, which is no failure.
+  bool closesSignIn = false;
+
   /// How many more times the identity provider fails to start, the way an
   /// unreachable provider does.
   int identityProviderFailures = 0;
@@ -58,6 +66,18 @@ final class FakeSession {
   /// How many more times fetching the credentials fails, the way an
   /// unreachable credential endpoint does.
   int credentialFailures = 0;
+
+  /// What those failures are. The real clients fail with this when nothing
+  /// answers.
+  Object startupFailure = ClientException("Nothing answers");
+
+  /// How long the identity provider and the credential endpoint take to
+  /// answer.
+  Duration latency = Duration.zero;
+
+  Future<void> _wait() async {
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
+  }
 
   /// The credentials the panel fetches before it connects to NATS.
   final sentinel = skir.GetSentinelCredentialsResponse_Success(
@@ -70,18 +90,20 @@ final class FakeSession {
     authProvider.overrideWith(() => _FakeAuth(this)),
     oidcStoreProvider.overrideWithValue(OidcMemoryStore()),
     sentinelCredentialsProvider.overrideWith((ref) async {
+      await _wait();
       if (credentialFailures > 0) {
         credentialFailures--;
-        throw StateError("The credential endpoint is unreachable");
+        throw startupFailure;
       }
       return sentinel;
     }),
   ];
 
   Future<OidcUserManager?> _manager() async {
+    await _wait();
     if (identityProviderFailures > 0) {
       identityProviderFailures--;
-      throw StateError("The identity provider is unreachable");
+      throw startupFailure;
     }
     final user = _user;
     if (user == null) return _SignedOutManager(this);
@@ -98,7 +120,11 @@ final class _FakeAuth extends Auth {
   Future<OidcUserManager?> build() => _session._manager();
 
   @override
-  Future<void> signIn() async {
+  Future<bool> signIn({bool again = false, Uri? returnTo}) async {
+    if (_session.onSignIn case final onSignIn?) {
+      await onSignIn();
+      return !_session.closesSignIn;
+    }
     throw StateError(
       "Signing in runs through the identity provider; start the world "
       "with signedIn(user) instead",

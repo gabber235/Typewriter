@@ -110,8 +110,9 @@ impl Seed {
         let single_use = self.bind(code.single_use);
         let roles = self.roles(&organization, &code.auto_accept);
         let expires_at = code.expiry.expression();
+        let created_by = self.bind(code.made_by.map(|user| DatabaseRecordId::from(user.id())));
         self.statements.push(format!(
-            "CREATE {id} SET organization = {organization}, single_use = {single_use}, auto_accept_roles = {roles}, expires_at = {expires_at};"
+            "CREATE {id} SET organization = {organization}, single_use = {single_use}, auto_accept_roles = {roles}, expires_at = {expires_at}, created_by = {created_by};"
         ));
         self
     }
@@ -207,6 +208,7 @@ pub struct JoinCode {
     single_use: bool,
     auto_accept: Vec<&'static str>,
     expiry: Expiry,
+    made_by: Option<StackUser>,
 }
 
 enum Expiry {
@@ -232,7 +234,14 @@ impl JoinCode {
             single_use: false,
             auto_accept: Vec::new(),
             expiry: Expiry::Never,
+            made_by: None,
         }
+    }
+
+    /// `user` made the code. The user has to be seeded.
+    pub fn made_by(mut self, user: &StackUser) -> Self {
+        self.made_by = Some(user.clone());
+        self
     }
 
     /// The code is consumed by its first use.

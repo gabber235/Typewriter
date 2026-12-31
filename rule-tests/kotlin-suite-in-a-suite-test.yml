@@ -1,0 +1,17 @@
+id: kotlin-suite-in-a-suite
+valid:
+  - |
+    val RetryPolicyTest by testSuite {
+        test("a fixed delay stays the same") {}
+    }
+  - |
+    val OnABrokerTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+        test("a watch ends") {}
+    }
+invalid:
+  - |
+    val RetryPolicyTest by testSuite {
+        testSuite("calculation") {
+            test("a fixed delay stays the same") {}
+        }
+    }

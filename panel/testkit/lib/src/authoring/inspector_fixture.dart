@@ -19,11 +19,57 @@ skir.InspectorSection newConfigurationSection(skir.NamedTypeUse style) =>
       fields: const [],
     );
 
+/// What a value reads as: an override of [shared] while there is a raid, in the
+/// book [subject], and what is saved below it.
+skir.InspectorSection _layeredSection(InspectorFixture of) =>
+    skir.InspectorSection(
+      id: skir.InspectorSectionId(
+        part_: skir.PresentationPartId(
+          owner: testTypeId("Override"),
+          name: "layers",
+        ),
+        subjectType: typeUse("Speech"),
+      ),
+      writer: skir.InspectorWriter.readOnly,
+      sources: [of.shared],
+      local: null,
+      fields: [
+        skir.InspectorField(
+          path: editorRootPath.field("value"),
+          type: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
+          expandable: false,
+          canPin: false,
+          layers: [
+            skir.InspectorLayer(
+              at: skir.ValueLocation(resource: of.shared, path: of.path),
+              value: textValue("Halt"),
+              during: textValue("raid"),
+              book: of.subject,
+            ),
+            skir.InspectorLayer(
+              at: skir.ValueLocation(resource: of.subject, path: of.path),
+              value: textValue("Welcome"),
+              during: null,
+              book: null,
+            ),
+          ],
+        ),
+      ],
+    );
+
 /// A message with a shared prefix. Its local override lives on a separate resource.
 final class InspectorFixture extends Trait {
-  InspectorFixture({this.applied = true, this.nested = false});
+  InspectorFixture({
+    this.applied = true,
+    this.nested = false,
+    this.layered = false,
+  });
 
   final bool applied;
+
+  /// Whether the inspector tells every layer of a value instead of what a shared
+  /// configuration sets.
+  final bool layered;
   final subject = skir.ResourceId(value: "message:gate");
   final local = skir.ResourceId(value: "style:gate");
   final shared = skir.ResourceId(value: "style:realm");
@@ -145,6 +191,12 @@ final class InspectorFixture extends Trait {
             sections: [newConfigurationSection(typeUse("Dialogue"))],
           );
         }
+        if (layered) {
+          return skir.InspectResourceResult.createResolved(
+            revision: request.revision,
+            sections: [_layeredSection(this)],
+          );
+        }
         final record = working(request.context).resource(local);
         final override = nested
             ? record?.authoredField("speech")?.authoredField("prefix")
@@ -239,7 +291,7 @@ final class InspectorFixture extends Trait {
           invocationId: request.invocation.invocationId,
           inputRevision: request.inputRevision,
           edit: edit.prepare(),
-          confirmation: null,
+          consequence: null,
           selection: skir.OperationSelectionEffect.unchanged,
         );
       };

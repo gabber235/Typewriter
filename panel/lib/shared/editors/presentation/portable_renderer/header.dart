@@ -9,7 +9,7 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
     required this.header,
     required this.body,
     required this.scope,
-    this.contained = false,
+    this.boxed = false,
     this.collectionControls = const [],
     this.collectionRecoveryFocusNode,
     this.collectionDisclosureFocusNode,
@@ -17,7 +17,9 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
   final skir.PresentationHeader header;
   final Widget body;
   final PortablePresentationScope scope;
-  final bool contained;
+
+  /// Whether it is an item, which stands in a box of its own.
+  final bool boxed;
   final List<_SuppliedHeaderControl> collectionControls;
   final FocusNode? collectionRecoveryFocusNode;
   final FocusNode? collectionDisclosureFocusNode;
@@ -37,7 +39,7 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
       header: header,
       body: body,
       scope: scope,
-      contained: contained,
+      boxed: boxed,
       collectionControls: collectionControls,
       collectionRecoveryFocusNode: collectionRecoveryFocusNode,
       collectionDisclosureFocusNode: collectionDisclosureFocusNode,
@@ -50,7 +52,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     required this.header,
     required this.body,
     required this.scope,
-    required this.contained,
+    required this.boxed,
     required this.collectionControls,
     required this.collectionRecoveryFocusNode,
     required this.collectionDisclosureFocusNode,
@@ -58,7 +60,9 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   final skir.PresentationHeader header;
   final Widget body;
   final PortablePresentationScope scope;
-  final bool contained;
+
+  /// Whether it is an item, which stands in a box of its own.
+  final bool boxed;
   final List<_SuppliedHeaderControl> collectionControls;
   final FocusNode? collectionRecoveryFocusNode;
   final FocusNode? collectionDisclosureFocusNode;
@@ -67,191 +71,212 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   Widget build(BuildContext context) {
     final controller = useExpansibleController();
     useListenable(controller);
+    final folds = PageStorage.maybeOf(context);
+    final place = _placeIn(context);
+    final ends = _useLabelEnds(boxed ? null : _plainTitle());
     useEffect(() {
-      if (header.initiallyExpanded ?? true) {
+      final remembered = place == null
+          ? null
+          : folds?.readState(context, identifier: place) as bool?;
+      if (remembered ?? header.initiallyExpanded ?? true) {
         controller.expand();
       } else {
         controller.collapse();
       }
       return null;
-    }, [header.initiallyExpanded]);
+    }, [header.initiallyExpanded, place]);
     final expanded = controller.isExpanded;
     void toggleExpanded() {
       _CollectionInteractionScope.invalidateAncestors(context);
       controller.toggle();
+      if (place != null) {
+        folds?.writeState(context, controller.isExpanded, identifier: place);
+      }
     }
 
-    return PortableDiagnosticAnchor(
-      node: PortableDiagnosticNode(
-        kind: PortableDiagnosticNodeKind.header,
-        observations: header.binding == null
-            ? const []
-            : [
-                PortableDiagnosticObservation(
-                  target: scope.diagnosticTarget(header.binding!),
-                  value: scope.read(header.binding!),
-                ),
-              ],
-      ),
-      builder: (context, summary, owner) {
-        final raw = [
-          for (final item in header.items)
-            _ScopedHeaderDeclaration(item: item, scope: scope),
-        ];
-        final supplied = _remainingCollectionControls(raw, collectionControls);
-        final items = _items(context);
-        final before = items
-            .where(
-              (item) =>
-                  item.placement.kind ==
-                  skir.HeaderActionPlacement_kind.beforeTitleConst,
-            )
-            .toList();
-        final after = items
-            .where(
-              (item) =>
-                  item.placement.kind ==
-                  skir.HeaderActionPlacement_kind.afterTitleConst,
-            )
-            .toList();
-        final end = items
-            .where(
-              (item) =>
-                  item.placement.kind ==
-                      skir.HeaderActionPlacement_kind.endConst ||
-                  item.placement.kind ==
-                      skir.HeaderActionPlacement_kind.unknown,
-            )
-            .toList();
-        final title = _title(context);
-        final description = header.description == null
-            ? null
-            : _string(scope, header.description!);
-        final collapsible = header.initiallyExpanded != null;
-        final contentPadding = header.contentPadding == null
-            ? EdgeInsets.symmetric(
-                horizontal: context.spacing.space2,
-                vertical: context.spacing.space1,
+    return RevealingFold(
+      folded: !expanded,
+      onOpen: controller.expand,
+      child: PortableDiagnosticAnchor(
+        node: PortableDiagnosticNode(
+          kind: PortableDiagnosticNodeKind.header,
+          observations: header.binding == null
+              ? const []
+              : [
+                  PortableDiagnosticObservation(
+                    target: scope.diagnosticTarget(header.binding!),
+                    value: scope.read(header.binding!),
+                  ),
+                ],
+        ),
+        builder: (context, summary, owner) {
+          final raw = [
+            for (final item in header.items)
+              _ScopedHeaderDeclaration(item: item, scope: scope),
+          ];
+          final supplied = _remainingCollectionControls(
+            raw,
+            collectionControls,
+          );
+          final items = _items(context);
+          final before = items
+              .where(
+                (item) =>
+                    item.placement.kind ==
+                    skir.HeaderActionPlacement_kind.beforeTitleConst,
               )
-            : _presentationInsets(header.contentPadding);
-        final headerWidget = Material(
-          animationDuration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 120),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(
-              top: context.shapes.mediumRadius,
-              bottom: expanded ? Radius.zero : context.shapes.mediumRadius,
-            ),
-          ),
-          color: context.colors.surface.withValues(alpha: 0),
-          child: InkWell(
-            onTap: collapsible && scope.enabled ? toggleExpanded : null,
-            borderRadius: context.shapes.mediumBorderRadius,
-            child: Padding(
-              padding: header.headerPadding == null
-                  ? EdgeInsets.symmetric(
-                      horizontal: context.spacing.space2,
-                      vertical: context.spacing.space1,
-                    )
-                  : _presentationInsets(header.headerPadding),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _PortableHeaderRow(
-                      before: [
-                        if (collapsible)
-                          _expandButton(expanded, toggleExpanded),
-                        ElasticSwitcher(
-                          child: summary.isEmpty
-                              ? null
-                              : Padding(
-                                  padding: EdgeInsets.only(
-                                    right: context.spacing.space3,
+              .toList();
+          final after = items
+              .where(
+                (item) =>
+                    item.placement.kind ==
+                    skir.HeaderActionPlacement_kind.afterTitleConst,
+              )
+              .toList();
+          final end = items
+              .where(
+                (item) =>
+                    item.placement.kind ==
+                        skir.HeaderActionPlacement_kind.endConst ||
+                    item.placement.kind ==
+                        skir.HeaderActionPlacement_kind.unknown,
+              )
+              .toList();
+          final title = _title(context);
+          final description = header.description == null
+              ? null
+              : _string(scope, header.description!);
+          final collapsible = header.initiallyExpanded != null;
+          // Nothing to fold away, and nothing hidden once something is there.
+          final empty = collectionControls.any((it) => it.saysEmpty);
+          // An item stands in a box of its own. Anything else lines up with the
+          // fields around it.
+          final contentPadding = header.contentPadding != null
+              ? _presentationInsets(header.contentPadding)
+              : boxed
+              ? EdgeInsets.fromLTRB(
+                  context.spacing.space3,
+                  context.spacing.space1,
+                  context.spacing.space3,
+                  context.spacing.space3,
+                )
+              : EdgeInsets.only(top: context.spacing.space1);
+          final folds = collapsible && !empty && scope.enabled;
+          final fold = collapsible && !empty
+              ? _expandButton(
+                  expanded,
+                  toggleExpanded,
+                  still: MediaQuery.disableAnimationsOf(context),
+                )
+              : null;
+          final headerWidget = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: folds ? toggleExpanded : null,
+            child: Shine(
+              active: folds,
+              borderRadius: context.shapes.mediumBorderRadius,
+              child: Padding(
+                padding: header.headerPadding != null
+                    ? _presentationInsets(header.headerPadding)
+                    : boxed
+                    ? EdgeInsetsDirectional.only(
+                        start: context.spacing.space3,
+                        end: context.spacing.space1,
+                        top: context.spacing.space1,
+                        bottom: context.spacing.space1,
+                      )
+                    : EdgeInsets.zero,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PortableHeaderRow(
+                        before: [
+                          ElasticSwitcher(
+                            child: summary.isEmpty
+                                ? null
+                                : Padding(
+                                    padding: EdgeInsets.only(
+                                      right: context.spacing.space3,
+                                    ),
+                                    child: PortableDiagnosticHeaderMarker(
+                                      summary: summary,
+                                    ),
                                   ),
-                                  child: PortableDiagnosticHeaderMarker(
-                                    summary: summary,
-                                  ),
+                          ),
+                          for (final item in before) item.widget,
+                          for (final item in supplied)
+                            if (item.command is _ReorderCommand)
+                              item.build(context),
+                        ],
+                        title: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth,
+                          ),
+                          child: boxed || fold == null
+                              ? title
+                              // The end of the line is for what adds to the
+                              // field, at the same place in every field.
+                              : Row(
+                                  spacing: context.spacing.space1,
+                                  children: [
+                                    Flexible(child: title),
+                                    fold,
+                                  ],
                                 ),
                         ),
-                        for (final item in before) item.widget,
-                        for (final item in supplied)
-                          if (item.command is _ReorderCommand)
-                            item.build(context),
-                      ],
-                      title: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth,
-                        ),
-                        child: title,
+                        after: [
+                          for (final item in after) item.widget,
+                          for (final item in supplied)
+                            if (item.command is! _ReorderCommand)
+                              item.build(context),
+                          if (!boxed) ...ends,
+                          if (boxed) ?fold,
+                        ],
+                        end: [for (final item in end) item.widget],
                       ),
-                      after: [
-                        for (final item in after) item.widget,
-                        for (final item in supplied)
-                          if (item.command is! _ReorderCommand)
-                            item.build(context),
-                      ],
-                      end: [for (final item in end) item.widget],
-                    ),
-                    if (description != null)
-                      Padding(
-                        padding: EdgeInsets.only(top: context.spacing.space1),
-                        child: switch (description) {
-                          _ResolvedValue(:final value) when value.isNotEmpty =>
-                            Text(
-                              value,
-                              style: Theme.of(context).textTheme.bodySmall,
+                      if (description != null)
+                        Padding(
+                          padding: EdgeInsets.only(top: context.spacing.space1),
+                          child: switch (description) {
+                            _ResolvedValue(:final value)
+                                when value.isNotEmpty =>
+                              Text(
+                                value,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            _ResolvedFailure(:final message) => _diagnostic(
+                              message,
                             ),
-                          _ResolvedFailure(:final message) => _diagnostic(
-                            message,
-                          ),
-                          _ => const SizedBox.shrink(),
-                        },
-                      ),
-                  ],
+                            _ => const SizedBox.shrink(),
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-        final plainTitle = _plainTitle();
-        final bodyWidget = Padding(
-          padding: contentPadding,
-          child: plainTitle == null
-              ? body
-              : _PortableHeaderTitle(title: plainTitle, child: body),
-        );
-        final severity = summary.highestSeverity;
-        final color = severity?.color(context);
-        final fill = severity == skir.DiagnosticSeverity.error
-            ? context.theme.colorScheme.errorContainer
-            : color;
-        final headerContent = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            headerWidget,
-            PortableDiagnosticMessages(diagnostics: summary.direct),
-          ],
-        );
-        final content = AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 120),
-          decoration: BoxDecoration(
-            color:
-                fill?.withValues(alpha: 0.18) ??
-                context.colors.surface.withValues(alpha: 0),
-            borderRadius: context.shapes.mediumBorderRadius,
-            border: color != null && !expanded
-                ? Border.all(color: color.withValues(alpha: 0.8))
-                : null,
-          ),
-          padding: EdgeInsets.only(
-            bottom: severity != null && expanded ? context.spacing.space1 : 0,
-          ),
-          child: collapsible
+          );
+          final plainTitle = _plainTitle();
+          final bodyWidget = Padding(
+            padding: contentPadding,
+            child: _LabelEndsBelow(
+              label: plainTitle,
+              child: plainTitle == null
+                  ? body
+                  : _PortableHeaderTitle(title: plainTitle, child: body),
+            ),
+          );
+          final headerContent = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              headerWidget,
+              PortableDiagnosticMessages(diagnostics: summary.direct),
+            ],
+          );
+          final content = collapsible
               ? Expansible(
                   controller: controller,
                   animationStyle: AnimationStyle(
@@ -282,21 +307,58 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [headerContent, bodyWidget],
-                ),
-        );
-        return contained
-            ? content
-            : DepthBox(enabled: collapsible, child: content);
-      },
+                );
+          return Semantics(container: true, child: content);
+        },
+      ),
     );
   }
 
-  Widget _expandButton(bool expanded, VoidCallback toggleExpanded) {
-    return IconButton(
+  /// What a fold is remembered by. A field folds the same in every resource
+  /// that has it; an item in a list is only that item.
+  ///
+  /// Most headers name no field of their own. Those are told apart by their
+  /// title below the nearest field around them, unless it comes from what is
+  /// shown and so belongs to one item.
+  Object? _placeIn(BuildContext context) {
+    final own = header.binding == null ? null : scope.location(header.binding!);
+    final fixed = switch (header.title) {
+      skir.PresentationHeaderTitle_textWrapper(
+        value: skir.ExpressionNode_literalWrapper(),
+      ) =>
+        !boxed,
+      _ => false,
+    };
+    final title = own == null && fixed ? _plainTitle() : null;
+    if (own == null && title == null) return null;
+    final at =
+        own ??
+        context
+            .findAncestorWidgetOfExactType<PortableLocationTarget>()
+            ?.location;
+    final path = at?.path;
+    return path == null ||
+            path.segments.every((it) => it is skir.PathSegment_fieldWrapper)
+        ? ("fold", path, title)
+        : ("fold", at!.resource, path, title);
+  }
+
+  Widget _expandButton(
+    bool expanded,
+    VoidCallback toggleExpanded, {
+    required bool still,
+  }) {
+    return Button.icon(
       focusNode: collectionDisclosureFocusNode ?? collectionRecoveryFocusNode,
-      tooltip: expanded ? "Collapse" : "Expand",
+      label: expanded ? "Collapse" : "Expand",
+      size: ButtonSize.small,
+      icon: AnimatedRotation(
+        turns: expanded ? 0.5 : 0,
+        duration: still ? Duration.zero : const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: const Icon(Icons.expand_more_rounded),
+      ),
       onPressed: scope.enabled ? toggleExpanded : null,
-      icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
     );
   }
 
@@ -305,7 +367,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
       scope,
       value,
     )) {
-      _ResolvedValue(:final value) => SectionTitle(title: value),
+      _ResolvedValue(:final value) => _HeaderTitle(value, boxed: boxed),
       _ResolvedFailure(:final message) => _diagnostic(message),
     },
     skir.PresentationHeaderTitle_presentationWrapper(:final value) =>
@@ -360,6 +422,15 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
             continue;
           }
           final label = (labelResult as _ResolvedValue<String>).value;
+          final told = _consequence(value.consequence);
+          if (told case _ResolvedFailure(:final message)) {
+            resolved.add(
+              _failureItem(context, message, placement, currentOrder),
+            );
+            continue;
+          }
+          final consequence =
+              (told as _ResolvedValue<ActionConsequence?>).value;
           final iconName = _resolvedString(value.icon);
           final tooltipResult = value.tooltip == null
               ? _ResolvedValue(label)
@@ -398,42 +469,41 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 context,
                 buttonContext,
                 value.action,
-                value.confirmation,
+                _readFirst(label, consequence),
                 destructive: destructive,
               );
+              final hold = consequence?.pressHold();
               final icon = iconName == null
-                  ? const Icon(Icons.more_horiz, size: 18)
-                  : Icones(iconName, size: 18);
+                  ? const Icon(Icons.more_horiz)
+                  : Icones(iconName);
+              final color = destructive || (consequence?.isForGood ?? false)
+                  ? context.colors.danger
+                  : null;
               if (pinned) {
-                return IconButton(
+                return Button.icon(
                   focusNode: focusNode,
+                  label: label,
+                  icon: icon,
                   tooltip: tooltip,
+                  color: color,
+                  hold: hold,
                   onPressed: enabled ? activate : null,
-                  style: destructive
-                      ? IconButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        )
-                      : null,
-                  icon: Semantics(label: label, child: icon),
                 );
               }
-              return TextButton.icon(
-                onPressed: enabled ? activate : null,
-                style: destructive
-                    ? TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
-                      )
-                    : null,
+              return Button(
+                tooltip: tooltip,
+                label: label,
                 icon: icon,
-                label: Text(label),
+                strength: ButtonStrength.plain,
+                color: color,
+                hold: hold,
+                onPressed: enabled ? activate : null,
               );
             },
           );
           resolved.add(
             _AuthoredHeaderItem(
-              widget: pinned
-                  ? button
-                  : Tooltip(message: tooltip, child: button),
+              widget: button,
               placement: placement,
               priority: _priority(value.priority),
               order: currentOrder,
@@ -444,10 +514,12 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           if (visible case _ResolvedValue(value: false)) continue;
           final label = _string(scope, value.label);
           final checked = _boolean(scope, value.checked);
-          final failure = switch ((visible, label, checked)) {
-            (_ResolvedFailure(:final message), _, _) => message,
-            (_, _ResolvedFailure(:final message), _) => message,
-            (_, _, _ResolvedFailure(:final message)) => message,
+          final told = _consequence(value.consequence);
+          final failure = switch ((visible, label, checked, told)) {
+            (_ResolvedFailure(:final message), _, _, _) => message,
+            (_, _ResolvedFailure(:final message), _, _) => message,
+            (_, _, _ResolvedFailure(:final message), _) => message,
+            (_, _, _, _ResolvedFailure(:final message)) => message,
             _ => null,
           };
           if (failure != null) {
@@ -458,6 +530,8 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           }
           final labelValue = (label as _ResolvedValue<String>).value;
           final checkedValue = (checked as _ResolvedValue<bool>).value;
+          final consequence =
+              (told as _ResolvedValue<ActionConsequence?>).value;
           final enabledResult = _boolean(
             scope,
             value.enabledIf,
@@ -480,19 +554,34 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   },
           };
           final checkbox = Builder(
-            builder: (checkboxContext) => Checkbox(
-              value: checkedValue,
-              semanticLabel: labelValue,
-              visualDensity: VisualDensity.compact,
-              onChanged: enabled
-                  ? (_) => _invokeAction(
-                      context,
-                      checkboxContext,
-                      value.action,
-                      value.confirmation,
-                    )
-                  : null,
-            ),
+            builder: (checkboxContext) {
+              void toggle() => _invokeAction(
+                context,
+                checkboxContext,
+                value.action,
+                _readFirst(labelValue, consequence),
+              );
+              // A checkbox flips at a click, so one to hold is a button.
+              if (consequence?.pressHold() case final hold?) {
+                return Button.icon(
+                  label: labelValue,
+                  icon: Icon(
+                    checkedValue
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                  ),
+                  selected: checkedValue,
+                  color: _consequenceColor(context, consequence),
+                  hold: hold,
+                  onPressed: enabled ? toggle : null,
+                );
+              }
+              return Checkbox(
+                value: checkedValue,
+                semanticLabel: labelValue,
+                onChanged: enabled ? (_) => toggle() : null,
+              );
+            },
           );
           resolved.add(
             _AuthoredHeaderItem(
@@ -656,11 +745,20 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
         _ => null,
       };
 
+  /// What [consequence] says here, or why that cannot be told.
+  _Resolved<ActionConsequence?> _consequence(skir.Consequence? consequence) {
+    try {
+      return _ResolvedValue(scope.consequenceOf(consequence));
+    } on PresentationValueFailure catch (failure) {
+      return _ResolvedFailure(failure.message);
+    }
+  }
+
   void _invokeAction(
     BuildContext declarationContext,
     BuildContext occurrenceContext,
     skir.EditorAction action,
-    skir.HeaderActionConfirmation? confirmation, {
+    _ReadFirst? readFirst, {
     bool destructive = false,
   }) {
     final menu = _CollectionMenuInvocation.maybeOf(occurrenceContext);
@@ -676,7 +774,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
       _runAction(
         declarationContext,
         action,
-        confirmation,
+        readFirst,
         destructive: destructive,
         actionRow: row,
         removalRow: local ? row : null,
@@ -689,7 +787,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   Future<void> _runAction(
     BuildContext context,
     skir.EditorAction editorAction,
-    skir.HeaderActionConfirmation? confirmation, {
+    _ReadFirst? readFirst, {
     bool destructive = false,
     _CollectionRowBinding? actionRow,
     _CollectionRowBinding? removalRow,
@@ -697,43 +795,20 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     VoidCallback? closeMenu,
   }) async {
     closeMenu?.call();
-    if (confirmation != null) {
-      final title = _resolvedString(confirmation.title);
-      final message = _resolvedString(confirmation.message);
-      final label = _resolvedString(confirmation.confirmationLabel);
-      if (title == null || message == null || label == null) {
-        scope.reportStatus?.call("The action confirmation is unavailable");
-        return;
-      }
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text("Cancel"),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: destructive
-                  ? FilledButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.error,
-                    )
-                  : null,
-              child: Text(label),
-            ),
-          ],
-        ),
+    if (readFirst case (:final label, :final consequence)?) {
+      final agreed = await ConsequenceDialog.ask(
+        context,
+        label: label,
+        consequence: consequence,
+        destructive: destructive,
       );
-      if (confirmed != true) return;
+      if (!agreed) return;
     }
     if (!context.mounted) return;
     final recovery = removalRow?.focus;
     if (recovery != null &&
         recovery.matchesLocalRemoval(removalRow!.row, scope, editorAction)) {
-      if (closeMenu != null || confirmation != null) {
+      if (closeMenu != null || readFirst != null) {
         await WidgetsBinding.instance.endOfFrame;
         if (!context.mounted) return;
       }
@@ -750,6 +825,34 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     await scope.executeAction(editorAction);
   }
 }
+
+/// The title of a list or a group looks like the label of any other field, since
+/// that is what it is. The title of an item is quieter: it is only what the item
+/// says about itself.
+class _HeaderTitle extends StatelessWidget {
+  const _HeaderTitle(this.title, {required this.boxed});
+
+  final String title;
+  final bool boxed;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    title,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: boxed
+        ? context.theme.textTheme.bodyMedium
+        : context.theme.textTheme.labelLarge,
+  );
+}
+
+typedef _ReadFirst = ({String label, ActionConsequence consequence});
+
+/// What a person reads before the action called [label], if anything.
+_ReadFirst? _readFirst(String label, ActionConsequence? consequence) =>
+    consequence?.readFirst == null
+    ? null
+    : (label: label, consequence: consequence!);
 
 final class _PortableHeaderTitle extends InheritedWidget {
   const _PortableHeaderTitle({required this.title, required super.child});

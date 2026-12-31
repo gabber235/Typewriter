@@ -99,17 +99,6 @@ final class CanonicalReadModels {
 
   skir.PublishedType? published(skir.TypeDefinitionId id) => _published[id];
 
-  skir.TypeUse get typeUseUse =>
-      skir.TypeUse.wrapNamed(useOf(skir.TypeUse.serializer.typeDescriptor));
-
-  skir.TypeUse get typeSelectionUse => skir.TypeUse.wrapNamed(
-    useOf(skir.TypeSelection.serializer.typeDescriptor),
-  );
-
-  skir.TypeUse get publishedTypeUse => skir.TypeUse.wrapNamed(
-    useOf(skir.PublishedType.serializer.typeDescriptor),
-  );
-
   /// The evaluated display of a resource: its label, accent and icon.
   skir.NamedTypeUse get resourceAppearanceUse =>
       useOf(skir.ResourceAppearance.serializer.typeDescriptor);

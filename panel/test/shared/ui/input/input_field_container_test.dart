@@ -3,6 +3,230 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  group("moving between fields", () {
+    late TextEditingController name;
+    late TextEditingController town;
+    setUp(() {
+      name = TextEditingController(text: "Mira");
+      town = TextEditingController(text: "Harbor");
+    });
+    tearDown(() {
+      name.dispose();
+      town.dispose();
+    });
+
+    Future<PanelDriver> show(WidgetTester tester) => tester.showComponent(
+      SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            EditorTextField(controller: name, semanticLabel: "Name"),
+            EditorTextField(controller: town, semanticLabel: "Town"),
+          ],
+        ),
+      ),
+    );
+    InteractionMode mode(PanelDriver panel) =>
+        panel.container.read(currentInteractionModeProvider);
+
+    testWidgets("Tab only stands on a field, and Enter goes in", (
+      tester,
+    ) async {
+      final panel = await show(tester);
+
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(mode(panel), isA<NormalMode>());
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(mode(panel), isA<NormalMode>());
+
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(mode(panel), isA<InsertMode>());
+      expect(panel.field("Town").isFocused, isTrue);
+    });
+
+    testWidgets("Tab while typing carries the typing on with the text "
+        "selected", (tester) async {
+      final panel = await show(tester);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+      tester.testTextInput.enterText("Mirabel");
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.tab);
+
+      expect(name.text, "Mirabel");
+      expect(mode(panel), isA<InsertMode>());
+      expect(panel.field("Town").isFocused, isTrue);
+      expect(town.selection.textInside(town.text), "Harbor");
+    });
+
+    testWidgets("Escape keeps what was typed and stands on the field", (
+      tester,
+    ) async {
+      final panel = await show(tester);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+      tester.testTextInput.enterText("Mirabel");
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.escape);
+
+      expect(name.text, "Mirabel");
+      expect(mode(panel), isA<NormalMode>());
+      expect(panel.field("Name").isFocused, isFalse);
+    });
+  });
+
+  testWidgets("going into a field selects its text only where it asks for "
+      "that", (tester) async {
+    final line = TextEditingController(text: "30");
+    final story = TextEditingController(text: "Harbor");
+    addTearDown(line.dispose);
+    addTearDown(story.dispose);
+    final panel = await tester.showComponent(
+      Column(
+        children: [
+          EditorTextField(
+            controller: line,
+            semanticLabel: "Delay",
+            entry: const TextEntry(selectsAll: true),
+          ),
+          EditorTextField(controller: story, semanticLabel: "Town"),
+        ],
+      ),
+    );
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(line.selection.textInside(line.text), "30");
+
+    for (final typed in ["4", "45"]) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: TextSelection.collapsed(offset: typed.length),
+        ),
+      );
+      await panel.settle();
+      expect(line.selection, TextSelection.collapsed(offset: typed.length));
+    }
+
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(story.selection.isCollapsed, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets("a field that cannot change is stood on and copied, never gone "
+      "into", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == "Clipboard.setData") {
+          final data = call.arguments as Map<Object?, Object?>;
+          copied = data["text"] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final panel = await tester.showComponent(
+      const EditorTextField(
+        text: "old_fisherman",
+        semanticLabel: "Identifier",
+        readOnly: true,
+      ),
+    );
+
+    await panel.tapOn(find.byType(EditorTextField));
+    expect(panel.field("Identifier").isFocused, isFalse);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(panel.field("Identifier").isFocused, isFalse);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(copied, "old_fisherman");
+    expect(panel.shows("Copied"), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets("a field tells what is worth knowing before it changes", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(
+      const EditorTextField(
+        semanticLabel: "Pause",
+        look: FieldLook(card: Text("The baker waits 12")),
+      ),
+    );
+    final told = find.text("The baker waits 12");
+    expect(told, findsNothing);
+    await panel.press(LogicalKeyboardKey.tab);
+    expect(told, findsOne);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(told, findsOne, reason: "it matters most while typing");
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(told, findsOne);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (name, look) in const [
+    ("an error", FieldLook(error: "Taken")),
+    ("a warning", FieldLook(warning: "Short")),
+  ]) {
+    testWidgets("$name does not hide where the keyboard is", (tester) async {
+      final panel = await tester.showComponent(
+        EditorTextField(semanticLabel: "Name", look: look),
+      );
+      Color? ring() => tester.widget<Well>(find.byType(Well)).ring;
+      Color? mark() => tester.widget<Well>(find.byType(Well)).mark;
+      final marked = mark();
+      expect(marked, isNotNull);
+      expect(ring(), isNull);
+
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(ring(), isNotNull);
+      expect(ring(), isNot(marked));
+      expect(mark(), marked);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  for (final (from, to) in const [
+    (Size(1136, 900), Size(340, 600)),
+    (Size(340, 600), Size(1136, 900)),
+  ]) {
+    testWidgets("a field can still be typed into after the window goes from "
+        "${from.width} to ${to.width} wide", (tester) async {
+      final text = TextEditingController();
+      addTearDown(text.dispose);
+      final panel = await tester.pumpPanel(
+        [window(from)],
+        at: PanelLocation.component(
+          EditorTextField(controller: text, semanticLabel: "Name"),
+        ),
+      );
+      await tester.tap(find.byType(EditorTextField));
+      await panel.settle();
+      tester.testTextInput.enterText("Mi");
+      await panel.settle();
+      expect(text.text, "Mi");
+
+      tester.view.physicalSize = to;
+      await panel.settle();
+      tester.testTextInput.enterText("Mira");
+      await panel.settle();
+
+      expect(text.text, "Mira");
+    });
+  }
+
   testWidgets("dismiss is handled only while the inner input is focused", (
     tester,
   ) async {

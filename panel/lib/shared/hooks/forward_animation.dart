@@ -8,11 +8,13 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// with the hook and may be used by the returned animation widgets.
 AnimationController useForwardAnimation({
   required bool play,
-  Duration duration = const Duration(milliseconds: 500),
   Duration delay = Duration.zero,
   TickerProvider? vsync,
 }) {
-  final animation = useAnimationController(duration: duration, vsync: vsync);
+  final animation = useAnimationController(
+    duration: const Duration(milliseconds: 500),
+    vsync: vsync,
+  );
 
   void handleAnimation() {
     if (play) {

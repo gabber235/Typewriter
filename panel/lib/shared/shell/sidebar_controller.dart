@@ -44,14 +44,22 @@ _SidebarController _useSidebarController(BuildContext context, WidgetRef ref) {
   );
   final shortcuts = [
     ActionShortcut(
-      command: FieldCommands.moveEdgeLeft,
+      command: SidePanelCommands.moveEdgeLeft,
       priority: -1,
+      show: false,
       onInvoke: (_) => moveEdge(-1),
     ),
     ActionShortcut(
-      command: FieldCommands.moveEdgeRight,
+      command: SidePanelCommands.moveEdgeRight,
       priority: -1,
+      show: false,
       onInvoke: (_) => moveEdge(1),
+    ),
+    ActionShortcut(
+      command: SidePanelCommands.normalSize,
+      priority: -1,
+      show: effectiveSize != kSidebarDefaultSize,
+      onInvoke: (_) => resize.to(kSidebarDefaultSize),
     ),
   ];
 

@@ -20,17 +20,16 @@ use wasmcloud_utils::{
     transport::ServiceScope,
 };
 
-use crate::utils;
-use wasmcloud_utils::database::organization::OrganizationRecord;
+use crate::utils::{self, BoundOrganization};
 
 #[derive(Debug, Deserialize)]
 struct BindingQueryResult {
-    organization: Option<OrganizationRecord>,
+    organization: Option<BoundOrganization>,
 }
 
 #[derive(Debug, Deserialize)]
 struct LeaseQueryResult {
-    organization: Option<OrganizationRecord>,
+    organization: Option<BoundOrganization>,
     token: Option<String>,
     expires_at: Option<wasmcloud_utils::database::Datetime>,
 }

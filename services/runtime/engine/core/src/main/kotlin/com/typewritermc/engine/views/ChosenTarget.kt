@@ -31,7 +31,7 @@ import com.typewritermc.types.TypewriterType
 
 /**
  * The [target] that the panel user [user] last chose to act on, remembered for their other tabs and devices. It is only a
- * preference: it names no connection, and gives no permission, invitation or follow.
+ * preference: it names no connection, and gives no permission or follow.
  */
 @TypewriterType(id = "e425b7ba26614cef9a11cf791b2467af")
 data class ChosenTarget(

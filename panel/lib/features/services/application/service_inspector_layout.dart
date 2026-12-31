@@ -34,6 +34,41 @@ skir.PresentationHeader _inspectorSectionHeader(
   ),
 );
 
+/// Tells below the heading what the selected thing is.
+skir.PresentationNode _inspectorExplanation(String id, ServiceKind kind) =>
+    _inspectorPadding(
+      "$id.explanation",
+      _inspectorNode(
+        "$id.explanation.text",
+        skir.PresentationElement.wrapText(
+          _inspectorTextContent(
+            _portableLiteral(kind.explanation),
+            color: _inspectorSecondary,
+            fontSize: 12,
+            paragraph: skir.TextParagraph(
+              maxLines: null,
+              overflow: skir.PresentationTextOverflow.clip,
+              softWrap: true,
+              selectable: false,
+              tone: skir.PresentationTextTone.primary,
+            ),
+          ),
+        ),
+      ),
+      top: 0,
+      sides: 0,
+    );
+
+/// The secondary text color of whichever theme shows the inspector.
+final _inspectorSecondary = skir.PresentationColor.createBrightness(
+  light: _inspectorColor(
+    buildTypewriterColors(Brightness.light).contentSecondary,
+  ),
+  dark: _inspectorColor(
+    buildTypewriterColors(Brightness.dark).contentSecondary,
+  ),
+);
+
 skir.PresentationNode _inspectorSection(
   String id,
   String title,
@@ -62,13 +97,14 @@ skir.PresentationNode _inspectorPadding(
   String id,
   skir.PresentationNode child, {
   double top = 12,
+  double sides = 12,
 }) => _inspectorNode(
   id,
   skir.PresentationElement.createPadding(
     child: child,
     top: top,
-    start: 12,
-    end: 12,
+    start: sides,
+    end: sides,
     bottom: 12,
   ),
 );
@@ -81,6 +117,7 @@ skir.PresentationNode _inspectorCard(
 ) => _inspectorNode(
   id,
   skir.PresentationElement.createContainer(
+    shape: skir.PresentationContainerShape.rounded,
     foregroundColor: null,
     transition: null,
     shadows: const [],
@@ -95,9 +132,9 @@ skir.PresentationNode _inspectorCard(
           skir.PresentationElement.wrapText(
             _inspectorTextContent(
               _portableLiteral(label),
-              color: color,
+              color: _inspectorColor(color),
               fontSize: 12,
-              fontWeight: 700,
+              fontWeight: 600,
               letterSpacing: 0.6,
             ),
           ),
@@ -133,13 +170,14 @@ skir.PresentationNode _inspectorFact(
 
 skir.TextContent _inspectorTextContent(
   skir.ExpressionNode value, {
-  Color? color,
+  skir.PresentationColor? color,
   double? fontSize,
   double? fontWeight,
   double? letterSpacing,
+  skir.TextParagraph? paragraph,
 }) => skir.TextContent(
   value: value,
-  color: color == null ? null : _inspectorColor(color),
+  color: color,
   sizing: fontSize == null
       ? null
       : skir.TextSizing.wrapExact(_inspectorNumber(fontSize)!),
@@ -153,7 +191,7 @@ skir.TextContent _inspectorTextContent(
   lineHeight: null,
   decoration: null,
   semanticLabel: null,
-  paragraph: skir.TextParagraph.defaultInstance,
+  paragraph: paragraph ?? skir.TextParagraph.defaultInstance,
 );
 
 skir.ExpressionNode? _inspectorNumber(double? value) => value == null
@@ -165,6 +203,12 @@ skir.PresentationColor _inspectorColor(Color color) =>
         skir.DataValue.wrapInteger(color.toARGB32().toString()),
       ),
     );
+
+/// The danger text color of whichever theme shows the inspector.
+final _inspectorDanger = skir.PresentationColor.createBrightness(
+  light: _inspectorColor(buildTypewriterColors(Brightness.light).contentDanger),
+  dark: _inspectorColor(buildTypewriterColors(Brightness.dark).contentDanger),
+);
 
 skir.PresentationNode _inspectorConnectionStatus(
   String id,
@@ -300,7 +344,7 @@ skir.PresentationNode _inspectorMessage(
       id,
       "Message",
       skir.PresentationElement.wrapText(
-        _inspectorTextContent(_portableRead(binding), color: Colors.redAccent),
+        _inspectorTextContent(_portableRead(binding), color: _inspectorDanger),
       ),
     ),
     whenFalse: null,
@@ -345,7 +389,7 @@ skir.PresentationNode _inspectorWorkload(
           priority: null,
           visibleIf: null,
           enabledIf: null,
-          confirmation: null,
+          consequence: null,
           placement: skir.HeaderActionPlacement.beforeTitle,
         ),
       ],
