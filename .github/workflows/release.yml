@@ -41,6 +41,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
+      branch: ${{ env.BRANCH }}
     steps:
       # What this run proves and would publish, whatever merges meanwhile.
       - id: commit
@@ -73,6 +74,7 @@ jobs:
     uses: ./.github/workflows/every-test.yml
     with:
       commit: ${{ needs.release-pull-request.outputs.commit }}
+      branch: ${{ needs.release-pull-request.outputs.branch }}
     secrets: inherit
 
   publish:

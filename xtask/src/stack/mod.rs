@@ -536,6 +536,22 @@ fn own_builds(parts: &[Part]) -> Vec<&'static dyn AnyBuild> {
     parts.iter().map(|part| part.build()).collect()
 }
 
+/// Builds `parts`, or everything the stacks build on their own when none is named, without starting
+/// a stack.
+pub fn build_own(ctx: &Context, parts: &[Part]) -> Result<()> {
+    // Each Cargo build brings the protocol's sources it compiles against up to date.
+    let _lock = HeavyTurn::acquire("stack: building")?;
+    spec::build(
+        ctx,
+        &own_builds(parts),
+        Generation {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| Ok(())),
+        },
+    )?;
+    Ok(())
+}
+
 /// The compositions `stack run` can start.
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Spec {
@@ -579,19 +595,7 @@ pub fn command(ctx: &Context, command: StackCommand) -> Result<()> {
             }
             Ok(())
         }
-        StackCommand::Build { parts } => {
-            // Each Cargo build brings the protocol's sources it compiles against up to date.
-            let _lock = HeavyTurn::acquire("stack: building")?;
-            spec::build(
-                ctx,
-                &own_builds(&parts),
-                Generation {
-                    before: Box::new(|| Ok(())),
-                    beside: Box::new(|| Ok(())),
-                },
-            )?;
-            Ok(())
-        }
+        StackCommand::Build { parts } => build_own(ctx, &parts),
         StackCommand::Gc => {
             let removed = gc(&Registry::machine())?;
             if removed.is_empty() {

@@ -9,6 +9,10 @@ on:
         description: The commit to test.
         type: string
         required: true
+      branch:
+        description: A branch that has the commit, and may have moved on since.
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -51,6 +55,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
+      # The cluster of the full deployment fetches the commit from this branch.
+      - if: matrix.part == 'full'
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: git switch --quiet --create "$BRANCH"
       - uses: ./.github/actions/start
         timeout-minutes: 15
         with:

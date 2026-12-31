@@ -21,6 +21,7 @@
 pub(crate) mod failures;
 mod game;
 mod oldest_paper;
+mod stage;
 mod times;
 
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
@@ -33,8 +34,9 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 
+pub use self::stage::Stage;
 use self::times::ScenarioTimes;
-use crate::cluster::CiCluster;
+use crate::cluster::{CheckedOut, CiCluster};
 use crate::deploy;
 use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
 use crate::lock::{self, HeavyTurn};
@@ -398,8 +400,16 @@ impl Target for CiCluster {
     const DRIVES: &'static [Drive<Self>] = &[Drive::SCENARIOS, SIGN_IN];
 
     fn prepare(ctx: &Context) -> Result<Self> {
-        let ci = cluster::create_ci(ctx, &secrets::Ci::load()?)?;
-        deploy::deploy_ci(ctx, &ci)?;
+        let commit = CheckedOut::read(ctx)?;
+        let secrets = secrets::Ci::load()?;
+        // Before the cluster starts: a run without finished builds compiles everything, and beside
+        // the cluster that takes all of a runner's memory.
+        Stage::Build.begin();
+        stack::build_own(ctx, &[])?;
+        Stage::Cluster.begin();
+        let ci = cluster::create_ci(ctx, &secrets)?;
+        Stage::Release.begin();
+        deploy::deploy_ci(ctx, &ci, &commit)?;
         Ok(ci)
     }
 
@@ -488,7 +498,9 @@ fn scenarios<T: Target>(
     // The panel compiles against the generated Skir and build_runner sources, which the stack
     // generates while it builds.
     let spec = target.spec().generating(&generate::PANEL_APP);
+    Stage::Stack.begin();
     let (mut run, stack) = stack::run_keeping_evidence(ctx, &spec, budget, &keep, |stack| {
+        Stage::Scenarios.begin();
         let mut lock = lock()?;
         let run = results::attempts(args.policy(), &args.only, &quarantine, |n, ids| {
             attempt::<T>(&evidence, n, ids, |drive, out, ids| {
