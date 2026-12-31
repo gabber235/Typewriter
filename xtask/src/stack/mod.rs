@@ -183,7 +183,7 @@ pub struct Stack {
     services: Vec<(&'static str, Child)>,
     logs: PathBuf,
     env: BTreeMap<String, String>,
-    /// How long its commands may run together.
+    /// How long its commands may run together, until [`Stack::renew_budget`].
     budget: Duration,
     /// When the budget ends, once the first command has started.
     deadline: Option<Instant>,
@@ -260,6 +260,12 @@ impl Stack {
             }
             std::thread::sleep(POLL);
         }
+    }
+
+    /// Gives the commands from here on the whole time budget again, counted from when the next one
+    /// starts, so what ran before it and the work on its results take none of theirs.
+    pub fn renew_budget(&mut self) {
+        self.deadline = None;
     }
 
     /// Runs `command` against the stack, with the published values in its environment. It is
@@ -713,6 +719,28 @@ mod tests {
             second.unwrap_err().to_string(),
             "the command ran out of its time budget"
         );
+    }
+
+    /// Between two drives of a suite their videos are cut, for longer than a drive may run.
+    #[test]
+    fn a_renewed_time_budget_starts_again_with_the_next_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut stack = Stack {
+            record: stack_record(dir.path(), "suite", std::process::id(), Vec::new()),
+            services: Vec::new(),
+            logs: dir.path().to_owned(),
+            env: BTreeMap::new(),
+            budget: Duration::from_secs(1),
+            deadline: None,
+        };
+
+        let first = stack.run_command(Command::new("sleep").arg("0.1"));
+        std::thread::sleep(stack.budget);
+        stack.renew_budget();
+        let second = stack.run_command(Command::new("sleep").arg("0.5"));
+
+        assert!(first.unwrap().success());
+        assert!(second.unwrap().success());
     }
 
     #[test]

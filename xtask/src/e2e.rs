@@ -294,8 +294,8 @@ impl Suite {
         matches!(self, Self::Panel | Self::PanelWeb | Self::Full)
     }
 
-    /// The whole run of one attempt once the stack is up: the app build, the scenarios and
-    /// one rerun.
+    /// How long one drive of an attempt may take once the stack is up: its app build and its
+    /// scenarios. Cutting the clips afterwards takes none of it.
     fn budget(self) -> Duration {
         Duration::from_secs(30 * 60)
     }
@@ -493,7 +493,7 @@ fn scenarios<T: Target>(
         seed,
         seconds: times.of(args.suite)?,
     };
-    let budget = args.suite.budget() * args.repeat.get();
+    let budget = args.suite.budget();
     let keep = ctx.root.join(STACK_EVIDENCE).join(&name);
     // The panel compiles against the generated Skir and build_runner sources, which the stack
     // generates while it builds.
@@ -511,6 +511,7 @@ fn scenarios<T: Target>(
                     .companions_log_to(out.join(BROWSER_LOG))
                     .reporting_as(device.runner())
                     .clipping(args.clips);
+                stack.renew_budget();
                 // Without a results file the drive never ran (the build or the launch
                 // failed), and recording fails.
                 evidence::record_with(ctx, out, recorded, &mut *stack)
