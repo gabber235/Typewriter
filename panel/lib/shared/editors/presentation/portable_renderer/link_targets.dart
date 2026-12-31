@@ -49,7 +49,10 @@ final class _LinkTargetSearchSource
     if (_disposed) return;
     _refusal = null;
     final targets = _targets;
-    if (targets == null) return _publish();
+    if (targets == null || _choicesOf(const []).reason != null) {
+      targets?.cancel();
+      return _publish();
+    }
     targets.search(context.normalizedQuery);
   }
 
@@ -100,18 +103,25 @@ final class _LinkTargetSearchSource
     _ => null,
   };
 
-  /// How the link can be made to each of [found], or why it cannot be made.
-  ({List<_AuthoredLinkChoice> choices, String? problem}) _choicesOf(
-    List<skir.ResourceId> found,
-  ) {
+  /// How the link can be made to each of [found]. A [reason] tells a person why
+  /// the link can be made to nothing yet, and a [problem] what went wrong.
+  ({List<_AuthoredLinkChoice> choices, String? reason, String? problem})
+  _choicesOf(List<skir.ResourceId> found) {
     final plans = host.planLink(
       location,
       targets: found,
       context: scope.invocation,
     );
-    if (plans case PortableLinkPlanUnavailable(:final message)) {
-      return (choices: const [], problem: message);
+    switch (plans) {
+      case PortableLinkPlanUnavailable(:final message):
+        return (choices: const [], reason: message, problem: null);
+      case PortableLinkPlanReady():
+        return _plannedChoices(plans, found);
     }
+  }
+
+  ({List<_AuthoredLinkChoice> choices, String? reason, String? problem})
+  _plannedChoices(PortableLinkPlanReady plans, List<skir.ResourceId> found) {
     final current = scope.queries == null
         ? scope
         : scope.copyWith(queries: scope.host!.document.queries);
@@ -123,12 +133,18 @@ final class _LinkTargetSearchSource
         among: found.toSet(),
       );
       if (collection.problem case final problem?) {
-        return (choices: const [], problem: problem);
+        return (choices: const [], reason: null, problem: problem);
       }
       rows = {for (final row in collection.rows) row.resource: row};
     }
     return (
-      choices: _authoredLinkChoices(plans: plans, scope: current, rows: rows),
+      choices: _authoredLinkChoices(
+        plans: plans,
+        scope: current,
+        host: host,
+        rows: rows,
+      ),
+      reason: null,
       problem: null,
     );
   }
@@ -139,7 +155,7 @@ final class _LinkTargetSearchSource
       type: referencePickerResultType,
       payload: choice,
       title: choice.label,
-      subtitle: "${choice.typeLabel}. ${choice.subtitle}",
+      subtitle: [choice.typeLabel, ...choice.details].join(". "),
     ),
   );
 
@@ -184,7 +200,9 @@ final class _LinkTargetSearchSource
             ? SearchSourceStatus.loading
             : SearchSourceStatus.ready,
         nodes: [
-          if (offered.problem == null && rows.isNotEmpty)
+          if (offered.problem == null &&
+              offered.reason == null &&
+              rows.isNotEmpty)
             SearchNode.section(
               id: "authoring.link.choices",
               title: "Available resources",
@@ -208,6 +226,13 @@ final class _LinkTargetSearchSource
             ),
         ],
         guidance: [
+          if (offered.reason case final reason?)
+            SearchGuidance(
+              id: "authoring.link.reason",
+              title: "Nothing to choose here",
+              description: reason,
+              visibility: SearchGuidanceVisibility.always,
+            ),
           if (control.candidatePolicy case final policy?)
             SearchGuidance(
               id: "authoring.link.candidate_policy",

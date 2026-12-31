@@ -160,7 +160,7 @@ void main() {
     );
     expect(target.automaticCounterpart, isFalse);
     expect(target.existing, isEmpty);
-    expect(target.disabledReason, contains("Select a form at wrapper"));
+    expect(target.disabledReason, contains("Wrapper"));
     expect(
       () => fixture.draft.resolveReference(
         catalog: fixture.catalog,
@@ -259,10 +259,7 @@ void main() {
       source: source,
     );
     await chooser.open(tooltip: "Add link");
-    await chooser.choose(
-      fixture.source.resource,
-      "Use the declared counterpart",
-    );
+    await chooser.choose(fixture.source.resource);
     final saved = await chooser.save();
     expect(saved.links.single.first, fixture.source.resource);
     expect(saved.links.single.second, fixture.existingTarget);
@@ -284,10 +281,7 @@ void main() {
       source: fixture.source,
     );
     await chooser.open();
-    await chooser.choose(
-      fixture.existingTarget,
-      "Add counterpart to wrapper / back",
-    );
+    await chooser.choose(fixture.existingTarget);
     final saved = await chooser.save();
     expect(saved.links.single.second, fixture.existingTarget);
     expect(fixture.backLinks(saved, fixture.existingTarget), [
@@ -307,7 +301,7 @@ void main() {
       expect(target.automaticCounterpart, isFalse);
       expect(target.existing, isEmpty);
       expect(target.creatable, isEmpty);
-      expect(target.disabledReason, contains("does not accept"));
+      expect(target.disabledReason, "It takes no link from here");
     }
   });
 
@@ -508,8 +502,8 @@ void main() {
 
     await chooser.open();
 
-    expect(chooser.choice(fixture.emptyTarget, ""), findsOneWidget);
-    expect(chooser.choice(fixture.existingTarget, ""), findsNothing);
+    expect(chooser.choice(fixture.emptyTarget), findsOneWidget);
+    expect(chooser.choice(fixture.existingTarget), findsNothing);
     expect(
       chooser.realm.collectionReads.single.source,
       skir.CollectionReadSource.createLinkTargets(
@@ -533,8 +527,8 @@ void main() {
     await chooser.open();
 
     expect(find.textContaining("The link dropped"), findsOneWidget);
-    expect(chooser.choice(fixture.emptyTarget, ""), findsNothing);
-    expect(chooser.choice(fixture.existingTarget, ""), findsNothing);
+    expect(chooser.choice(fixture.emptyTarget), findsNothing);
+    expect(chooser.choice(fixture.existingTarget), findsNothing);
   });
 
   testWidgets("a target the Realm no longer allows stays unlinked, and the "
@@ -552,7 +546,7 @@ void main() {
           ? _targets(const [])
           : chooser.realm.readCollection(request);
 
-    await chooser.choose(fixture.existingTarget, "Use wrapper / back");
+    await chooser.choose(fixture.existingTarget);
 
     // The list also builds a hidden copy of the message to measure it.
     expect(
@@ -562,7 +556,7 @@ void main() {
     expect(chooser.binding.dirty, isFalse);
 
     realm.answerReadCollection = null;
-    await chooser.choose(fixture.existingTarget, "Use wrapper / back");
+    await chooser.choose(fixture.existingTarget);
     final saved = await chooser.save();
     expect(saved.links.single.second, fixture.existingTarget);
   });
@@ -604,10 +598,10 @@ void main() {
     await chooser.open();
     expect(chooser.rangesRead, [0]);
 
-    await chooser.scrollTo(crowd.targets[160], "Use wrapper / back");
+    await chooser.scrollTo(crowd.targets[160]);
     expect(chooser.rangesRead, [0, 100]);
 
-    await chooser.choose(crowd.targets[160], "Use wrapper / back");
+    await chooser.choose(crowd.targets[160]);
     final saved = await chooser.save();
     expect(saved.links.single.second, crowd.targets[160]);
   });
@@ -622,24 +616,137 @@ void main() {
       source: fixture.source,
     );
     await chooser.open();
-    await chooser.scrollTo(crowd.targets[230], "Use wrapper / back");
-    await chooser.select(crowd.targets[230], "Use wrapper / back");
-    expect(
-      chooser.isSelected(crowd.targets[230], "Use wrapper / back"),
-      isTrue,
-    );
+    await chooser.scrollTo(crowd.targets[230]);
+    await chooser.select(crowd.targets[230]);
+    expect(chooser.isSelected(crowd.targets[230]), isTrue);
 
-    await chooser.scrollTo(crowd.targets[450], "Use wrapper / back");
-    await chooser.scrollTo(crowd.targets[230], "Use wrapper / back", up: true);
+    await chooser.scrollTo(crowd.targets[450]);
+    await chooser.scrollTo(crowd.targets[230], up: true);
 
-    expect(
-      chooser.isSelected(crowd.targets[230], "Use wrapper / back"),
-      isTrue,
-    );
+    expect(chooser.isSelected(crowd.targets[230]), isTrue);
     expect(
       chooser.rangesRead.where((from) => from == 200),
       hasLength(1),
       reason: "the range of a selected row is never dropped",
+    );
+  });
+
+  test(
+    "a target that holds many links already has one way to take another",
+    () {
+      for (final direct in [true, false]) {
+        final fixture = LinkChoicesFixture(
+          directCollection: direct,
+          nestedCollection: !direct,
+        );
+        for (var linked = 0; linked < 2; linked++) {
+          fixture.linkToExistingTarget();
+        }
+
+        final (:plan, :target) = fixture.planned(fixture.existingTarget);
+        expect(target.existing, hasLength(2));
+        expect(plan.waysTo(target), hasLength(1));
+        expect(
+          plan.waysTo(target).single,
+          isNot(isA<PortableExistingCounterpart>()),
+        );
+      }
+    },
+  );
+
+  test("a target with room for another link can still give up one it has", () {
+    final fixture = LinkChoicesFixture()..linkToExistingTarget();
+    final (:plan, :target) = fixture.planned(fixture.existingTarget);
+    final room = authoredFieldLocation(fixture.existingTarget, ["wrapper"]);
+
+    expect(
+      plan.waysTo(
+        target.copyWith(
+          creatable: [
+            PortableNewCounterpartChoice(
+              containing: room,
+              selection: fixture.wrapperSelection,
+            ),
+          ],
+        ),
+      ),
+      [
+        isA<PortableCreatedCounterpart>(),
+        PortableExistingCounterpart(target.existing.single),
+      ],
+    );
+  });
+
+  testWidgets("a target shows once, however many links its list holds", (
+    tester,
+  ) async {
+    final fixture = LinkChoicesFixture(directCollection: true)
+      ..linkToExistingTarget()
+      ..linkToExistingTarget();
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+
+    await chooser.open();
+
+    expect(chooser.choice(fixture.existingTarget), findsOneWidget);
+  });
+
+  testWidgets("a link whose kind is not chosen says what to do first, and "
+      "never asks the Realm", (tester) async {
+    final fixture = LinkChoicesFixture(
+      sourceTarget: skir.ResourceMatchTemplate.wrapType(
+        skir.TypeTemplate.wrapParameter(
+          skir.ParameterKey(owner: testTypeId("SourceLink"), index: 0),
+        ),
+      ),
+    );
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+
+    await chooser.open();
+
+    expect(
+      find.textContaining("Choose that kind first").hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.textContaining("failed"), findsNothing);
+    expect(chooser.realm.collectionReads, isEmpty);
+  });
+
+  testWidgets("a target without room says whose link gives way", (
+    tester,
+  ) async {
+    final fixture = LinkChoicesFixture()..linkToExistingTarget();
+    final before = fixture.draft.links.single.first;
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+
+    await chooser.open();
+    expect(chooser.choice(fixture.existingTarget), findsOneWidget);
+    await chooser.choose(
+      fixture.existingTarget,
+      "Replaces its link to ${before.value}",
+    );
+
+    final saved = await chooser.save();
+    expect(
+      saved
+          .resource(fixture.existingTarget)!
+          .authoredField("wrapper")!
+          .authoredField("back")
+          ?.authoredLink
+          ?.target
+          .resource,
+      fixture.source.resource,
     );
   });
 
@@ -708,7 +815,7 @@ void main() {
       expect(chooser.binding.dirty, isFalse);
 
       await chooser.open();
-      await chooser.choose(fixture.existingTarget, "Use wrapper / back");
+      await chooser.choose(fixture.existingTarget);
 
       final saved = await chooser.save();
       expect(saved.links.single.second, fixture.existingTarget);
@@ -761,7 +868,7 @@ void main() {
     );
 
     await chooser.open();
-    await chooser.choose(fixture.emptyTarget, "Create counterpart in wrapper");
+    await chooser.choose(fixture.emptyTarget);
 
     expect(request?.recordSelection, fixture.wrapperSelection);
     final saved = await chooser.save();

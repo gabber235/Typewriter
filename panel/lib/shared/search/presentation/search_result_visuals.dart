@@ -307,17 +307,25 @@ class SearchResultTitle extends StatelessWidget {
 }
 
 class SearchResultDescription extends StatelessWidget {
-  const SearchResultDescription({required this.description, super.key});
+  const SearchResultDescription({
+    required this.description,
+    this.maxLines = 1,
+    super.key,
+  });
 
   final String description;
+
+  /// How many lines it takes at most, or null for one that always shows whole,
+  /// such as what tells two results of one name apart.
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       description,
       style: _detailStyle(context),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
     );
   }
 }

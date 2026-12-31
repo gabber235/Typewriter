@@ -243,6 +243,33 @@ void main() {
     expect(card.height, moreOrLessEquals(other.height));
   });
 
+  for (final (name, size) in const [
+    ("phone", Size(390, 844)),
+    ("desktop", desktopWindow),
+  ]) {
+    testWidgets("a card that is clicked at the edge comes free of everything "
+        "around it on a $name", (tester) async {
+      final panel = await openPage(tester, size: size);
+      Rect graph() => tester.getRect(find.byType(Graph));
+      await panel.graph.bring(
+        "Welcome",
+        Offset(graph().width - 60, graph().height / 2),
+      );
+      final seen = panel.graph.rectOf("Welcome").intersect(graph());
+
+      await tester.tapAt(seen.center);
+      await panel.settle();
+
+      expect(panel.container.read(selectionProvider), hasLength(1));
+      final card = panel.graph.rectOf("Welcome");
+      expect(graph().expandToInclude(card), graph());
+      expect(card.overlaps(tester.getRect(find.byType(PageAction))), isFalse);
+      for (final pane in panel.inspector.panes) {
+        expect(card.overlaps(pane), isFalse, reason: "$card under $pane");
+      }
+    });
+  }
+
   for (final large in [false, true]) {
     testWidgets("a new element lies free in the view of a phone, beside the "
         "main button${large ? ", with large text" : ""}", (tester) async {
