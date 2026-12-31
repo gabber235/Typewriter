@@ -9,6 +9,7 @@ import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.minecraft.player.HasRichChat
 import com.typewritermc.engine.minecraft.text.RichText
 import com.typewritermc.engine.minecraft.text.previewRichTextCapability
+import com.typewritermc.engine.minecraft.text.text
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
@@ -21,8 +22,11 @@ import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
 import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.about
 import com.typewritermc.presentation.emit
 import com.typewritermc.presentation.plainValue
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -57,6 +61,8 @@ suspend fun Triggered<RichMessageActionEntry>.send(chat: HasRichChat) {
 }
 
 object RichMessageActionEntryInspector : Authoring {
+    val about = RichMessageActionEntryDefinition.about { summary(message.input.written { it.text }) }
+
     /** What a creator starts from when adding a rich message. */
     val message = RichMessageActionEntryDefinition.rules { message { initialize { RichText("") } } }
 

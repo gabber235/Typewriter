@@ -10,9 +10,13 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.expression.shortcuts.formatDuration
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -46,5 +50,7 @@ suspend fun Triggered<BurnPlayerActionEntry>.burn(player: CanBurn) = conclude(pl
 
 /** What a creator starts from when adding a burn. */
 object BurnPlayerAuthoring : Authoring {
+    val about = BurnPlayerActionEntryDefinition.about { summary(duration.input.written { it.formatDuration(fractionalSecondDigits = 0) }) }
+
     val burn = BurnPlayerActionEntryDefinition.rules { duration { initialize { 1.seconds } } }
 }

@@ -50,13 +50,13 @@ class _Cards extends StatelessWidget {
                     width: 200,
                     height: 50,
                     child: ResourceNode(
-                      appearance: skir.ResourceAppearance(
+                      appearance: appearanceCalled(
                         label: kind,
                         accent: Color(color).toSkirColor(),
                         icon: skir.Icon.wrapIconify(icon),
+                        kind: kind,
                       ),
-                      kind: kind,
-                      fact: "What it does",
+                      summary: "What it does",
                       flow: flow,
                     ),
                   ),

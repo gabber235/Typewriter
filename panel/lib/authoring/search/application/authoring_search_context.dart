@@ -402,9 +402,7 @@ extension CreationContexts on AuthoringDocument {
     return SearchFilterValue(
       appearance.label,
       kind: catalog.typeSelectionName(record.configuration),
-      detail: around == null
-          ? null
-          : "In ${catalog.appearanceOf(around).label}",
+      detail: around == null ? null : "In ${catalog.appearanceOf(around).name}",
       icon: appearance.icon.iconValue,
       color: appearance.accentColor,
     );

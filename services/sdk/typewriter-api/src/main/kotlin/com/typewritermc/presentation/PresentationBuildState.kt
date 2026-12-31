@@ -4,9 +4,11 @@ package com.typewritermc.presentation
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.name
+import com.typewritermc.discovery.ANY_RESOURCE
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactories
 import com.typewritermc.expression.operations.PortableOperationCatalog
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.apply
@@ -349,13 +351,28 @@ internal class PresentationBuildState(
             "No authored resource type is registered for ${native.qualifiedName}."
         }
 
-    fun partId(key: PresentationPartKey<*>): skirout.editor.v1.presentation.PresentationPartId {
-        val owner = resourceType(key.ownerClass)
-        return skirout.editor.v1.presentation.PresentationPartId(
-            owner = owner.definition,
-            name = key.name,
+    /** The type a value of [native] has on the wire. */
+    fun slotOf(native: KClass<*>): TypeTemplate = SCALAR_SLOTS[native] ?: resourceType(native).template
+
+    /** Every resource type names `Resource` as its parent, though it is no published type itself. */
+    fun aboutId(key: AboutKey<*, *>): skirout.editor.v1.presentation.PresentationPartId =
+        if (key.ownerClass == Resource::class) {
+            skirout.editor.v1.presentation
+                .PresentationPartId(owner = ANY_RESOURCE, name = key.name)
+        } else {
+            partId(key.ownerClass, key.name)
+        }
+
+    fun partId(key: PresentationPartKey<*>) = partId(key.ownerClass, key.name)
+
+    fun partId(
+        owner: KClass<*>,
+        name: String,
+    ): skirout.editor.v1.presentation.PresentationPartId =
+        skirout.editor.v1.presentation.PresentationPartId(
+            owner = resourceType(owner).definition,
+            name = name,
         )
-    }
 
     fun result(layout: PresentationNode): PresentationBuildResult =
         PresentationBuildResult(

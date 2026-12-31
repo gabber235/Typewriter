@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.minecraft.player.CanMove
@@ -12,6 +13,9 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -40,3 +44,7 @@ class ApplyVelocityActionEntry(
 
 @Rule
 suspend fun Triggered<ApplyVelocityActionEntry>.push(player: CanMove) = conclude(player.push(velocity()))
+
+object ApplyVelocityActionEntryAbout : Authoring {
+    val about = ApplyVelocityActionEntryDefinition.about { summary(velocity.input.formulaSource()) }
+}

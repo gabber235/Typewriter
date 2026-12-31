@@ -74,7 +74,7 @@ fun ResourceDisplayScope.defaultIcon(): Expr<Icon, Handled> = type.display.icon
  * ```kotlin
  * object BookItemPresentation : Authoring {
  *     val item = BookDefinition.presentation {
- *         text(appearance.label)
+ *         text(appearance.name)
  *     }
  * }
  * ```

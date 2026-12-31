@@ -162,7 +162,8 @@ final class _PortablePositioned extends StatelessWidget {
         child: PortablePresentationNodeRenderer(
           node: child.child,
           scope: scope,
-          fillAvailableSpace: true,
+          // It takes the height of what it holds when nothing else gives one.
+          fillAvailableSpace: height != null || (top != null && bottom != null),
         ),
       );
     } on PresentationValueFailure catch (failure) {

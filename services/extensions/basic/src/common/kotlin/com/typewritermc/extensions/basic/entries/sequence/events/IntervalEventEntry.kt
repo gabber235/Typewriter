@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.events
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.Changing
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.Linking
@@ -11,6 +12,8 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
+import com.typewritermc.expression.shortcuts.plus
+import com.typewritermc.expression.toText
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscription
 import com.typewritermc.formula.DynamicProvider
@@ -19,6 +22,8 @@ import com.typewritermc.formula.TypewriterDynamicProvider
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -73,3 +78,7 @@ object IntervalChains : DynamicProvider {
 }
 
 const val INTERVAL_EVENT_ENTRY_TYPE_ID = "6bbaf8ac6ffc422abe9f7ec18dc8258a"
+
+object IntervalEventEntryAbout : Authoring {
+    val about = IntervalEventEntryDefinition.about { summary(expressions.interval.toText() + " ticks") }
+}

@@ -17,8 +17,16 @@ fun PresentationDescriptor.Companion.of(
     target: PresentationTarget,
     roles: Set<PresentationRole>,
     priority: Int,
+    pieces: Boolean = false,
 ): PresentationDescriptor =
-    PresentationDescriptor(id = id, owner = owner, target = target, roles = roles.sortedBy { it.kind.ordinal }, priority = priority)
+    PresentationDescriptor(
+        id = id,
+        owner = owner,
+        target = target,
+        roles = roles.sortedBy { it.kind.ordinal },
+        priority = priority,
+        pieces = pieces,
+    )
 
 /** Checks the identity and roles a generated provider declared; selection and fallbacks rely on them. */
 fun PresentationDescriptor.requireValid(): PresentationDescriptor =
