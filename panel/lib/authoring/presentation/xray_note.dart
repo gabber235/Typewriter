@@ -174,7 +174,24 @@ class _Lines extends Flex {
     crossAxisAlignment: crossAxisAlignment,
     mainAxisSize: mainAxisSize,
     textDirection: getEffectiveTextDirection(context),
+    around: _aroundIn(context),
   );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLines renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.around = _aroundIn(context);
+  }
+
+  static EdgeInsets _aroundIn(BuildContext context) {
+    final spacing = context.spacing;
+    return EdgeInsets.fromLTRB(
+      spacing.space3,
+      3,
+      spacing.space3,
+      spacing.space2,
+    );
+  }
 }
 
 class _RenderLines extends RenderFlex {
@@ -183,10 +200,18 @@ class _RenderLines extends RenderFlex {
     required super.crossAxisAlignment,
     required super.mainAxisSize,
     required super.textDirection,
-  });
+    required EdgeInsets around,
+  }) : _around = around;
 
-  /// How far the film goes on around the words, and how softly it ends.
-  static const _around = EdgeInsets.fromLTRB(12, 3, 12, 8);
+  /// How far the film goes on around the words.
+  EdgeInsets _around;
+  set around(EdgeInsets around) {
+    if (around == _around) return;
+    _around = around;
+    markNeedsPaint();
+  }
+
+  /// How softly the film ends.
   static const _soft = 6.0;
 
   /// How fast the film rounds off from the end of a long line to a short one.
