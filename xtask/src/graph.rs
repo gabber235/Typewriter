@@ -1037,12 +1037,12 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
             command
         }
         Run::Native { .. } => {
-            let mut command = Command::new(std::env::current_exe()?);
+            let mut command = Command::new(process::this_program()?);
             command.args(["step", step.name]).current_dir(&ctx.root);
             command
         }
         Run::Generate(generators) => {
-            let mut command = Command::new(std::env::current_exe()?);
+            let mut command = Command::new(process::this_program()?);
             command
                 .args(["step", step.name])
                 .args(generators)

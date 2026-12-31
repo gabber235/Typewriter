@@ -57,10 +57,10 @@ pub(super) struct Used {
 const TURNS: usize = 10;
 /// With fewer, the next one may well take more than any of them.
 const FEW_TURNS: usize = 3;
-/// The room above the largest turn, in percent, with enough turns and with few.
+/// The room above the memory those turns took, in percent, with enough turns and with few.
 const MARGIN: u64 = 15;
 const WIDE_MARGIN: u64 = 50;
-/// The most room above the largest turn: a large run varies less for its size than a small one.
+/// The most of that room: a large run varies less for its size than a small one.
 const MOST_MARGIN_MB: u64 = 2 * 1024;
 /// The least a run is taken for: reading once a second can miss a short peak.
 const LEAST_MB: u64 = 512;
@@ -76,10 +76,19 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
         .filter(|turn| turn.name == name && turn.used.is_some())
         .collect();
     let last = turns.split_off(turns.len().saturating_sub(TURNS));
-    let memory_mb = last
+    let mut memory: Vec<u64> = last
         .iter()
         .filter_map(|it| Some(it.used?.memory_mb))
-        .max()?;
+        .collect();
+    memory.sort_unstable();
+    let largest = memory.pop()?;
+    // One turn far above all others would make the next ten wait for memory they do not take. What the
+    // machine always keeps free covers the next such turn.
+    let memory_mb = if last.len() < FEW_TURNS {
+        largest
+    } else {
+        memory.pop().unwrap_or(largest)
+    };
     let margin = if last.len() < FEW_TURNS {
         WIDE_MARGIN
     } else {
@@ -569,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_needs_the_most_memory_it_took_and_the_cores_it_usually_keeps_busy() {
+    fn a_run_needs_the_memory_it_takes_at_most_and_the_cores_it_usually_keeps_busy() {
         let dir = tempfile::tempdir().unwrap();
         let history = dir.path().join("heavy.jsonl");
         let add = |turn: Turn| turn.append(&history).unwrap();
@@ -590,8 +599,13 @@ mod tests {
         add(turn("it", true, 90, 1000, 16));
         add(turn("it", true, 70, 1000, 3));
         add(turn("it", false, 5, 2000, 1));
+        add(turn("it", true, 65, 9000, 4));
         let often = need(&history, "it").unwrap();
-        assert_eq!((often.memory_mb, often.cores), (2300, 4));
+        assert_eq!(
+            (often.memory_mb, often.cores),
+            (2300, 4),
+            "one turn far above the others does not count"
+        );
         assert_eq!(
             often.millis,
             Some((60_000, 90_000)),

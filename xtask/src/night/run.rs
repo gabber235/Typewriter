@@ -104,7 +104,7 @@ fn run_in_private(ctx: &Context, suite: Suite) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
     let log = File::create(logs.join(format!("night-{}.log", suite.name())))?;
-    let mut command = Command::new(std::env::current_exe()?);
+    let mut command = Command::new(process::this_program()?);
     command
         .args(["e2e", suite.name()])
         .current_dir(&ctx.root)
