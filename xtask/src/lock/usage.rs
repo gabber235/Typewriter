@@ -125,10 +125,12 @@ fn need_after(turns: &[&Turn], margin: u64) -> Option<Need> {
     let mut cores: Vec<u64> = whole.iter().filter_map(|it| Some(it.used?.cores)).collect();
     cores.sort_unstable();
     let millis = || whole.iter().map(|it| it.held_millis);
+    let memory_mb = (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB))
+        .max(uncovered_mb)
+        .max(LEAST_MB);
     Some(Need {
-        memory_mb: (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB))
-            .max(uncovered_mb)
-            .max(LEAST_MB),
+        memory_mb,
+        peak_mb: largest.max(memory_mb),
         // The least, so nobody counts on more of a daemon than it takes over.
         daemon_mb: last
             .iter()
@@ -712,8 +714,8 @@ mod tests {
         add(turn("it", true, 65, 8000, 4));
         let often = need(&history, "it").unwrap();
         assert_eq!(
-            (often.memory_mb, often.cores),
-            (2300, 4),
+            (often.memory_mb, often.peak_mb, often.cores),
+            (2300, 8000, 4),
             "what the machine keeps free covers one turn far above the others"
         );
         for _ in 0..8 {

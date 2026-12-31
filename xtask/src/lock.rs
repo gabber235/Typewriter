@@ -276,9 +276,13 @@ fn who_starts(
     let needs: Vec<_> = free
         .iter()
         .map(|at| {
-            line[*at].as_ref().map(|it| Need {
-                memory_mb: it.need.memory_mb - it.need.daemon_mb.min(idle).min(it.need.memory_mb),
-                ..it.need
+            line[*at].as_ref().map(|it| {
+                let there = it.need.daemon_mb.min(idle);
+                Need {
+                    memory_mb: it.need.memory_mb.saturating_sub(there),
+                    peak_mb: it.need.peak_mb.saturating_sub(there),
+                    ..it.need
+                }
             })
         })
         .collect();
@@ -762,6 +766,7 @@ mod tests {
         };
         let need = Need {
             memory_mb: 1_000,
+            peak_mb: 1_000,
             daemon_mb: 0,
             cores: 1,
             millis: None,

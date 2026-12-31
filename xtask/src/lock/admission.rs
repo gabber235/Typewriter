@@ -24,8 +24,8 @@ const LIGHT: u64 = 4;
 /// start beside them.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 
-/// What stays free when the first waited longer than that and starts beside others. Less than
-/// [`KEPT_FREE_MB`], or a large run waits until nothing else runs here at all.
+/// What stays free when the first waited longer than that and starts beside others, even when all of them
+/// reach their peak together. With [`KEPT_FREE_MB`] a large run waits until nothing else runs here.
 const LEAST_FREE_MB: u64 = 2 * 1024;
 
 /// What a run takes, from its earlier turns. Memory is a promise, since a machine without any stops. Cores
@@ -33,6 +33,9 @@ const LEAST_FREE_MB: u64 = 2 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Need {
     pub memory_mb: u64,
+    /// The most it took in one of those turns, which [`KEPT_FREE_MB`] covers where `memory_mb` does not.
+    #[serde(default)]
+    pub peak_mb: u64,
     /// How much of that a Gradle daemon holds, which may be there already.
     #[serde(default)]
     pub daemon_mb: u64,
@@ -44,8 +47,10 @@ pub struct Need {
 impl Need {
     /// What a run is taken for until it was measured once.
     pub fn assumed(machine: &Machine) -> Self {
+        let memory_mb = ASSUMED_MB.min(machine.total_mb / 4);
         Self {
-            memory_mb: ASSUMED_MB.min(machine.total_mb / 4),
+            memory_mb,
+            peak_mb: memory_mb,
             daemon_mb: 0,
             cores: machine.cores / LIGHT,
             millis: None,
@@ -76,6 +81,12 @@ impl Started {
         self.need.memory_mb.saturating_sub(self.holds_mb)
     }
 
+    /// What it may still take when it goes as far as it ever did.
+    fn grows_to_its_peak_mb(&self) -> u64 {
+        let peak_mb = self.need.peak_mb.max(self.need.memory_mb);
+        peak_mb.saturating_sub(self.holds_mb)
+    }
+
     /// Whether it passed a first that has `waited` this long after that one lost its patience.
     fn came_after_patience(&self, waited: Duration) -> bool {
         waited
@@ -101,10 +112,10 @@ pub fn next(
 ) -> Option<usize> {
     let front = (*line.first()?)?;
     let patient = waited < PATIENCE;
-    if fits(front, running, machine) || !patient && fits_tightly(front, running, machine) {
+    if starts(front, patient, running, machine) {
         return Some(0);
     }
-    let soonest = soonest_start(front, running, machine);
+    let soonest = soonest_start(front, patient, running, machine);
     line.iter().enumerate().skip(1).find_map(|(at, need)| {
         let need = (*need)?;
         let costs_nothing = need.millis.is_some_and(|(_, longest)| longest <= soonest)
@@ -126,12 +137,17 @@ fn fits(need: Need, running: &[Started], machine: &Machine) -> bool {
         && (alone || cores_for(need.cores, busy, machine))
 }
 
-/// Whether `need` has room beside `running` when each takes all it may, with less left over than usual.
-fn fits_tightly(need: Need, running: &[Started], machine: &Machine) -> bool {
-    let spoken_for: u64 = running.iter().map(Started::grows_mb).sum();
+/// Whether the first in line may start. One that is no longer `patient` also starts with less left over, as
+/// long as everybody can reach their peak.
+fn starts(front: Need, patient: bool, running: &[Started], machine: &Machine) -> bool {
+    let grows: u64 = running.iter().map(Started::grows_to_its_peak_mb).sum();
     let busy: u64 = running.iter().map(|it| it.need.cores).sum();
-    machine.available_mb >= LEAST_FREE_MB + spoken_for + need.memory_mb
-        && cores_for(need.cores, busy, machine)
+    let peak_mb = front.peak_mb.max(front.memory_mb);
+    fits(front, running, machine)
+        || !patient
+            && !running.is_empty()
+            && machine.available_mb >= LEAST_FREE_MB + grows + peak_mb
+            && cores_for(front.cores, busy, machine)
 }
 
 /// Whether `front` can still start beside `other`, and beside everyone else who passed it after it lost its
@@ -156,7 +172,7 @@ fn leaves_room(
         available_mb: machine.available_mb + freed,
         ..*machine
     };
-    fits_tightly(front, &beside, &after)
+    starts(front, false, &beside, &after)
 }
 
 /// Whether a run that keeps `wants` cores busy may join `busy` ones. Work waits on disks and on itself, so
@@ -176,13 +192,13 @@ fn fits_together(front: Need, other: Need, running: &[Started], machine: &Machin
 
 /// The soonest `front` can start, in milliseconds from now, as the runs before it end. 0 when nobody can
 /// tell, so nothing passes it on a guess.
-fn soonest_start(front: Need, running: &[Started], machine: &Machine) -> u64 {
+fn soonest_start(front: Need, patient: bool, running: &[Started], machine: &Machine) -> u64 {
     let mut left: Vec<Started> = running.to_vec();
     let mut machine = *machine;
     left.sort_by_key(|it| std::cmp::Reverse(it.ends_after()));
     while let Some(over) = left.pop() {
         machine.available_mb += over.holds_mb;
-        if fits(front, &left, &machine) {
+        if starts(front, patient, &left, &machine) {
             return over.ends_after();
         }
     }
@@ -213,6 +229,7 @@ mod tests {
     fn need(gb: u64, cores: u64, minutes: Option<(u64, u64)>) -> Need {
         Need {
             memory_mb: gb * GB,
+            peak_mb: gb * GB,
             daemon_mb: 0,
             cores,
             millis: minutes.map(|(a, b)| (a * 60_000, b * 60_000)),
@@ -323,16 +340,36 @@ mod tests {
     }
 
     #[test]
-    fn the_first_never_starts_beside_others_without_the_memory_all_of_them_may_take() {
-        let first = [Some(need(12, 4, None))];
-        let growing = [started(need(4, 1, None), 1, 0)];
+    fn the_first_never_starts_beside_others_unless_all_of_them_can_reach_their_peak() {
+        let peak = |gb: u64, need: Need| Need {
+            peak_mb: gb * GB,
+            ..need
+        };
+        let first = [Some(peak(14, need(12, 4, None)))];
+        let growing = [started(peak(7, need(4, 1, None)), 1, 0)];
         let starts = |available| super::next(&first, PATIENCE, &growing, &machine(available));
-        assert_eq!(starts(17), Some(0));
-        assert_eq!(starts(16), None);
+        assert_eq!(starts(22), Some(0));
         assert_eq!(
-            next(&first, &growing, &machine(17)),
-            None,
-            "it only just came"
+            starts(21),
+            Some(0),
+            "6 GB stay free after what they usually take"
+        );
+        assert_eq!(starts(20), None);
+        let far = [Some(peak(18, need(12, 4, None)))];
+        assert_eq!(super::next(&far, PATIENCE, &growing, &machine(20)), None);
+        assert_eq!(super::next(&first, PATIENCE, &[], &machine(11)), None);
+    }
+
+    #[test]
+    fn nobody_passes_in_time_a_first_that_could_start_beside_the_others_sooner() {
+        let first = need(20, 4, None);
+        let old = started(need(10, 4, Some((12, 12))), 10, 10);
+        let passed = started(need(2, 1, Some((30, 30))), 2, 0);
+        let late = need(4, 1, Some((25, 25)));
+        let line = [Some(first), Some(late)];
+        assert_eq!(
+            super::next(&line, PATIENCE, &[old, passed], &machine(14)),
+            None
         );
     }
 
@@ -347,9 +384,11 @@ mod tests {
             1_u64..20,
             1_u64..=16,
             prop::option::of((0_u64..20, 0_u64..20)),
+            0_u64..6,
         )
-            .prop_map(|(gb, cores, minutes)| {
-                need(gb, cores, minutes.map(|(a, b)| (a.min(b), a.max(b))))
+            .prop_map(|(gb, cores, minutes, above)| Need {
+                peak_mb: (gb + above) * GB,
+                ..need(gb, cores, minutes.map(|(a, b)| (a.min(b), a.max(b))))
             })
     }
 
@@ -383,7 +422,7 @@ mod tests {
             let grown: u64 = running.iter().map(Started::grows_mb).sum();
             prop_assert!(machine.available_mb >= grown + chosen.memory_mb + KEPT_FREE_MB);
             if at > 0 {
-                let before = soonest_start(line[0], &running, &machine);
+                let before = soonest_start(line[0], true, &running, &machine);
                 let mut with = running.clone();
                 with.push(Started {
                     // It takes as long as it can and holds what it needs from the start.
@@ -392,41 +431,87 @@ mod tests {
                     since_millis: 0,
                 });
                 let after = Machine { available_mb: machine.available_mb - chosen.memory_mb, ..machine };
-                let moved = soonest_start(line[0], &with, &after);
+                let moved = soonest_start(line[0], true, &with, &after);
                 prop_assert!(moved <= before || fits_together(line[0], chosen, &running, &machine));
             }
         }
 
-        /// However many runs pass, the first starts once those from before it lost its patience are over.
         #[test]
-        fn whoever_passes_a_first_that_waited_long_leaves_it_room(
-            line in prop::collection::vec(any_need(), 2..6),
+        fn a_first_that_waited_long_starts_only_with_room_for_the_usual_or_for_every_peak(
+            front in any_need(),
             running in prop::collection::vec((any_need(), 0_u64..20), 1..4),
-            waited in 5_u64..20,
         ) {
             let running: Vec<Started> = running
                 .into_iter()
                 .map(|(need, minutes)| Started { need, holds_mb: need.memory_mb / 2, since_millis: minutes * 60_000 })
                 .collect();
             let held: u64 = running.iter().map(|it| it.holds_mb).sum();
-            let machine = Machine { total_mb: 32 * GB, available_mb: (26 * GB).saturating_sub(held), cores: 16 };
-            let waiting: Vec<Option<Need>> = line.iter().copied().map(Some).collect();
-            let waited = Duration::from_secs(waited * 60);
-            let Some(at) = super::next(&waiting, waited, &running, &machine) else { return Ok(()) };
-            let grown: u64 = running.iter().map(Started::grows_mb).sum();
-            prop_assert!(machine.available_mb >= grown + line[at].memory_mb + LEAST_FREE_MB);
-            let over_in_time = line[at].millis.is_some_and(|(_, longest)| {
-                longest <= soonest_start(line[0], &running, &machine)
-            });
-            if at == 0 || over_in_time {
+            let machine = Machine { total_mb: 32 * GB, available_mb: (30 * GB).saturating_sub(held), cores: 16 };
+            if super::next(&[Some(front)], PATIENCE, &running, &machine).is_none() {
                 return Ok(());
             }
-            let (mut beside, before): (Vec<Started>, Vec<Started>) =
-                running.iter().partition(|it| it.came_after_patience(waited));
-            beside.push(Started { need: line[at], holds_mb: 0, since_millis: 0 });
-            let freed: u64 = before.iter().map(|it| it.holds_mb).sum();
-            let after = Machine { available_mb: machine.available_mb + freed, ..machine };
-            prop_assert_eq!(super::next(&waiting[..1], waited, &beside, &after), Some(0));
+            let usual: u64 = running.iter().map(|it| it.need.memory_mb - it.holds_mb).sum();
+            let peaks: u64 = running.iter().map(|it| it.need.peak_mb - it.holds_mb).sum();
+            prop_assert!(
+                machine.available_mb >= usual + front.memory_mb + KEPT_FREE_MB
+                    || machine.available_mb >= peaks + front.peak_mb + LEAST_FREE_MB
+            );
+        }
+
+        /// Minute by minute, with new runs behind it all the time, that take what they said for as long as
+        /// they said.
+        #[test]
+        fn however_many_pass_the_first_starts_once_the_runs_from_before_are_over(
+            front in any_need(),
+            before in prop::collection::vec((any_need(), 1_u64..20), 1..4),
+            others in prop::collection::vec((any_need(), 1_u64..20), 40),
+        ) {
+            struct Run {
+                need: Need,
+                from: u64,
+                until: u64,
+                before: bool,
+            }
+            let run = |(need, minutes): (Need, u64), from, before| {
+                let millis = need.millis.map(|(a, b)| (a.max(60_000), b.max(60_000)));
+                let lasts = millis.map_or(minutes, |(a, b)| (minutes * 60_000).clamp(a, b) / 60_000);
+                Run { need: Need { millis, ..need }, from, until: from + lasts, before }
+            };
+            let mut running: Vec<Run> = before.into_iter().map(|it| run(it, 0, true)).collect();
+            let all_over = running.iter().map(|it| it.until).max().unwrap_or(0);
+            let mut others = others.into_iter().peekable();
+            for minute in 0..=all_over {
+                running.retain(|it| it.until > minute);
+                loop {
+                    let started: Vec<Started> = running
+                        .iter()
+                        .map(|it| Started {
+                            need: it.need,
+                            holds_mb: if it.from == minute { 0 } else { it.need.memory_mb },
+                            // Those from before began just before the first lost its patience.
+                            since_millis: (minute - it.from) * 60_000 + u64::from(it.before),
+                        })
+                        .collect();
+                    let held: u64 = started.iter().map(|it| it.holds_mb).sum();
+                    let machine = Machine { total_mb: 32 * GB, available_mb: (26 * GB).saturating_sub(held), cores: 16 };
+                    let other = others.peek().map(|it| run(*it, minute, false));
+                    let line: Vec<_> = std::iter::once(front)
+                        .chain(other.iter().map(|it| it.need))
+                        .map(Some)
+                        .collect();
+                    let waited = PATIENCE + Duration::from_secs(minute * 60);
+                    let next = super::next(&line, waited, &started, &machine);
+                    if next == Some(0) {
+                        return Ok(());
+                    }
+                    others.next();
+                    match next {
+                        Some(_) => running.extend(other),
+                        None => break,
+                    }
+                }
+            }
+            prop_assert!(false, "it still waits after {all_over} minutes");
         }
     }
 }
