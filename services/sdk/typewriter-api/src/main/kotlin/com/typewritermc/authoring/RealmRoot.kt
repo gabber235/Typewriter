@@ -38,6 +38,19 @@ data class RealmRoot(
  * The realm creates one instance of every concrete section type on start, so an extension adds a top level area by
  * declaring a concrete, non generic section type with the link field of its members. Section types must not declare
  * type parameters, because the realm could not choose their arguments.
+ *
+ * A section stands in the sidebar of the panel when it has a page, which is a presentation with the role `WORKSPACE`:
+ *
+ * ```kotlin
+ * object QuestBoardPage : Authoring {
+ *     val questBoardView =
+ *         QuestBoardDefinition.presentation(roles = setOf(PresentationRole.WORKSPACE)) {
+ *             quests { list() }
+ *         }
+ * }
+ * ```
+ *
+ * Without one the section is internal: the sidebar leaves it out, while what it holds works like anything else.
  */
 @TypewriterRecordContract
 interface RealmSection : Resource
@@ -53,12 +66,13 @@ interface RealmSectionsContract : Owning {
 
 const val REALM_SECTIONS_RELATION_ID = "da73861f6cae48bd8df1c834be4bff65"
 
-/** The shell sidebar: every section of the realm, each opening its own workspace. Sections are never unlinked. */
+/** The shell sidebar: every section of the realm that has a workspace, which it opens. Sections are never unlinked. */
 object RealmNavigator : Authoring {
     val realmRootView =
         RealmRootDefinition.presentation(roles = setOf(PresentationRole.NAVIGATOR)) {
             sections {
                 readOnly(true)
+                onlyWithWorkspace()
                 list()
             }
         }

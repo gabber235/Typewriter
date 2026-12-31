@@ -97,11 +97,12 @@ val CorePlacesTest by testSuite {
         }
     }
 
-    test("the realm navigator lists the sections of the root without letting anyone unlink them") {
+    test("the realm navigator lists the sections with a workspace without letting anyone unlink them") {
         val layout = assembly.material(RealmRootDefinition.id, PresentationRole.NAVIGATOR).layout
         val node = layout.allNodes().single { it.element is PresentationElement.ResourcesWrapper }
         node.resourcesElement().layout shouldBe ResourcesLayout.LIST
         node.properties.readOnly shouldBe true
+        node.resourcesElement().onlyWithWorkspace shouldBe true
     }
 
     test("the library workspace shows every book as a card") {
@@ -109,6 +110,7 @@ val CorePlacesTest by testSuite {
 
         books.control.binding.path.segments shouldBe listOf(PathSegment.createField(name = "books"))
         books.layout.shouldBeInstanceOf<ResourcesLayout.GridWrapper>()
+        books.onlyWithWorkspace shouldBe false
         assembly
             .material(BookDefinition.id, PresentationRole.ITEM)
             .layout

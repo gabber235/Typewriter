@@ -18,9 +18,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     if (host == null) {
       return _diagnostic("The resources binding is unavailable");
     }
-    final projection = host.projectResources(
-      element.control.binding,
-      context: childScope.invocation,
+    final projection = _shownBy(
+      element,
+      host.projectResources(
+        element.control.binding,
+        context: childScope.invocation,
+      ),
+      childScope,
     );
     if (projection.problem case final message?) return _diagnostic(message);
     final members = _orderedMembers(element, projection.members, childScope);
@@ -55,7 +59,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           value,
           projection,
           view,
-          (shown) => _orderedMembers(element, shown.members, childScope),
+          (shown) => _orderedMembers(
+            element,
+            _shownBy(element, shown, childScope).members,
+            childScope,
+          ),
           element.control.binding,
           host,
         ),
@@ -73,6 +81,35 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     return PortableResourcesInteractionScope.maybeOf(context)
             ?.layoutBuilder(context, view, layout) ??
         layout;
+  }
+
+  /// [projection] without the members [element] leaves out, and without the
+  /// edges that would lead to them.
+  PortableResourcesProjection _shownBy(
+    skir.ResourcesElement element,
+    PortableResourcesProjection projection,
+    PortablePresentationScope scope,
+  ) {
+    if (!element.onlyWithWorkspace) return projection;
+    final members = [
+      for (final member in projection.members)
+        if (scope.catalog?.shows(
+              element,
+              member.resourceProjection.configuration,
+            ) ??
+            false)
+          member,
+    ];
+    final shown = {for (final member in members) member.resource};
+    return PortableResourcesProjection(
+      members: members,
+      edges: [
+        for (final edge in projection.edges)
+          if (shown.contains(edge.source) && shown.contains(edge.target)) edge,
+      ],
+      timeline: projection.timeline,
+      problem: projection.problem,
+    );
   }
 
   /// Members sorted by the element's order key in `value.compare` order,

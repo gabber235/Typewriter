@@ -212,8 +212,8 @@ final class CatalogFacts {
         ...document.relations.ownerPath(resource).owners,
       ];
       if (section == resource) {
-        return "$subject is only a name in the sidebar of the Realm. No layout says "
-            "how its page looks, so opening it leads to the home page.";
+        return "$subject is a part of the Realm that has no page, so the sidebar "
+            "leaves it out and there is no place to look at it.";
       }
       final name = catalog.typeDefinitionName(
         document.resource(section)!.configuration.definition,

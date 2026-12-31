@@ -98,7 +98,9 @@ sealed class SurfaceSketch with _$SurfaceSketch {
           path: shown.control.binding.path,
         ),
       ))
-        if (document.resource(id) case final record?) (id: id, record: record),
+        if (document.resource(id) case final record?
+            when catalog.shows(shown, record.configuration))
+          (id: id, record: record),
     ];
     SketchMark markOf(skir.ResourceId id, skir.AuthoringRecord record) =>
         SketchMark(
