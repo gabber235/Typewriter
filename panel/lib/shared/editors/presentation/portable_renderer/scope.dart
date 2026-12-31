@@ -400,7 +400,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     return record == null
         ? null
         : checked.positionAt(
-            record.configuration,
+            checked.heldBy(at.resource, record.configuration),
             at.path,
             skir.DataValue.createRecord(fields: record.fields),
           );
@@ -963,17 +963,6 @@ extension _PortableNamedIdentity on skir.DataValue? {
       actualType: current.value.actualType,
       payload: current.value.payload.preservingNamedIdentity(payload),
     );
-  }
-}
-
-/// What a value is once it is there.
-extension PortableNullableTypeUse on skir.TypeUse? {
-  skir.TypeUse? get withoutNullableWrappers {
-    var current = this;
-    while (current is skir.TypeUse_nullableWrapper) {
-      current = current.value.value;
-    }
-    return current;
   }
 }
 

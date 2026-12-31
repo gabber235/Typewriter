@@ -29,6 +29,7 @@ export "skirout/editor/v1/collection.dart";
 export "skirout/editor/v1/compilation_root.dart";
 export "skirout/editor/v1/compiled_content.dart";
 export "skirout/editor/v1/consequence.dart";
+export "skirout/editor/v1/content_types.dart";
 export "skirout/editor/v1/diagnostic.dart";
 export "skirout/editor/v1/event.dart";
 export "skirout/editor/v1/evidence.dart";

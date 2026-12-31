@@ -72,6 +72,55 @@ extension BookUses on PortableAuthoringView {
           ?.authoredLink
           ?.endpoint;
 
+  /// The entry of its book that a use fills in with the value [at], or null when
+  /// [at] is no such value. An outlet is no such entry: a use gives it links.
+  skir.ResourceId? filledEntryAt(
+    skir.ValueLocation at,
+    CheckedEditorCatalog catalog,
+  ) {
+    if (at.path.segments.toList(growable: false)
+        case [
+          skir.PathSegment_fieldWrapper(value: final first),
+          skir.PathSegment_fieldWrapper(value: final second),
+          ...,
+        ]
+        when first.name == "values" && isUse(at.resource, catalog)) {
+      final entry = skir.ResourceId(value: second.name);
+      return isOutlet(entry, catalog) ? null : entry;
+    }
+    return null;
+  }
+
+  /// Where the book of a use lets it fill in the value [at], or null when [at]
+  /// is no such value or the book does not let it.
+  skir.ValueLocation? letInAt(
+    skir.ValueLocation at,
+    CheckedEditorCatalog catalog,
+  ) {
+    final entry = filledEntryAt(at, catalog);
+    final book = entry == null ? null : bookOfUse(at.resource, catalog);
+    if (book == null) return null;
+    final setting = catalog.snapshot.reuse.setting.field;
+    final filled = resource(book)
+        ?.authoredField(setting)
+        ?.authoredField("filled")
+        ?.authoredItems;
+    for (final item in filled ?? const <skir.ListItem>[]) {
+      final lets = item.value.authoredField("entry")?.authoredLink?.target;
+      if (lets?.resource != entry) continue;
+      return skir.ValueLocation(
+        resource: book,
+        path: skir.ValuePath(
+          segments: [
+            ...editorRootPath.field(setting).field("filled").segments,
+            skir.PathSegment.createItem(id: item.id),
+          ],
+        ),
+      );
+    }
+    return null;
+  }
+
   /// The inlets of the book that [use] is a use of.
   List<skir.ResourceId> inletsOf(
     skir.ResourceId use,
@@ -228,18 +277,7 @@ extension UsesOfBook on AuthoringDocument {
       name: title[0].toLowerCase() + title.substring(1),
       type: skir.TypeUse.createNamed(
         definition: reuse.used,
-        arguments: [
-          skir.TypeUse.createNamed(
-            definition: skir.TypeDefinitionId(
-              typeId: skir.TypeId.createContent(
-                resource: book,
-                key: skir.ContentKey.wrapDerived(reuse.inUse),
-              ),
-              revision: 1,
-            ),
-            arguments: const [],
-          ),
-        ],
+        arguments: [derivedType(book, reuse.inUse)],
       ),
     );
   }
@@ -257,6 +295,11 @@ extension UsesOfBook on AuthoringDocument {
           value,
         _ => null,
       };
+
+  /// Whether a use of [book] may leave the field [entry] open, so that what
+  /// [book] itself says counts there.
+  bool mayLeaveToBook(skir.ResourceId entry, {required skir.ResourceId book}) =>
+      _fieldsOfUses(book)[entry] == false;
 
   /// Which uses of the books [of] need a look once this has become [after],
   /// each with why. Without [of] that is asked for every book.

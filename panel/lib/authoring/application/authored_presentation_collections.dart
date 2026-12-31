@@ -121,11 +121,12 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
     final resources = (among ?? observation.resources.keys).toList()
       ..sort((left, right) => left.value.compareTo(right.value));
     for (final resource in resources) {
-      final record = observation.resource(resource);
+      final record = observation.resource(resource)?.heldBy(resource, checked);
       if (record == null) continue;
       if (!checked.matchesNamedTemplate(record.configuration, projected.root)) {
         continue;
       }
+      _show(resource, record);
       final row = _projectionRow(definition, projected, record, checked);
       if (row == null) {
         return PortableCollectionProjection(
