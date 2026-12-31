@@ -1,183 +1,343 @@
-//! What the night says in Discord: nothing on a good night, and else each break in words complete enough
-//! to hand to an agent.
+//! Discord gets a short report followed by one block to copy. A good night stays quiet.
 
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use super::history::{ListChange, Sections};
-use super::incident::{Cause, Incident, Merge, Sighting};
+use super::incident::{Cause, Incident, Section, Sighting};
 
-/// Discord refuses a longer message.
-const LONGEST: usize = 2_000;
-/// How much of a failure's own words fits beside the rest.
-const EXCERPT: usize = 240;
+// All text displays share one limit. Count UTF-16 units so a supplementary character always fits.
+// https://docs.discord.com/developers/components/reference#text-display
+const LIMIT: usize = 4000;
 
-/// The message of `night`, or none when nothing broke, nothing was repaired and nobody has to decide
-/// anything. `before` are the sections of the night before, to notice one that is missing.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Failed,
+    Incomplete,
+    Timeout,
+    Intermittent,
+    Review,
+    Fixed,
+}
+
+impl Kind {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Failed => "Failed",
+            Self::Incomplete => "Did not finish",
+            Self::Timeout => "Timed out",
+            Self::Intermittent => "Intermittent failures",
+            Self::Review => "Short list",
+            Self::Fixed => "Fixed",
+        }
+    }
+}
+
+struct Finding {
+    kind: Kind,
+    line: String,
+    detail: String,
+}
+
 pub fn message(
     night: Date,
     sections: &Sections,
     before: &Sections,
     incidents: &[Incident],
     list: &ListChange,
+    run: Option<&str>,
 ) -> Option<Value> {
-    let new: Vec<&Incident> = incidents
-        .iter()
-        .filter(|it| it.found == night && it.cause != Cause::Fix)
-        .collect();
-    let mut parts = Vec::new();
-    for (section, facts) in sections {
-        if let Some(trouble) = &facts.trouble {
-            parts.push(format!(
-                "**The {} part did not finish**, so its tests prove nothing tonight: {}",
-                section.name(),
-                excerpt(trouble)
-            ));
+    let mut findings = Vec::new();
+    for (&section, facts) in sections {
+        let Some(reason) = &facts.trouble else {
+            continue;
+        };
+        let (line, detail) = match section {
+            Section::JourneysGame if reason.starts_with("oldest-paper") => {
+                let passed = facts
+                    .units
+                    .values()
+                    .flat_map(|u| u.tests.values())
+                    .filter(|test| test.failure.is_none())
+                    .count();
+                let mut line = "The oldest Paper check".to_owned();
+                if passed > 0 {
+                    let noun = if passed == 1 { "test" } else { "tests" };
+                    line.push_str(&format!(". {passed} game {noun} passed."));
+                }
+                (line, "Check oldest-paper in journeys-game.".to_owned())
+            }
+            Section::Desktop if reason.contains("wrote no") => (
+                "Desktop app (no report)".to_owned(),
+                "The desktop job wrote no report.".to_owned(),
+            ),
+            _ => (
+                label(section).to_owned(),
+                format!("The {} job stopped early.", section.name()),
+            ),
+        };
+        findings.push(Finding {
+            kind: Kind::Incomplete,
+            line,
+            detail,
+        });
+    }
+    for &section in before.keys().filter(|key| !sections.contains_key(key)) {
+        findings.push(Finding {
+            kind: Kind::Incomplete,
+            line: format!("{}. No results.", label(section)),
+            detail: format!("Check why {} returned no results.", section.name()),
+        });
+    }
+    for item in incidents.iter().filter(|i| i.cause != Cause::Fix) {
+        if item.fixed.as_ref().is_some_and(|fix| fix.on == night) {
+            findings.push(Finding {
+                kind: Kind::Fixed,
+                line: format!("{} ({})", subject(item), item.id),
+                detail: String::new(),
+            });
+        } else if item.found == night {
+            findings.push(failure(item));
         }
     }
-    for section in before.keys().filter(|it| !sections.contains_key(it)) {
-        parts.push(format!(
-            "**The {} part did not run.** Look at its job on GitHub.",
-            section.name()
-        ));
+    for complaint in &list.complaints {
+        findings.push(Finding {
+            kind: Kind::Review,
+            line: review(complaint),
+            detail: complaint.clone(),
+        });
     }
-    parts.extend(new.iter().map(|incident| broken(incident)));
-    parts.extend(
-        list.complaints
-            .iter()
-            .map(|it| format!("**The short list needs a person:** {it}.")),
-    );
-    parts.extend(
-        incidents
-            .iter()
-            .filter(|it| it.cause != Cause::Fix)
-            .filter(|it| it.fixed.as_ref().is_some_and(|fixed| fixed.on == night))
-            .map(repaired),
-    );
-    if parts.is_empty() {
-        return None;
-    }
-    let title = match new.len() {
-        0 => format!("Night of {night}"),
-        1 => format!("Night of {night}: 1 thing broke"),
-        many => format!("Night of {night}: {many} things broke"),
-    };
-    // A test's name can hold an `@`, which must not call anybody.
-    Some(json!({
-        "content": fitting(&title, &parts),
-        "allowed_mentions": { "parse": [] },
-    }))
+    findings.sort_by_key(|item| item.kind);
+    let commit = sections.values().next().map(|facts| facts.commit.as_str());
+    render(night, &findings, run, commit)
 }
 
-fn fitting(title: &str, parts: &[String]) -> String {
-    let mut text = format!("**{title}**");
-    for (index, part) in parts.iter().enumerate() {
-        let rest = parts.len() - index;
-        let more =
-            format!("\n\nAnd {rest} more, in `incidents.json` on the `test-history` branch.");
-        let last = if rest == 1 { 0 } else { more.chars().count() };
-        if text.chars().count() + part.chars().count() + 2 + last > LONGEST {
-            text.push_str(&more);
+fn render(
+    night: Date,
+    findings: &[Finding],
+    run: Option<&str>,
+    commit: Option<&str>,
+) -> Option<Value> {
+    let first = findings.first()?;
+    let color = match first.kind {
+        Kind::Failed => 0xef6461,
+        Kind::Fixed => 0x45b887,
+        _ => 0xf0ad43,
+    };
+    let active = findings.partition_point(|item| item.kind != Kind::Fixed);
+    let mut title = match active {
+        0 => format!("{} fixed", findings.len()),
+        1 => "1 thing to check".to_owned(),
+        n => format!("{n} things to check"),
+    };
+    if active > 0 && active < findings.len() {
+        title.push_str(&format!(", {} fixed", findings.len() - active));
+    }
+    let mut heading = format!("## {title}\n{}", night.strftime("%-d %b %Y"));
+    let run = run.filter(|run| {
+        run.starts_with("https://") && run.len() <= 300 && !run.contains(['\n', '`', ')'])
+    });
+    if let Some(run) = run {
+        heading.push_str(&format!("   [Open run]({run})"));
+    }
+    let mut summary = String::new();
+    // Leave room for the run link, commit and history pointer even on the busiest night.
+    for (index, item) in findings.iter().enumerate() {
+        let group = if index == 0 || findings[index - 1].kind != item.kind {
+            format!("\n**{}**\n", item.kind.title())
+        } else {
+            String::new()
+        };
+        let row = format!("{group}{}\n", item.line);
+        if size(&summary) + size(&row) > 2500 {
+            let omitted = findings.len() - index;
+            summary.push_str(&format!("\n{omitted} more in test-history for {night}."));
             break;
         }
-        text.push_str("\n\n");
-        text.push_str(part);
+        summary.push_str(&row);
     }
-    text
+    let remaining = LIMIT - size(&heading) - size(&summary);
+    let mut components = vec![json!({
+        "type": 17, "accent_color": color,
+        "components": [display(&heading), {"type": 14}, display(summary.trim())]
+    })];
+    if active > 0 {
+        components.push(display(&copy_block(
+            night,
+            run,
+            commit,
+            &findings[..active],
+            remaining,
+        )));
+    }
+    Some(json!({"flags": 1 << 15, "components": components, "allowed_mentions": {"parse": []}}))
 }
 
-fn broken(incident: &Incident) -> String {
-    let Some(first) = incident.sightings.first() else {
-        return format!("**Incident {} names no test.**", incident.id);
+fn copy_block(
+    night: Date,
+    run: Option<&str>,
+    commit: Option<&str>,
+    items: &[Finding],
+    remaining: usize,
+) -> String {
+    let mut block = "**Copy for your agent**\n```\nFix these nightly issues.".to_owned();
+    if let Some(run) = run {
+        block.push_str(&format!("\n{run}"));
+    }
+    if let Some(commit) = commit
+        && !commit.is_empty()
+        && commit.len() <= 64
+        && commit.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        block.push_str(&format!("\nTested {commit}"));
+    }
+    let more = |n| {
+        format!(
+            "\n\n{n} more on origin/test-history. See incidents.json and nights/{night}/{{facts,list}}.json"
+        )
     };
-    let mut lines = vec![what(incident, first)];
-    lines.push(format!("Test: `{}`{}", first.test, others(incident)));
-    if !first.message.trim().is_empty() {
-        lines.push(format!("It says: {}", excerpt(&first.message)));
+    let end = "\n```";
+    let budget = remaining - size(&more(items.len())) - size(end);
+    let mut skipped = 0;
+    let mut previous = None;
+    for item in items {
+        // A time complaint can name the same long test as the timeout immediately above it.
+        let mut detail = item.detail.replace("```", "\\u0060\\u0060\\u0060");
+        if item.kind == Kind::Review
+            && let Some((test, _)) = detail.rsplit_once(" takes ")
+            && block.lines().any(|line| line == test)
+        {
+            detail = format!("Short list. {}", item.line);
+        }
+        let gap = if item.kind == Kind::Incomplete && previous == Some(item.kind) {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        if size(&block) + size(gap) + size(&detail) <= budget {
+            block.push_str(gap);
+            block.push_str(&detail);
+            previous = Some(item.kind);
+        } else {
+            skipped += 1;
+        }
     }
-    if !incident.suspects.is_empty() {
-        let suspects: Vec<String> = incident.suspects.iter().map(titled).collect();
-        lines.push(format!(
-            "Merged since it last passed: {}",
-            suspects.join(", ")
-        ));
+    if skipped > 0 {
+        block.push_str(&more(skipped));
     }
-    lines.push(format!(
-        "Repeat it: `cargo xtask test --night {}`",
-        incident.id
-    ));
-    lines.extend(consequence(incident));
-    lines.join("\n")
+    block.push_str(end);
+    block
 }
 
-/// What broke, in one sentence.
-fn what(incident: &Incident, first: &Sighting) -> String {
-    let name = &first.test.name;
-    match (incident.cause, &incident.merge) {
-        (Cause::Mistake, Some(merge)) => {
-            let how = match incident.runs {
-                Some((failed, runs)) => format!(" in {failed} of {runs} runs"),
-                None => String::new(),
-            };
-            format!("**{} broke \"{name}\"**{how}.", titled(merge))
-        }
-        (Cause::Sometimes, _) => {
-            let runs = incident.runs.map_or_else(String::new, |(failed, runs)| {
-                format!(" ({failed} of {runs} runs)")
-            });
-            format!("**\"{name}\" fails now and then{runs}**, also on code that was good.")
-        }
-        _ => format!("**\"{name}\" fails**, and the night could not tell which merge did it."),
+fn size(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn display(text: &str) -> Value {
+    json!({"type": 10, "content": text})
+}
+
+fn label(section: Section) -> &'static str {
+    match section {
+        Section::Kotlin => "Kotlin tests",
+        Section::Panel => "Panel tests",
+        Section::Rust => "Rust tests",
+        Section::JourneysBrowser => "Browser tests",
+        Section::JourneysGame => "Game tests",
+        Section::Desktop => "Desktop app",
+        Section::Scale => "Realm scale tests",
+        Section::Full => "Full deployment",
     }
 }
 
-fn others(incident: &Incident) -> String {
-    match incident.sightings.len() - 1 {
-        0 => String::new(),
-        1 => " and 1 other test".to_owned(),
-        more => format!(" and {more} other tests"),
+// A Gradle module distinguishes two Kotlin failures without showing a class path or a test name.
+fn module(test: &str) -> Option<String> {
+    let (name, _) = test.strip_prefix(':')?.split_once(' ')?;
+    if name.is_empty()
+        || name.len() > 22
+        || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return None;
     }
+    let mut name = name.to_owned();
+    name[..1].make_ascii_uppercase();
+    Some(name)
 }
 
-/// What the list does about it.
-fn consequence(incident: &Incident) -> Option<String> {
-    let text = match incident.cause {
-        Cause::Sometimes => {
-            "It is in quarantine now unless it is a core test: it still runs, it blocks nobody, and no \
-             release goes out while it is there."
-        }
-        Cause::Mistake if incident.listed => {
-            "A test on the short list sees this, so ask why it could merge."
-        }
-        Cause::Mistake if incident.section.short_list().is_some() => {
-            "The short list missed this. Once it is fixed, the cheapest test that saw it joins the list \
-             for 60 days."
-        }
-        _ => return None,
-    };
-    Some(text.to_owned())
-}
-
-fn repaired(incident: &Incident) -> String {
-    let test = incident
+fn subject(item: &Incident) -> String {
+    match item
         .sightings
         .first()
-        .map_or_else(|| incident.id.clone(), |seen| seen.test.to_string());
-    format!("Fixed: `{test}` passes again (incident {}).", incident.id)
-}
-
-fn titled(merge: &Merge) -> String {
-    format!("{merge} ({})", merge.title)
-}
-
-/// The first words of `text` on one line.
-fn excerpt(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= EXCERPT {
-        return line;
+        .and_then(|seen| module(&seen.test.unit))
+    {
+        Some(part) if item.section == Section::Kotlin => format!("{part} (Kotlin)"),
+        _ => label(item.section).to_owned(),
     }
-    let short: String = line.chars().take(EXCERPT).collect();
-    format!("{short}…")
+}
+
+fn timed_out(seen: &Sighting) -> bool {
+    let message = seen.message.to_ascii_lowercase();
+    !seen.own_check
+        && (message.contains("timed out")
+            || message.contains("timeoutexception")
+            || message.contains("after waiting for")
+                && message.contains("did not run to completion"))
+}
+
+fn failure(item: &Incident) -> Finding {
+    let kind = if !item.sightings.is_empty() && item.sightings.iter().all(timed_out) {
+        Kind::Timeout
+    } else if item.cause == Cause::Sometimes {
+        Kind::Intermittent
+    } else {
+        Kind::Failed
+    };
+    let mut line = subject(item);
+    let mut detail = format!("{} ({})", kind.title(), item.section.name());
+    if let Some(merge) = &item.merge {
+        line.push_str(&format!(" after {merge}"));
+        detail.push_str(&format!(" after {merge} ({})", merge.commit));
+    }
+    if let Some((failed, runs)) = item.runs {
+        line.push_str(&format!(" in {failed} of {runs} runs"));
+        detail.push_str(&format!(" ({failed} of {runs})"));
+    }
+    for suspect in &item.suspects {
+        detail.push_str(&format!("\nPossible cause: {suspect} ({})", suspect.commit));
+    }
+    for seen in &item.sightings {
+        detail.push_str(&format!("\n{}", seen.test));
+    }
+    match item.section {
+        Section::Full => detail.push_str("\nCheck the deployment on GitHub only."),
+        Section::Rust | Section::Scale => detail.push_str("\ncargo xtask ready"),
+        Section::Kotlin | Section::Panel
+            if !item.sightings.iter().any(|s| item.section.repeats(&s.test)) =>
+        {
+            detail.push_str("\ncargo xtask ready")
+        }
+        _ => detail.push_str(&format!("\ncargo xtask test --night {}", item.id)),
+    }
+    Finding { kind, line, detail }
+}
+
+fn review(complaint: &str) -> String {
+    if let Some((test, times)) = complaint.rsplit_once(" takes ")
+        && let Some(times) = times.strip_suffix(" s a core test may take")
+        && let Some((took, limit)) = times.split_once(" s, more than the ")
+        && [took, limit]
+            .iter()
+            .all(|s| s.len() <= 10 && s.chars().all(|c| c.is_ascii_digit() || c == '.'))
+    {
+        let name =
+            module(test).map_or_else(|| "Core test".to_owned(), |part| format!("{part} test"));
+        return format!("{name} took {took} s. Limit {limit} s.");
+    }
+    if complaint.starts_with("nothing ran") {
+        "A required test is missing.".to_owned()
+    } else {
+        "Check the time budget for core tests.".to_owned()
+    }
 }
 
 #[cfg(test)]
@@ -188,7 +348,7 @@ mod tests {
 
     use super::*;
     use crate::night::history::Facts;
-    use crate::night::incident::{Fixed, Section};
+    use crate::night::incident::{Fixed, Merge};
     use crate::short_list::TestId;
 
     const NIGHT: Date = date(2026, 12, 30);
@@ -223,10 +383,37 @@ mod tests {
         }
     }
 
-    fn said(incidents: &[Incident]) -> Option<String> {
-        let empty = Sections::new();
-        message(NIGHT, &empty, &empty, incidents, &ListChange::default())
-            .map(|it| it["content"].as_str().unwrap().to_owned())
+    const RUN: &str = "https://github.com/owner/repo/actions/runs/42";
+
+    fn said(incidents: &[Incident]) -> Option<Value> {
+        let tonight = Sections::from([(
+            Section::Kotlin,
+            Facts {
+                commit: "abcdef".into(),
+                ..Facts::default()
+            },
+        )]);
+        message(
+            NIGHT,
+            &tonight,
+            &Sections::new(),
+            incidents,
+            &ListChange::default(),
+            Some(RUN),
+        )
+    }
+
+    fn displays(value: &Value) -> Vec<&str> {
+        let mut texts = Vec::new();
+        if let Some(text) = value["content"].as_str() {
+            texts.push(text);
+        }
+        if let Some(children) = value["components"].as_array() {
+            for child in children {
+                texts.extend(displays(child));
+            }
+        }
+        texts
     }
 
     #[test]
@@ -238,21 +425,33 @@ mod tests {
     }
 
     #[test]
-    fn a_mistake_names_the_test_the_merge_and_how_to_repeat_it() {
-        assert_eq!(
-            said(&[incident(Cause::Mistake)]).unwrap(),
-            "**Night of 2026-12-30: 1 thing broke**\n\n\
-             **#731 (feat(realm): keep it) broke \"a page has one owner\"**.\n\
-             Test: `:realm a.OwnersTest > a page has one owner`\n\
-             It says: expected 1 but was 2\n\
-             Repeat it: `cargo xtask test --night 2026-12-30/1`\n\
-             The short list missed this. Once it is fixed, the cheapest test that saw it joins the list \
-             for 60 days."
-        );
+    fn a_break_comes_first_and_the_copy_has_every_test_and_the_merge() {
+        let mut timeout = incident(Cause::Sometimes);
+        timeout.merge = None;
+        timeout.runs = Some((1, 3));
+        timeout.sightings[0].own_check = false;
+        timeout.sightings[0].message =
+            "UncompletedCoroutinesError: After waiting for 1m, the test body did not run to completion".into();
+        let mut broken = incident(Cause::Mistake);
+        broken.id = "2026-12-30/2".into();
+        let mut other = broken.sightings[0].clone();
+        other.test.name = "another test".into();
+        broken.sightings.push(other);
+        let message = said(&[timeout, broken]).unwrap();
+        let text = displays(&message).join("\n");
+        let (summary, copy) = text.split_once("```").unwrap();
+        assert!(summary.find("#731").unwrap() < summary.find("Timed out").unwrap());
+        assert!(summary.contains("1 of 3"));
+        assert!(summary.contains(RUN) && copy.contains(RUN));
+        assert!(!summary.contains("a page has one owner"));
+        assert!(copy.contains(":realm a.OwnersTest > a page has one owner"));
+        assert!(copy.contains(":realm a.OwnersTest > another test"));
+        assert!(copy.contains("#731 (abc)") && copy.contains("abcdef"));
+        assert!(copy.contains("cargo xtask test --night 2026-12-30/2\n"));
     }
 
     #[test]
-    fn a_repair_is_one_line() {
+    fn a_repair_needs_no_work() {
         let mut fixed = incident(Cause::Mistake);
         fixed.found = date(2026, 12, 29);
         fixed.id = "2026-12-29/1".to_owned();
@@ -260,35 +459,90 @@ mod tests {
             on: NIGHT,
             edited: BTreeSet::new(),
         });
-        assert_eq!(
-            said(&[fixed]).unwrap(),
-            "**Night of 2026-12-30**\n\n\
-             Fixed: `:realm a.OwnersTest > a page has one owner` passes again (incident 2026-12-29/1)."
-        );
+        let message = said(&[fixed]).unwrap();
+        let text = displays(&message).join("\n");
+        assert!(text.contains("fixed"));
+        assert!(!text.contains("--night"));
     }
 
     #[test]
-    fn a_part_that_did_not_finish_or_did_not_run_is_told() {
-        let facts = |trouble: Option<&str>| Facts {
-            trouble: trouble.map(str::to_owned),
+    fn the_count_includes_incomplete_checks_missing_results_and_the_short_list() {
+        let mut game = Facts {
+            trouble: Some("oldest-paper: no report in /home/runner/work".into()),
             ..Facts::default()
         };
-        let tonight = Sections::from([(Section::Panel, facts(Some("no space left")))]);
-        let before = Sections::from([(Section::Panel, facts(None)), (Section::Scale, facts(None))]);
-        let text = message(NIGHT, &tonight, &before, &[], &ListChange::default()).unwrap();
-        let text = text["content"].as_str().unwrap();
-        assert!(text.contains("The panel part did not finish"), "{text}");
-        assert!(text.contains("no space left"), "{text}");
-        assert!(text.contains("The scale part did not run"), "{text}");
+        game.units
+            .entry("game".into())
+            .or_default()
+            .tests
+            .insert("jump".into(), Default::default());
+        let tonight = Sections::from([(Section::JourneysGame, game)]);
+        let before = Sections::from([(Section::Desktop, Facts::default())]);
+        let mut list = ListChange::default();
+        list.complaints
+            .push("test takes 23.3 s, more than the 5 s a core test may take".into());
+        let message = message(
+            NIGHT,
+            &tonight,
+            &before,
+            &[incident(Cause::Unexplained)],
+            &list,
+            Some(RUN),
+        )
+        .unwrap();
+        let text = displays(&message).join("\n");
+        assert!(text.lines().next().unwrap().contains('4'), "{text}");
+        assert!(text.contains("oldest Paper") && text.contains("1 game test passed"));
+        assert!(text.contains("Desktop app") && text.contains("23.3 s"));
+        assert!(!text.contains("/home/runner"));
     }
 
     #[test]
-    fn a_bad_night_still_fits_and_says_how_much_is_left_out() {
-        let many: Vec<Incident> = (0..40).map(|_| incident(Cause::Mistake)).collect();
-        let text = said(&many).unwrap();
-        assert!(text.chars().count() <= LONGEST);
-        assert!(text.contains("40 things broke"));
-        let told = text.matches("Repeat it").count();
-        assert!(text.contains(&format!("And {} more", 40 - told)), "{text}");
+    fn even_hostile_names_stay_in_one_block_and_overflow_skips_whole_findings() {
+        let many: Vec<_> = (1..=30)
+            .map(|i| {
+                let mut item = incident(Cause::Mistake);
+                item.id = format!("{NIGHT}/{i}");
+                item.sightings[0].test.name = format!(
+                    "case {i} @everyone\n``` **<@123>** {}",
+                    "𐀀".repeat(if i == 1 { 5000 } else { 70 })
+                );
+                item
+            })
+            .collect();
+        let message = said(&many).unwrap();
+        assert_eq!(message["allowed_mentions"], json!({"parse": []}));
+        assert_eq!(message["flags"], 1 << 15);
+        let parts = displays(&message);
+        assert!(
+            parts
+                .iter()
+                .map(|s| s.encode_utf16().count())
+                .sum::<usize>()
+                <= 4000
+        );
+        let text = parts.join("\n");
+        let [summary, copy, _] = text.split("```").collect::<Vec<_>>()[..] else {
+            panic!("expected exactly one code block");
+        };
+        assert!(!summary.contains("@everyone"));
+        assert!(summary.lines().next().unwrap().contains("30"));
+        assert_eq!(summary.matches("#731").count(), 30);
+        assert!(copy.contains("test-history"));
+        assert!(!copy.contains("case 1 "));
+        assert!(copy.contains("case 2 "));
+        let commands: Vec<_> = copy
+            .lines()
+            .filter(|line| line.starts_with("cargo"))
+            .collect();
+        assert!(copy.contains(&format!("{} more", 30 - commands.len())));
+        for item in many {
+            let (_, number) = item.id.split_once('/').unwrap();
+            assert_eq!(
+                copy.lines()
+                    .any(|line| line == format!("cargo xtask test --night {}", item.id)),
+                copy.contains(&format!("case {number} ")),
+            );
+        }
     }
 }

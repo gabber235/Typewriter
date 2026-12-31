@@ -75,6 +75,7 @@ pub fn command(ctx: &Context, command: NightCommand) -> Result<()> {
                 &before,
                 &history.incidents()?,
                 &history.list_change(night)?,
+                std::env::var("NIGHT_RUN").ok().as_deref(),
             );
             if let Some(message) = message {
                 println!("{message}");
