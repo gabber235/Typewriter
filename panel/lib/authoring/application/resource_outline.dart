@@ -22,7 +22,7 @@ final class OutlineShape {
   final bool startsOpen;
 
   /// The shape the navigator of [resource] declares in [document], or null when
-  /// it is not a tree of owned members in their own order.
+  /// it is not a tree of all owned members in their own order.
   static OutlineShape? of(
     AuthoringDocument document,
     skir.ResourceId resource,
@@ -35,7 +35,11 @@ final class OutlineShape {
     );
     if (selected is! SelectedEditorPresentation) return null;
     final resources = selected.material.layout.onlyResources;
-    if (resources == null || resources.order != null) return null;
+    if (resources == null ||
+        resources.order != null ||
+        resources.onlyWithWorkspace) {
+      return null;
+    }
     final layout = resources.layout;
     if (layout is! skir.ResourcesLayout_treeWrapper) return null;
     final path = resources.control.binding.path;

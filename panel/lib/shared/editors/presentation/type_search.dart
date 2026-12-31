@@ -13,7 +13,8 @@ const _typeSearchResultType = SearchResultType(
 /// [id] must give each candidate a unique, non empty identity; [label] and the
 /// optional [display] metadata drive matching, sorting and the result rows.
 /// [words] tells about one without such metadata. Those of [later] are added when they are there. Without them, or when they
-/// fail, the search goes on with the others. Completes with the chosen
+/// fail, the search goes on with the others. [chosen] is marked as the one that
+/// counts now. Completes with the chosen
 /// candidate, or null when the search is dismissed.
 Future<T?> showTypeSearch<T extends Object>(
   BuildContext context, {
@@ -24,6 +25,7 @@ Future<T?> showTypeSearch<T extends Object>(
   skir.TypeDisplay? Function(T candidate)? display,
   TypeInWords? Function(T candidate)? words,
   Future<Iterable<T>>? later,
+  T? chosen,
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
@@ -87,6 +89,7 @@ Future<T?> showTypeSearch<T extends Object>(
             label: label(candidate),
             display: display?.call(candidate),
             words: words?.call(candidate),
+            chosen: candidate == chosen,
             selected: row.selected,
             focused: row.focused,
             onTap: row.onTap,
@@ -191,6 +194,7 @@ final class _TypeSearchResultItem extends StatelessWidget {
     required this.label,
     required this.display,
     required this.words,
+    required this.chosen,
     required this.selected,
     required this.focused,
     required this.onTap,
@@ -200,6 +204,9 @@ final class _TypeSearchResultItem extends StatelessWidget {
   final String label;
   final skir.TypeDisplay? display;
   final TypeInWords? words;
+
+  /// Whether it is what counts now.
+  final bool chosen;
   final bool selected;
   final bool focused;
   final VoidCallback? onTap;
@@ -230,10 +237,23 @@ final class _TypeSearchResultItem extends StatelessWidget {
             SearchResultDescription(description: description),
         ],
       ),
-      suffix: switch (shortcutActivator) {
-        null => null,
-        final activator => SearchResultShortcut(activator: activator),
-      },
+      suffix: chosen || shortcutActivator != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: context.spacing.space2,
+              children: [
+                if (chosen)
+                  Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: context.colors.contentPrimary,
+                    semanticLabel: "Chosen now",
+                  ),
+                if (shortcutActivator case final activator?)
+                  SearchResultShortcut(activator: activator),
+              ],
+            )
+          : null,
     );
   }
 }

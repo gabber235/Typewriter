@@ -19,7 +19,7 @@ val ShapeCheckTest by testSuite {
     }
 
     test("a component nobody described is reported") {
-        val waxed = "component waxed Waxed >=26.3 \"The block the item places cannot be changed by hand.\"\n"
+        val waxed = "component waxed Waxed >=26.3 \"The block the item places cannot be changed by hand.\" icon=mdi:candle\n"
         problemsAfter { it.replacingOnce(waxed, "") } shouldBe
             listOf("`waxed`: nobody described this component (26.3).")
     }

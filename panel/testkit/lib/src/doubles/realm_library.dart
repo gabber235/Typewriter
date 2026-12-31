@@ -839,6 +839,7 @@ CheckedEditorCatalog libraryCatalog({
         id: libraryItemBinding,
         type: _template("${relation}Link"),
       ),
+      onlyWithWorkspace: false,
     ),
   );
   present(

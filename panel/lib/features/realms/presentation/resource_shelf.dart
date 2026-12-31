@@ -4,8 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "resource_shelf.g.dart";
 
-/// The members of [resource] when its workspace shows them as cards, such as
-/// the books of the library, or null when it shows something else.
+/// The members of [resource] when its workspace shows all of them as cards,
+/// such as the books of the library, or null when it shows something else.
 @riverpod
 skir.ValueLocation? shelfOf(
   Ref ref,
@@ -22,8 +22,12 @@ skir.ValueLocation? shelfOf(
     );
     if (selected is! SelectedEditorPresentation) return null;
     final resources = selected.material.layout.onlyResources;
-    if (resources?.layout is! skir.ResourcesLayout_gridWrapper) return null;
-    final path = resources!.control.binding.path;
+    if (resources == null ||
+        resources.onlyWithWorkspace ||
+        resources.layout is! skir.ResourcesLayout_gridWrapper) {
+      return null;
+    }
+    final path = resources.control.binding.path;
     return value.catalog.owningFieldAt(record.configuration, path) == null
         ? null
         : skir.ValueLocation(resource: resource, path: path);

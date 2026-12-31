@@ -215,6 +215,8 @@ private class RuntimeResourcesControl<R : Resource>(
     @Suppress("UNCHECKED_CAST")
     override fun order(key: ResourceItemScope<R>.() -> Expr<*, Handled>) = binding.order(key as ResourceItemScope<*>.() -> Expr<*, Handled>)
 
+    override fun onlyWithWorkspace() = binding.onlyWithWorkspace()
+
     override fun graph(
         direction: GraphDirection,
         configure: GraphAppearanceScope.() -> Unit,

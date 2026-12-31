@@ -9,6 +9,7 @@
 # A field with `tagged<26.1` could only name a tag before that release. A test with `bare<26.3=potions` was only that field.
 # `hand` marks a type written by hand. Its fields are listed so the schema is checked against them too.
 # `switch` marks a component that said itself until 1.21.5 whether its lines show, beside the field named after it.
+# What a component or a case means is what a creator reads where they choose one, next to its `icon=`.
 
 releases 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3
 
@@ -209,21 +210,21 @@ record StatusEffect java::util::effect::MobEffectInstance "A status effect with 
   show_icon showIcon flag = `showParticles`
   hidden_effect hidden StatusEffect ? "[hidden] is the weaker effect that comes back once this one ends."
 variants ConsumeEffect minecraft:consume_effect java::world::component::item::ConsumeEffect namespaced "Something that happens to who uses up an item."
-  case ApplyEffects apply_effects "Gives status effects, with this chance for all of them together."
+  case ApplyEffects apply_effects "Gives status effects, with this chance for all of them together." icon=mdi:flask-plus-outline
     effects effects list(StatusEffect)
     probability probability float[0..1] = `1f`
-  case RemoveEffects remove_effects "Takes these status effects away."
+  case RemoveEffects remove_effects "Takes these status effects away." icon=mdi:flask-minus-outline
     effects effects PotionEffectTypeGroup
-  case ClearAllEffects clear_all_effects "Takes every status effect away."
-  case TeleportRandomly teleport_randomly "Moves them somewhere within this many blocks."
+  case ClearAllEffects clear_all_effects "Takes every status effect away." icon=mdi:flask-off-outline
+  case TeleportRandomly teleport_randomly "Moves them somewhere within this many blocks." icon=mdi:shuffle-variant
     diameter diameter float[>0..] = `16f` ~ `float@1..` "The game takes every diameter above 0."
     directional_particles directionalParticles flag = `true` >=26.3
-  case PlaySound play_sound "Plays a sound."
+  case PlaySound play_sound "Plays a sound." icon=mdi:volume-high
     sound sound ItemSound
 variants AttributeDisplay minecraft:attribute_display java::world::component::item::AttributeDisplay "How the tooltip shows a modifier."
-  case Default default "As the game words it."
-  case Hidden hidden "Not at all."
-  case Override override "As this text."
+  case Default default "As the game words it." icon=mdi:format-text
+  case Hidden hidden "Not at all." icon=mdi:eye-off-outline
+  case OwnText override "As this text." icon=mdi:pencil-outline
     value text richtext
 record AttributeModifier java::world::component::item::AttributeModifier "A change to an attribute of who wears or holds an item."
   type attribute Attribute
@@ -436,42 +437,42 @@ component potion_duration_scale PotionDurationScale >=1.21.5 hand
 component ominous_bottle_amplifier OminousBottleAmplifier hand
   * amplifier int[0..4]
 
-component trim ArmorTrim switch "The decoration on a piece of armor."
+component trim ArmorTrim switch "The decoration on a piece of armor." icon=mdi:texture
   material material TrimMaterialChoice
   pattern pattern TrimPatternChoice
-component use_effects UseEffects >=1.21.11 "What using the item does to who uses it."
+component use_effects UseEffects >=1.21.11 "What using the item does to who uses it." icon=mdi:run-fast
   can_sprint canSprint flag = `false`
   speed_multiplier speedMultiplier float[0..1] = `0.2f`
   interact_vibrations interactVibrations flag = `true`
-component damage_type AttackDamageType >=1.21.11 ~<1.21.11 `(id:damage_type|{death_message_type?:enum(default,fall_variants,intentional_game_design);effects?:enum(hurt,thorns,drowning,burning,poking,freezing);exhaustion:float@0..;message_id:string;scaling:enum(never,always,when_caused_by_living_non_player)})` "The schema gives no release, and the game has it from 1.21.11 on." "What kind of damage an attack with the item does."
+component damage_type AttackDamageType >=1.21.11 ~<1.21.11 `(id:damage_type|{death_message_type?:enum(default,fall_variants,intentional_game_design);effects?:enum(hurt,thorns,drowning,burning,poking,freezing);exhaustion:float@0..;message_id:string;scaling:enum(never,always,when_caused_by_living_non_player)})` "The schema gives no release, and the game has it from 1.21.11 on." "What kind of damage an attack with the item does." icon=mdi:sword-cross
   * type DamageType ~ `(id:damage_type|{death_message_type?:enum(default,fall_variants,intentional_game_design);effects?:enum(hurt,thorns,drowning,burning,poking,freezing);exhaustion:float@0..;message_id:string;scaling:enum(never,always,when_caused_by_living_non_player)})` "The game's codec takes only a key here."
-component can_place_on CanPlaceOn switch=predicates "The blocks the item can be placed on in adventure mode."
+component can_place_on CanPlaceOn switch=predicates "The blocks the item can be placed on in adventure mode." icon=mdi:wall
   * blocks list(BlockPredicate)[1..] compact
-component can_break CanBreak switch=predicates "The blocks the item can break in adventure mode."
+component can_break CanBreak switch=predicates "The blocks the item can break in adventure mode." icon=mdi:hammer
   * blocks list(BlockPredicate)[1..] compact
-component attribute_modifiers AttributeModifiers switch=modifiers "What the item changes about who wears or holds it."
+component attribute_modifiers AttributeModifiers switch=modifiers "What the item changes about who wears or holds it." icon=mdi:tune-variant
   * modifiers list(AttributeModifier)
-component consumable Consumable "How the item is used up."
+component consumable Consumable "How the item is used up." icon=mdi:silverware-fork-knife
   consume_seconds time seconds[0..] = `1.6.seconds`
   animation animation UseAnimation = `UseAnimation.Eat`
   sound sound ItemSound = `ItemSound.Named(SoundEvent("minecraft:entity.generic.eat"))`
   has_consume_particles hasParticles flag = `true`
   on_consume_effects effects list(ConsumeEffect) = `emptyList()`
-component damage_resistant DamageResistant "The damage that does not destroy the dropped item, nor hurt it while worn."
+component damage_resistant DamageResistant "The damage that does not destroy the dropped item, nor hurt it while worn." icon=mdi:shield-outline
   types types DamageTypeGroup tagged<26.1
-component tool Tool "How fast the item breaks blocks, and whether they drop anything."
+component tool Tool "How fast the item breaks blocks, and whether they drop anything." icon=mdi:pickaxe
   rules rules list(ToolRule)
   default_mining_speed defaultMiningSpeed float = `1f`
   damage_per_block damagePerBlock int[0..] = `1` ~ `int@1..` "The game also takes 0."
   can_destroy_blocks_in_creative canDestroyBlocksInCreative flag = `true` >=1.21.5
-component attack_range AttackRange >=1.21.11 "How far away an attack reaches, in blocks."
+component attack_range AttackRange >=1.21.11 "How far away an attack reaches, in blocks." icon=mdi:arrow-expand-horizontal
   min_reach minReach float[0..64] = `0f`
   max_reach maxReach float[0..64] = `3f`
   min_creative_reach minCreativeReach float[0..64] = `0f`
   max_creative_reach maxCreativeReach float[0..64] = `5f`
   hitbox_margin hitboxMargin float[0..1] = `0.3f`
   mob_factor mobFactor float[0..2] = `1f`
-component equippable Equippable "Where and how the item is worn."
+component equippable Equippable "Where and how the item is worn." icon=mdi:tshirt-crew-outline
   slot slot EquipmentSlot
   equip_sound equipSound ItemSound = `ItemSound.Named(SoundEvent("minecraft:item.armor.equip_generic"))`
   asset_id model EquipmentModel ?
@@ -483,11 +484,11 @@ component equippable Equippable "Where and how the item is worn."
   equip_on_interact equipOnInteract flag = `false` >=1.21.5 ~<1.21.5 `?boolean` "The game has this field from 1.21.5 on."
   can_be_sheared canBeSheared flag = `false` >=1.21.6
   shearing_sound shearingSound ItemSound = `ItemSound.Named(SoundEvent("minecraft:item.shears.snip"))` >=1.21.6
-component repairable Repairable "The items that repair it in an anvil."
+component repairable Repairable "The items that repair it in an anvil." icon=mdi:wrench-outline
   items items ItemTypeGroup
-component death_protection DeathProtection "Holding the item saves its holder from dying once, with these effects."
+component death_protection DeathProtection "Holding the item saves its holder from dying once, with these effects." icon=mdi:heart-plus-outline
   death_effects effects list(ConsumeEffect) = `emptyList()`
-component blocks_attacks BlocksAttacks >=1.21.5 "How the item blocks attacks while it is used."
+component blocks_attacks BlocksAttacks >=1.21.5 "How the item blocks attacks while it is used." icon=mdi:shield-sword-outline
   block_delay_seconds delay seconds[0..] = `Duration.ZERO`
   disable_cooldown_scale disableCooldownScale float[0..] = `1f`
   damage_reductions reductions list(DamageReduction) = `listOf(DamageReduction(types = null, base = 0f, factor = 1f))`
@@ -495,12 +496,12 @@ component blocks_attacks BlocksAttacks >=1.21.5 "How the item blocks attacks whi
   block_sound blockSound ItemSound ?
   disabled_sound disabledSound ItemSound ?
   bypassed_by bypassedBy DamageTypeGroup ? tagged<26.1
-component piercing_weapon PiercingWeapon >=1.21.11 "A stab with the item goes through everything in its way."
+component piercing_weapon PiercingWeapon >=1.21.11 "A stab with the item goes through everything in its way." icon=mdi:spear
   deals_knockback dealsKnockback flag = `true`
   dismounts dismounts flag = `false`
   sound sound ItemSound ?
   hit_sound hitSound ItemSound ?
-component kinetic_weapon KineticWeapon >=1.21.11 "Charging with the item hurts by speed."
+component kinetic_weapon KineticWeapon >=1.21.11 "Charging with the item hurts by speed." icon=mdi:speedometer
   contact_cooldown_ticks contactCooldown ticks[0..] = `500.milliseconds`
   delay_ticks delay ticks[0..] = `Duration.ZERO`
   dismount_conditions dismount WeaponCondition ?
@@ -510,67 +511,67 @@ component kinetic_weapon KineticWeapon >=1.21.11 "Charging with the item hurts b
   damage_multiplier damageMultiplier float = `1f`
   sound sound ItemSound ?
   hit_sound hitSound ItemSound ?
-component swing_animation SwingAnimation >=1.21.11 <26.3 "How the arm moves when the item is swung or used."
+component swing_animation SwingAnimation >=1.21.11 <26.3 "How the arm moves when the item is swung or used." icon=mdi:arm-flex-outline
   type kind SwingKind = `SwingKind.Whack`
   duration duration ticks[1..] = `300.milliseconds`
-component attack_animation AttackAnimation >=26.3 "How the arm moves in an attack."
+component attack_animation AttackAnimation >=26.3 "How the arm moves in an attack." icon=mdi:arm-flex-outline
   type kind SwingKind = `SwingKind.Whack`
   duration duration ticks[0..] = `300.milliseconds`
-component interact_animation InteractAnimation >=26.3 "How the arm moves when the item is used."
+component interact_animation InteractAnimation >=26.3 "How the arm moves when the item is used." icon=mdi:hand-back-right-outline
   type kind SwingKind = `SwingKind.Whack`
   duration duration ticks[0..] = `300.milliseconds`
-component block_transformer BlockTransforming >=26.3 "What using the item on a block does to the block."
+component block_transformer BlockTransforming >=26.3 "What using the item on a block does to the block." icon=mdi:cube-send
   * transformer BlockTransformer
-component villager_food VillagerFood >=26.3 ~<26.3 `{nutrition:int@1..}` "The schema gives no release, and the game has it from 26.3 on." "How well the item feeds a villager."
+component villager_food VillagerFood >=26.3 ~<26.3 `{nutrition:int@1..}` "The schema gives no release, and the game has it from 26.3 on." "How well the item feeds a villager." icon=mdi:food-apple-outline
   nutrition nutrition int[1..]
-component dye Dye >=26.1 "The dye the item is."
+component dye Dye >=26.1 "The dye the item is." icon=mdi:water-outline
   * color DyeColor
-component map_color MapColor <26.3 "The colour of the marks on a filled map's item."
+component map_color MapColor <26.3 "The colour of the marks on a filled map's item." icon=mdi:map-marker-outline
   * color rgb
-component map_decorations MapMarks "The marks on a map, each by its own name."
+component map_decorations MapMarks "The marks on a map, each by its own name." icon=mdi:map-marker-multiple-outline
   * marks map(text,MapMark)
-component potion_contents PotionContents "What a potion holds."
+component potion_contents PotionContents "What a potion holds." icon=mdi:flask-outline
   potion potion Potion ?
   custom_color color rgb ?
   custom_effects effects list(StatusEffect) = `emptyList()`
   custom_name name text ? "[name] is the part of a translation key that names the potion."
-component suspicious_stew_effects StewEffects "What a suspicious stew gives."
+component suspicious_stew_effects StewEffects "What a suspicious stew gives." icon=mdi:bowl-mix-outline
   * effects list(StewEffect)
-component writable_book_content BookContent "The pages of a book and quill."
+component writable_book_content BookContent "The pages of a book and quill." icon=mdi:book-edit-outline
   pages pages list(BookPage)[..100] = `emptyList()` ~ `![(string|{filtered?:string;raw:string})]` "Its pages may be left out, and the game refuses more than 100."
-component written_book_content WrittenBookContent "A signed book."
+component written_book_content WrittenBookContent "A signed book." icon=mdi:book-check-outline
   title title BookTitle
   author author text
   generation generation BookGeneration = `BookGeneration.Original`
   pages pages list(WrittenPage) = `emptyList()`
   resolved resolved flag = `false`
-component debug_stick_state DebugStickState "The property a debug stick changes, for each block."
+component debug_stick_state DebugStickState "The property a debug stick changes, for each block." icon=mdi:bug-outline
   * properties map(BlockType,text) ~ `{[id:block]:unknown}` "Each block has its own properties, so any name is taken."
-component entity_data SpawnedEntity "The entity the item places, with its data."
+component entity_data SpawnedEntity "The entity the item places, with its data." icon=mdi:egg-outline
   * entity payload(entity_type)
-component bucket_entity_data BucketedEntity "The data of the entity in a bucket."
+component bucket_entity_data BucketedEntity "The data of the entity in a bucket." icon=mdi:bucket-outline
   * data payload
-component block_entity_data PlacedBlockData "The data of the block entity the item places."
+component block_entity_data PlacedBlockData "The data of the block entity the item places." icon=mdi:database-outline
   * block payload(block_entity_type)
-component instrument PlayedInstrument "What a goat horn sounds like."
+component instrument PlayedInstrument "What a goat horn sounds like." icon=mdi:bugle
   * instrument InstrumentChoice
-component provides_trim_material ProvidesTrimMaterial >=1.21.5 ~<1.21.5 `id:trim_material` "The schema gives no release, and the game has it from 1.21.5 on." "The trim material the item is."
+component provides_trim_material ProvidesTrimMaterial >=1.21.5 ~<1.21.5 `id:trim_material` "The schema gives no release, and the game has it from 1.21.5 on." "The trim material the item is." icon=mdi:gold
   * material TrimMaterialChoice ~ `id:trim_material` "The game's codec also takes a material of the item's own."
-component provides_banner_patterns ProvidesBannerPatterns >=1.21.5 ~<1.21.5 `tag:banner_pattern` "The schema gives no release, and the game has it from 1.21.5 on." "The patterns a loom offers for the item."
+component provides_banner_patterns ProvidesBannerPatterns >=1.21.5 ~<1.21.5 `tag:banner_pattern` "The schema gives no release, and the game has it from 1.21.5 on." "The patterns a loom offers for the item." icon=mdi:flag-outline
   * patterns BannerPatternGroup tagged<26.1
-component provides_pottery_pattern ProvidesPotteryPattern >=26.3 "The pattern the item gives a decorated pot."
+component provides_pottery_pattern ProvidesPotteryPattern >=26.3 "The pattern the item gives a decorated pot." icon=mdi:pot-outline
   * pattern PotteryPattern
-component recipes KnowledgeRecipes "The recipes a knowledge book teaches."
+component recipes KnowledgeRecipes "The recipes a knowledge book teaches." icon=mdi:notebook-outline
   * recipes list(Recipe)
-component lodestone_tracker LodestoneTracker "Where a compass points."
+component lodestone_tracker LodestoneTracker "Where a compass points." icon=mdi:compass-outline
   target target block ?
   tracked tracked flag = `true` "A [tracked] one stops pointing once the lodestone is gone."
-component firework_explosion FireworkStar "The burst a firework star makes."
+component firework_explosion FireworkStar "The burst a firework star makes." icon=mdi:star-four-points-outline
   * burst FireworkBurst
-component fireworks Fireworks "What a firework rocket does."
+component fireworks Fireworks "What a firework rocket does." icon=mdi:firework
   explosions bursts list(FireworkBurst)[..256] = `emptyList()`
   flight_duration flightDuration ubyte = `0`
-component profile HeadProfile "Whose head it is."
+component profile HeadProfile "Whose head it is." icon=mdi:account-outline
   name name text ?
   id account account ?
   properties properties list(ProfileProperty) = `emptyList()` ~>=1.21.11 `[ProfileProperty]@..16` "A server from 1.21.11 on refuses more itself."
@@ -578,107 +579,107 @@ component profile HeadProfile "Whose head it is."
   cape cape id(texture) ? >=1.21.9
   elytra elytra id(texture) ? >=1.21.9
   model model SkinModel ? >=1.21.9
-component banner_patterns BannerLayers "The patterns on a banner or shield, the lowest first."
+component banner_patterns BannerLayers "The patterns on a banner or shield, the lowest first." icon=mdi:flag-variant-outline
   * layers list(BannerLayer)
-component base_color ShieldColor "The colour of a shield's background."
+component base_color ShieldColor "The colour of a shield's background." icon=mdi:shield-half-full
   * color DyeColor
-component pot_decorations PotDecorations adapted ~<26.3 `[id:item]@..4` "Before 26.3 it is a list of item keys, where a brick stands for nothing." "The item on each side of a decorated pot."
+component pot_decorations PotDecorations adapted ~<26.3 `[id:item]@..4` "Before 26.3 it is a list of item keys, where a brick stands for nothing." "The item on each side of a decorated pot." icon=mdi:pot-mix-outline
   back back item ?
   left left item ?
   right right item ?
   front front item ?
-component block_state PlacedBlockState "The properties the block gets when the item is placed."
+component block_state PlacedBlockState "The properties the block gets when the item is placed." icon=mdi:cube-unfolded
   * properties map(text,text) ~ `unknown` "Each block has its own properties, so any name is taken."
-component bees Bees "The bees in a hive."
+component bees Bees "The bees in a hive." icon=mdi:bee
   * bees list(Bee)
-component sulfur_cube_content SulfurCubeContent >=26.2 "The item inside a sulfur cube."
+component sulfur_cube_content SulfurCubeContent >=26.2 "The item inside a sulfur cube." icon=mdi:cube
   * item item
-component lock Lock "The item somebody has to hold to open the container."
+component lock Lock "The item somebody has to hold to open the container." icon=mdi:lock-outline
   * key ItemPredicate
-component container_loot ContainerLoot "The loot a container fills itself with once it is opened."
+component container_loot ContainerLoot "The loot a container fills itself with once it is opened." icon=mdi:dice-multiple-outline
   loot_table table LootTable
   seed seed long = `0L`
-component break_sound BreakSound >=1.21.5 "The sound when the item breaks."
+component break_sound BreakSound >=1.21.5 "The sound when the item breaks." icon=mdi:volume-high
   * sound ItemSound
-component compostable Compostable >=26.3 "How much the item fills a composter."
+component compostable Compostable >=26.3 "How much the item fills a composter." icon=mdi:compost
   layers layers WholeAmount
-component cooking_fuel CookingFuel >=26.3 "How the item burns in a furnace."
+component cooking_fuel CookingFuel >=26.3 "How the item burns in a furnace." icon=mdi:fire
   burn_time burnTime WholeAmount "The burn time counts in ticks."
   speed_multiplier speedMultiplier DecimalAmount
-component brewing_fuel BrewingFuel >=26.3 "How the item fuels a brewing stand."
+component brewing_fuel BrewingFuel >=26.3 "How the item fuels a brewing stand." icon=mdi:flask-empty-outline
   uses uses WholeAmount
   speed_multiplier speedMultiplier DecimalAmount
-component mob_visibility MobVisibility >=26.3 "How far some mobs see who wears the item, compared to usual."
+component mob_visibility MobVisibility >=26.3 "How far some mobs see who wears the item, compared to usual." icon=mdi:eye-outline
   targeting_entity_types watchers EntityTypeGroup
   visibility visibility float[0..10]
-component sign_text_front SignFront >=26.3 "The text on the front of a sign."
+component sign_text_front SignFront >=26.3 "The text on the front of a sign." icon=mdi:sign-text
   messages lines list(richtext)[4..4]
   filtered_messages filteredLines list(richtext)[4..4] ?
   color color DyeColor = `DyeColor.Black`
   has_glowing_text glowing flag = `false`
-component sign_text_back SignBack >=26.3 "The text on the back of a sign."
+component sign_text_back SignBack >=26.3 "The text on the back of a sign." icon=mdi:sign-text
   messages lines list(richtext)[4..4]
   filtered_messages filteredLines list(richtext)[4..4] ?
   color color DyeColor = `DyeColor.Black`
   has_glowing_text glowing flag = `false`
-component waxed Waxed >=26.3 "The block the item places cannot be changed by hand."
-component villager/variant VillagerLook >=1.21.5 "The kind of villager the item spawns."
+component waxed Waxed >=26.3 "The block the item places cannot be changed by hand." icon=mdi:candle
+component villager/variant VillagerLook >=1.21.5 "The kind of villager the item spawns." icon=mdi:account-tie-outline
   * variant VillagerType
-component wolf/variant WolfLook >=1.21.5 "The coat of the wolf the item spawns."
+component wolf/variant WolfLook >=1.21.5 "The coat of the wolf the item spawns." icon=mdi:dog-side
   * variant WolfVariant
-component wolf/sound_variant WolfVoice >=1.21.5 "The voice of the wolf the item spawns."
+component wolf/sound_variant WolfVoice >=1.21.5 "The voice of the wolf the item spawns." icon=mdi:account-voice
   * variant WolfSoundVariant
-component wolf/collar WolfCollar >=1.21.5 "The collar of the wolf the item spawns."
+component wolf/collar WolfCollar >=1.21.5 "The collar of the wolf the item spawns." icon=mdi:dog-side
   * color DyeColor
-component fox/variant FoxLook >=1.21.5 "The coat of the fox the item spawns."
+component fox/variant FoxLook >=1.21.5 "The coat of the fox the item spawns." icon=mdi:paw-outline
   * variant FoxVariant
-component salmon/size SalmonSize >=1.21.5 "The size of the salmon the item spawns."
+component salmon/size SalmonSize >=1.21.5 "The size of the salmon the item spawns." icon=mdi:fish
   * size SalmonLength
-component parrot/variant ParrotLook >=1.21.5 "The feathers of the parrot the item spawns."
+component parrot/variant ParrotLook >=1.21.5 "The feathers of the parrot the item spawns." icon=mdi:bird
   * variant ParrotVariant
-component tropical_fish/pattern TropicalFishLook >=1.21.5 "The pattern of the tropical fish the item spawns."
+component tropical_fish/pattern TropicalFishLook >=1.21.5 "The pattern of the tropical fish the item spawns." icon=mdi:fish
   * pattern TropicalFishPattern
-component tropical_fish/base_color TropicalFishColor >=1.21.5 "The colour of the tropical fish the item spawns."
+component tropical_fish/base_color TropicalFishColor >=1.21.5 "The colour of the tropical fish the item spawns." icon=mdi:fish
   * color DyeColor
-component tropical_fish/pattern_color TropicalFishPatternColor >=1.21.5 "The colour of the pattern of the tropical fish the item spawns."
+component tropical_fish/pattern_color TropicalFishPatternColor >=1.21.5 "The colour of the pattern of the tropical fish the item spawns." icon=mdi:fish
   * color DyeColor
-component mooshroom/variant MooshroomLook >=1.21.5 "The colour of the mooshroom the item spawns."
+component mooshroom/variant MooshroomLook >=1.21.5 "The colour of the mooshroom the item spawns." icon=mdi:mushroom-outline
   * variant MooshroomVariant
-component rabbit/variant RabbitLook >=1.21.5 "The coat of the rabbit the item spawns."
+component rabbit/variant RabbitLook >=1.21.5 "The coat of the rabbit the item spawns." icon=mdi:rabbit
   * variant RabbitVariant
-component pig/variant PigLook >=1.21.5 "The kind of pig the item spawns."
+component pig/variant PigLook >=1.21.5 "The kind of pig the item spawns." icon=mdi:pig-variant-outline
   * variant PigVariant
-component pig/sound_variant PigVoice >=26.1 "The voice of the pig the item spawns."
+component pig/sound_variant PigVoice >=26.1 "The voice of the pig the item spawns." icon=mdi:account-voice
   * variant PigSoundVariant
-component cow/variant CowLook >=1.21.5 "The kind of cow the item spawns."
+component cow/variant CowLook >=1.21.5 "The kind of cow the item spawns." icon=mdi:cow
   * variant CowVariant
-component cow/sound_variant CowVoice >=26.1 "The voice of the cow the item spawns."
+component cow/sound_variant CowVoice >=26.1 "The voice of the cow the item spawns." icon=mdi:account-voice
   * variant CowSoundVariant
-component chicken/variant ChickenLook >=1.21.5 "The kind of chicken the item spawns."
+component chicken/variant ChickenLook >=1.21.5 "The kind of chicken the item spawns." icon=mdi:egg-easter
   * variant ChickenVariant
-component chicken/sound_variant ChickenVoice >=26.1 "The voice of the chicken the item spawns."
+component chicken/sound_variant ChickenVoice >=26.1 "The voice of the chicken the item spawns." icon=mdi:account-voice
   * variant ChickenSoundVariant
-component zombie_nautilus/variant ZombieNautilusLook >=1.21.11 "The kind of zombie nautilus the item spawns."
+component zombie_nautilus/variant ZombieNautilusLook >=1.21.11 "The kind of zombie nautilus the item spawns." icon=mdi:paw-outline
   * variant ZombieNautilusVariant
-component frog/variant FrogLook >=1.21.5 "The kind of frog the item spawns."
+component frog/variant FrogLook >=1.21.5 "The kind of frog the item spawns." icon=mdi:paw-outline
   * variant FrogVariant
-component horse/variant HorseLook >=1.21.5 "The colour of the horse the item spawns."
+component horse/variant HorseLook >=1.21.5 "The colour of the horse the item spawns." icon=mdi:horse-variant
   * variant HorseColor
-component painting/variant PaintingLook >=1.21.5 "The painting the item places."
+component painting/variant PaintingLook >=1.21.5 "The painting the item places." icon=mdi:image-frame
   * painting PaintingChoice
-component llama/variant LlamaLook >=1.21.5 "The coat of the llama the item spawns."
+component llama/variant LlamaLook >=1.21.5 "The coat of the llama the item spawns." icon=mdi:paw-outline
   * variant LlamaVariant
-component axolotl/variant AxolotlLook >=1.21.5 "The colour of the axolotl the item spawns."
+component axolotl/variant AxolotlLook >=1.21.5 "The colour of the axolotl the item spawns." icon=mdi:paw-outline
   * variant AxolotlVariant
-component cat/variant CatLook >=1.21.5 "The coat of the cat the item spawns."
+component cat/variant CatLook >=1.21.5 "The coat of the cat the item spawns." icon=mdi:cat
   * variant CatVariant
-component cat/sound_variant CatVoice >=26.1 "The voice of the cat the item spawns."
+component cat/sound_variant CatVoice >=26.1 "The voice of the cat the item spawns." icon=mdi:account-voice
   * variant CatSoundVariant
-component cat/collar CatCollar >=1.21.5 "The collar of the cat the item spawns."
+component cat/collar CatCollar >=1.21.5 "The collar of the cat the item spawns." icon=mdi:cat
   * color DyeColor
-component sheep/color SheepColor >=1.21.5 "The wool of the sheep the item spawns."
+component sheep/color SheepColor >=1.21.5 "The wool of the sheep the item spawns." icon=mdi:sheep
   * color DyeColor
-component shulker/color ShulkerColor >=1.21.5 "The colour of the shulker the item spawns."
+component shulker/color ShulkerColor >=1.21.5 "The colour of the shulker the item spawns." icon=mdi:cube-outline
   * color DyeColor
-component cushion/color CushionColor >=26.3 "The colour of a cushion."
+component cushion/color CushionColor >=26.3 "The colour of a cushion." icon=mdi:sofa-outline
   * color DyeColor
