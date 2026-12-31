@@ -95,6 +95,26 @@ void main() {
     expect(panel.field("Note").isFocused, isTrue);
   });
 
+  testWidgets(
+    "an address the browser hands over during startup is not taken by "
+    "the loading screen",
+    (tester) async {
+      final start = tester.binding.clock.now();
+      final panel = await tester.pumpPanel(
+        [signedIn(ada), slowStartup(const Duration(milliseconds: 500))],
+        at: _ready,
+        settle: false,
+      );
+      await tester.pumpTo(start, 300);
+      expect(panel.shows(_startupScreen), isTrue);
+
+      await panel.open("/organization/acme/realm/story");
+
+      expect(tester.takeException(), isNull);
+      expect(panel.shows("Startup ready"), isTrue);
+    },
+  );
+
   testWidgets("the first wait shows the canvas of the chosen theme", (
     tester,
   ) async {

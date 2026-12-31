@@ -490,16 +490,7 @@ final class Panel {
 
   /// Opens [address] the way following a link or typing it in the address
   /// bar does.
-  ///
-  /// The start screen is an app of its own that knows no addresses, and it
-  /// would answer first while it still fades out over the panel.
   Future<void> visit(String address) async {
-    await until(
-      "the start screen is gone",
-      () => tester
-          .widgetList<MaterialApp>(find.byType(MaterialApp))
-          .every((app) => app.routerConfig != null),
-    );
     unawaited(
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         SystemChannels.navigation.name,
