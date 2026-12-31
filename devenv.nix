@@ -29,6 +29,7 @@ in
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
     pkgs.sccache # CI's Rust compiler cache (.github/layers/compiler-cache.sh)
+    pkgs.zstd # packs the tools CI jobs start from (.github/layers/layers.sh)
     rustc-cache
     # Secrets (secretspec.toml): the CLI maintainers set values with and CI reads its cache token
     # with, at the version of xtask's secretspec crate, and the 1Password CLI its vault provider calls.
