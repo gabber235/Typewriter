@@ -402,6 +402,12 @@ extension _PortableStructuredInputRendering
     PortablePresentationScope childScope,
   ) {
     final control = nullable.control;
+    final value = nullable.valuePresentation;
+    // What cannot be left out needs no switch.
+    if (childScope.expectedType(control.binding) case final type?
+        when type is! skir.TypeUse_nullableWrapper && value != null) {
+      return PortablePresentationNodeRenderer(node: value, scope: childScope);
+    }
     final current = childScope.read(control.binding);
     if (current == null) {
       return _diagnostic("The nullable control binding is unavailable");
@@ -412,7 +418,6 @@ extension _PortableStructuredInputRendering
       final text? => _operationText(childScope, text, ""),
       null => "",
     };
-    final value = nullable.valuePresentation;
     void change(bool wanted) => childScope.write(
       control.binding,
       wanted ? _startOf(control.binding, childScope) : skir.DataValue.null_,
@@ -432,12 +437,20 @@ extension _PortableStructuredInputRendering
           children: [
             if (detail.isNotEmpty)
               Builder(
-                builder: (context) => Text(
-                  detail,
-                  style: context.theme.textTheme.bodySmall?.copyWith(
-                    color: context.colors.contentSecondary,
-                  ),
-                ),
+                builder: (context) {
+                  final words = Text(
+                    detail,
+                    style: context.theme.textTheme.bodySmall?.copyWith(
+                      color: context.colors.contentSecondary,
+                    ),
+                  );
+                  // Without a label it stands on the line of the switch.
+                  return association.label == null
+                      ? FirstLine(
+                          child: SizedBox(width: double.infinity, child: words),
+                        )
+                      : words;
+                },
               ),
             if (present && value != null)
               PortablePresentationNodeRenderer(

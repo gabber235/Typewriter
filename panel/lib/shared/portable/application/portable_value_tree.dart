@@ -135,6 +135,19 @@ extension PortableValueTree on skir.DataValue {
 /// missing root field; nested replacements require existing parents.
 extension PortableRecordTree on skir.AuthoringRecord {
   /// Only missing paths need a catalog lookup. Explicit null and unfinished input are present.
+  /// This record as [resource] holds it, with the types that [resource]
+  /// computes from its content. To read by only: what is saved names what a
+  /// creator chose.
+  skir.AuthoringRecord heldBy(
+    skir.ResourceId resource,
+    CheckedEditorCatalog catalog,
+  ) {
+    final held = catalog.heldBy(resource, configuration);
+    return identical(held, configuration)
+        ? this
+        : (toMutable()..configuration = held).toFrozen();
+  }
+
   PortablePathResult<skir.DataValue> effectiveAt(
     skir.ValuePath path,
     CheckedEditorCatalog? catalog,
@@ -155,9 +168,10 @@ extension PortableRecordTree on skir.AuthoringRecord {
 
   /// An empty parent is redundant only when the same record case is still supplied below it.
   skir.AuthoringRecord pruneParents(
-    skir.ValuePath path,
+    skir.ValueLocation location,
     CheckedEditorCatalog? catalog,
   ) {
+    final path = location.path;
     var record = this;
     if (catalog == null) return record;
     for (var length = path.segments.length - 1; length > 0; length--) {
@@ -180,7 +194,9 @@ extension PortableRecordTree on skir.AuthoringRecord {
           continue;
         }
       }
-      final lower = pruned.value.effectiveAt(parent, catalog);
+      final lower = pruned.value
+          .heldBy(location.resource, catalog)
+          .effectiveAt(parent, catalog);
       if (lower is! PortablePathValue<skir.DataValue> ||
           lower.value.authoredRecord == null ||
           lower.value.authoredActualType != current.value.authoredActualType) {

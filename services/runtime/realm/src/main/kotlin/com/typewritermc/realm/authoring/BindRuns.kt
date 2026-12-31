@@ -1,6 +1,9 @@
 package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.AuthoredReads
+import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.BoundPath
+import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.BindBuilder
 import com.typewritermc.formula.graph.GraphKey
@@ -21,6 +24,7 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -80,6 +84,9 @@ internal data class DerivedTypeOf(
 /**
  * The type one bind computes, kept apart until the bind finishes, so a bind that fails adds nothing: the record its fields
  * declare, or the type it answers, which the derived id then aliases.
+ *
+ * Every value a bind reads comes through here. When it gave nothing and some value it read is not filled in, it waits for
+ * that value, the last such one, since a bind reads on past what it can do without.
  */
 private class BoundRecord(
     private val reads: CapturedAuthoringReads,
@@ -88,6 +95,25 @@ private class BoundRecord(
     AuthoredReads by reads {
     private val fields = mutableListOf<FieldDeclaration>()
     private var answered: TypeUse? = null
+
+    /** Where the last value is that this read and nobody filled in yet, or null when every value it read was there. */
+    private var missing: ValueLocation? = null
+
+    override fun <T> read(path: BoundPath<T>): Availability<T> = reads.read(path).noted()
+
+    override fun <T> readRepresentation(
+        path: BoundPath<*>,
+        representation: TypeUse,
+    ): Availability<T> = reads.readRepresentation<T>(path, representation).noted()
+
+    override fun presence(path: BoundPath<*>): Availability<Boolean> = reads.presence(path).noted()
+
+    override fun binding(path: BoundPath<*>): Availability<DraftBinding> = reads.binding(path).noted()
+
+    override fun canonicalValueKey(path: BoundPath<*>): Availability<String> = reads.canonicalValueKey(path).noted()
+
+    private fun <T> Availability<T>.noted(): Availability<T> =
+        also { (it as? Availability.Unavailable)?.locations?.firstOrNull()?.let { location -> missing = location } }
 
     override fun field(
         name: String,
@@ -129,5 +155,6 @@ private class BoundRecord(
                     id = id,
                     representation = RepresentationTemplate.createRecord(fields = fields.toList(), form = RecordForm.CONCRETE),
                 ),
+                waitsFor = missing.takeIf { fields.isEmpty() },
             )
 }

@@ -845,6 +845,16 @@ routes:
       operation: editor.formula.types
       request: editor.formula.types
 
+  - name: content_types
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/content_types.skir:ResolveContentTypes"
+      operation: editor.content.types
+      request: editor.content.types
+
   - name: authoring_changed
     scope: realm
     publishers: [{ role: realm_coordinator }]

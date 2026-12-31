@@ -15,6 +15,19 @@ skir.TypeSelection selectionOfUse(skir.NamedTypeUse use) => skir.TypeSelection(
 skir.TypeSelection selectionOfDefinition(skir.TypeDefinitionId definition) =>
     skir.TypeSelection(definition: definition, arguments: const []);
 
+/// The type that [resource] computes from its content under [name].
+skir.TypeUse derivedType(skir.ResourceId resource, String name) =>
+    skir.TypeUse.createNamed(
+      definition: skir.TypeDefinitionId(
+        typeId: skir.TypeId.createContent(
+          resource: resource,
+          key: skir.ContentKey.wrapDerived(name),
+        ),
+        revision: 1,
+      ),
+      arguments: const [],
+    );
+
 /// Reads and edits of a stored selection. A selection stores only the
 /// arguments a creator chose, keyed by parameter index and kept in parameter
 /// order. Whether it is complete depends on the parameters of its
@@ -51,23 +64,44 @@ extension TypeSelectionArguments on skir.TypeSelection {
         null => false,
       };
 
-  /// The fully applied type the creator's choices make, read against
-  /// [declaration], or null while one is missing. A definition with a derived
-  /// parameter has no such type here: its derived argument comes from the
-  /// resource that holds the selection, so only that resource's bound type is
-  /// complete.
+  /// The fully applied type this selection makes, read against [declaration],
+  /// or null while an argument is missing. What a creator chose is never
+  /// complete for a definition with a derived parameter: only [heldBy] knows
+  /// the resource that computes that argument.
   skir.NamedTypeUse? completeUseIn(skir.PublishedType? declaration) {
     final parameters = parametersIn(declaration);
-    if (parameters == null ||
-        parameters.any((parameter) => parameter.derived) ||
-        !_choosesFor(parameters)) {
+    if (parameters == null || isUnknown) return null;
+    if (arguments.any(
+      (it) => it.parameter < 0 || it.parameter >= parameters.length,
+    )) {
       return null;
     }
-    return skir.NamedTypeUse(
+    final applied = <skir.TypeUse>[];
+    for (var index = 0; index < parameters.length; index++) {
+      final argument = chosenAt(index);
+      if (argument == null) return null;
+      applied.add(argument);
+    }
+    return skir.NamedTypeUse(definition: definition, arguments: applied);
+  }
+
+  /// This selection as the type of [resource], which holds it: every derived
+  /// parameter gets the type that [resource] computes under its name.
+  skir.TypeSelection heldBy(
+    skir.ResourceId resource,
+    skir.PublishedType? declaration,
+  ) {
+    final parameters = parametersIn(declaration);
+    if (parameters == null || !parameters.any((it) => it.derived)) return this;
+    return skir.TypeSelection(
       definition: definition,
       arguments: [
-        for (var index = 0; index < parameters.length; index++)
-          chosenAt(index)!,
+        for (final (index, parameter) in parameters.indexed)
+          if (parameter.derived
+                  ? derivedType(resource, parameter.name)
+                  : chosenAt(index)
+              case final type?)
+            skir.ChosenArgument(parameter: index, type: type),
       ],
     );
   }
@@ -90,5 +124,16 @@ extension TypeSelectionArguments on skir.TypeSelection {
       if (!parameter.derived && chosenAt(index) == null) return false;
     }
     return true;
+  }
+}
+
+/// What a value is once it is there.
+extension PortableNullableTypeUse on skir.TypeUse? {
+  skir.TypeUse? get withoutNullableWrappers {
+    var current = this;
+    while (current is skir.TypeUse_nullableWrapper) {
+      current = current.value.value;
+    }
+    return current;
   }
 }
