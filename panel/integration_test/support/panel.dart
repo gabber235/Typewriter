@@ -464,11 +464,16 @@ final class Panel {
   }
 
   /// Publishes the realm from its changes once [ownPage] is listed there, so
-  /// they have loaded before they are read.
+  /// they have loaded before they are read. When the realm checked them again
+  /// just then, the panel asks for another press and gets it.
   Future<void> publishRealm({required String ownPage}) async {
     await press("See what changed");
     await expectVisible(ownPage);
     await press("Publish");
+    await until("the realm takes the publish", () async {
+      if (sees("Press Publish again")) await press("Publish");
+      return sees("Everything is published");
+    });
     await expectVisible("Everything is published");
   }
 

@@ -192,4 +192,34 @@ void main() {
 
     expect(find.textContaining("The Realm refused to publish"), findsWidgets);
   });
+
+  for (final unsaved in [false, true]) {
+    testWidgets("a publish pressed before the renewed list is drawn asks for "
+        "another press${unsaved ? ", also with something not saved" : ""}", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(books: [first]),
+      ]);
+      await panel.openSurface(first.bookId);
+      final publication = panel.world.requireRealm.publication
+        ..emit(readyPublicationStatus());
+      await panel.settle();
+      publication.send = () async =>
+          const SubmissionResult.rejected(message: "The Realm is busy");
+      await panel.pressShifted(LogicalKeyboardKey.keyP);
+      if (unsaved) await panel.tapOn(find.text("Publish").first);
+      final sent = publication.candidates.length;
+
+      publication.emit(readyPublicationStatus(candidate: "new"), id: "new");
+      // The panel knows the new list, and the screen still shows the old.
+      await tester.idle();
+      await panel.tapOn(find.text("Publish").first);
+
+      expect(panel.shows("One thing is not saved"), unsaved);
+      expect(find.textContaining("Press Publish again"), findsOneWidget);
+      expect(publication.candidates, hasLength(sent));
+    });
+  }
 }

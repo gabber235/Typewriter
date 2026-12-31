@@ -1,7 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:widgetbook_workspace/stories/features/auth/presentation/route.stories.dart";
-import "package:widgetbook_workspace/support/film/film.dart";
 import "package:widgetbook_workspace/support/film/film_bar.dart";
 import "package:widgetbook_workspace/support/film/film_time.dart";
 
