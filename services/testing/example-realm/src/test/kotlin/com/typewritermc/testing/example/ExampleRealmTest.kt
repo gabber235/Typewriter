@@ -43,6 +43,7 @@ val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
 
     // Written once: the tests only read what the Realm saved.
     val example = testFixture { savedContent(shipped, exampleContent) }
+    val values = testFixture { everyValue(shipped) }
 
     test("the example content is written without a problem and only uses published types") {
         runBlocking {
@@ -65,6 +66,13 @@ val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         }
     }
 
+    // The panel shows several of them together, where a shared id would put one section in the place of another.
+    test("no two example realms name a resource the same") {
+        val ids = listOf(example(), values()).map { saved -> saved.state.resources.map { it.id } }
+
+        ids[0].intersect(ids[1].toSet()).shouldBeEmpty()
+    }
+
     test("every type a creator can make has an example") {
         example().withoutExample().shouldBeEmpty()
     }
@@ -80,7 +88,7 @@ val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
 
     test("every value a creator can hold has an example") {
         runBlocking {
-            val saved = everyValue(shipped)
+            val saved = values()
             val held =
                 saved.state.resources
                     .map { it.content.configuration }
