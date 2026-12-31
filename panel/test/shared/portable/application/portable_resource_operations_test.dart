@@ -785,6 +785,61 @@ void main() {
       );
     },
   );
+
+  test("an action that throws shows its error", () async {
+    final draft = AuthoredDraft.titled();
+    final document = draft.draft.toDocument();
+    final realm = FakeRealm(
+      scope: AuthoringScope(
+        organizationId: skir.recordId("organization:actions"),
+        realmId: skir.recordId("realm_instance:actions"),
+      ),
+      name: "Actions",
+      document: document,
+    );
+    final submissions = ScopedWorkSession();
+    final workspace = RealmEditing(
+      persistence: realm.persistence,
+      submissions: submissions,
+      initial: document,
+    );
+    final binding = workspace.form(draft.resource);
+    addTearDown(workspace.dispose);
+    addTearDown(submissions.dispose);
+    addTearDown(realm.close);
+
+    final selected = document.catalog.selectPresentation(
+      document.resource(draft.resource)!.configuration,
+      skir.PresentationRole.inspector,
+    ) as SelectedEditorPresentation;
+    final host = AuthoredPresentationHost(
+      resource: draft.resource,
+      source: document,
+      material: selected.material,
+      role: selected.resolvedRole,
+      budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
+      capabilities: PortablePresentationCapabilities(
+        reload: () async => throw StateError("Reload is unavailable"),
+      ),
+      edit: binding,
+    );
+    addTearDown(host.dispose);
+
+    final result = await host.execute(
+      skir.EditorAction.wrapRealm(skir.RealmEditorAction.createReload()),
+      context: PortableInvocationContext(
+        bindings: const {},
+        catalogGeneration: document.generation,
+      ),
+    );
+
+    expect(
+      result,
+      writeRejectedBecause(
+        "The editor action did not complete: Bad state: Reload is unavailable",
+      ),
+    );
+  });
 }
 
 final _text = skir.TypeUse.wrapScalar(skir.ScalarKind.text);

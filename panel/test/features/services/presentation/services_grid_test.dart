@@ -502,6 +502,44 @@ void main() {
     );
   });
 
+  testWidgets("an unbind of two where one refuses says so", (tester) async {
+    final voice = service(
+      "voice",
+      name: "voice_bridge",
+      role: skir.ServiceRole.createCustom(name: "voice", version: "1.0.0"),
+      organization: acme.organizationId,
+      createdAt: DateTime.utc(2026, 8, 20),
+    );
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_discord, voice]),
+    ]);
+    panel.world.nats.registerHandler(_unbindSubject, (payload) {
+      final request = skir.UnbindServiceRequest.serializer.fromBytes(payload);
+      if (request.serviceId == _discord.serviceId.id) {
+        return skir.UnbindServiceResponse.serializer.toBytes(
+          skir.UnbindServiceResponse.createServiceNotFoundError(),
+        );
+      }
+      return skir.UnbindServiceResponse.serializer.toBytes(
+        skir.UnbindServiceResponse.createSuccess(),
+      );
+    });
+    await panel.selectAll([
+      ServiceIdentifier(_discord.serviceId),
+      ServiceIdentifier(voice.serviceId),
+    ]);
+
+    await panel.inspector.holdOperation("Unlink (2)");
+
+    expect(panel.shows("Could not unlink 1 of 2 items"), isTrue);
+    expect(panel.shows("Discord Bridge"), isTrue);
+    expect(panel.shows("404: Service not found"), isTrue);
+    expect(panel.container.read(selectionProvider), [
+      ServiceIdentifier(_discord.serviceId),
+    ]);
+  });
+
   testWidgets("a selected engine groups health and placement details", (
     tester,
   ) async {

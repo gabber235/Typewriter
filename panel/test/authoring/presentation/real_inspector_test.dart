@@ -692,6 +692,100 @@ void main() {
     expect(faults, isEmpty);
   });
 
+  testWidgets("the shipped search and picker layouts draw in the real panel", (
+    tester,
+  ) async {
+    final document = ExampleRealm.document;
+    final issues = ResourceIssues.evaluate(document: document);
+    final pairs = <(skir.PresentationRole, skir.ResourceId, String)>[];
+    for (final role in const [
+      skir.PresentationRole.resourceSearchResult,
+      skir.PresentationRole.referencePickerResult,
+    ]) {
+      final seen = <skir.TypeDefinitionId>{};
+      for (final (name, id) in ExampleRealm.named) {
+        final record = document.resource(id);
+        if (record == null) continue;
+        final type = record.configuration;
+        if (!seen.add(type.definition)) continue;
+        if (document.catalog.selectPresentation(type, role)
+            is SelectedEditorPresentation) {
+          pairs.add((role, id, name));
+        }
+      }
+    }
+    expect(
+      pairs.where((it) => it.$1 == skir.PresentationRole.resourceSearchResult),
+      isNotEmpty,
+    );
+    expect(
+      pairs.where((it) => it.$1 == skir.PresentationRole.referencePickerResult),
+      isNotEmpty,
+    );
+
+    final shown = ValueNotifier(pairs.first);
+    addTearDown(shown.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 600,
+          child: ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, current, _) => AuthoredResourceSearchResult(
+              key: ValueKey((current.$1, current.$2)),
+              document: document,
+              issues: issues,
+              resource: current.$2,
+              row: SearchResultRowContext(
+                result: SearchResult(
+                  id: current.$2.value,
+                  type: authoringResourceSearchResultType,
+                  payload: current.$2,
+                ),
+                selected: false,
+                focused: false,
+                loading: false,
+                onTap: () {},
+              ),
+              role: current.$1,
+              density: SearchResultDensity.row,
+              fallbackLabel: current.$3,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final faults = <String, List<String>>{};
+    for (final pair in pairs) {
+      shown.value = pair;
+      await tester.pump();
+      final texts = {
+        for (final it
+            in find
+                .descendant(
+                  of: find.byType(AuthoredResourceSearchResult),
+                  matching: find.byType(RichText),
+                )
+                .evaluate())
+          (it.widget as RichText).text.toPlainText(),
+      };
+      final wrong = [
+        if (texts.isEmpty) "Nothing is shown",
+        for (final text in texts)
+          if (_fault.hasMatch(text)) text,
+        if (tester.takeException() case final error?)
+          "$error".split("\n").first,
+      ];
+      for (final fault in wrong) {
+        faults.putIfAbsent(fault, () => []).add("${pair.$1}: ${pair.$3}");
+      }
+    }
+    await panel.settle();
+    expect(faults, isEmpty);
+  });
+
   testWidgets("the header counts the problems and goes to the first", (
     tester,
   ) async {

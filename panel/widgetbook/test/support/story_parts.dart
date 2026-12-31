@@ -79,13 +79,10 @@ void renderStories(int part) {
       return;
     }
     expect(tester.takeException(), isNull, reason: story);
-    shown.record(tester);
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull, reason: story);
-    shown.record(tester);
     await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull, reason: story);
-    shown.record(tester);
   }
 
   /// Goes to each state of every switchboard the story shows, and watches it.

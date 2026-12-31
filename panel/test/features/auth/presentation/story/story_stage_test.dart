@@ -62,18 +62,24 @@ void main() {
     expect(panel.container.read(storyClockProvider).chosen, 1);
   });
 
-  testWidgets("it waits for somebody who points at an answer", (tester) async {
+  testWidgets("pointing at an answer makes the clock linger, and leaving "
+      "clears it", (tester) async {
     final panel = await show(tester, at: "The answers");
-    await run(tester, const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final clock = panel.container.read(storyClockProvider);
+    expect(clock.lingers, isFalse);
+
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: tester.getCenter(answering(0)));
-    await run(tester, const Duration(seconds: 7));
-    final clock = panel.container.read(storyClockProvider);
-    expect(clock.moment.value.asks, isTrue);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(answering(0)));
+    await tester.pump();
+    expect(clock.lingers, isTrue);
+
     await mouse.moveTo(Offset.zero);
-    await run(tester, const Duration(seconds: 6));
-    expect(clock.moment.value.asks, isFalse);
+    await tester.pump();
+    expect(clock.lingers, isFalse);
   });
 
   testWidgets("the quest is no larger than what it says", (tester) async {

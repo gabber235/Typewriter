@@ -227,6 +227,139 @@ void main() {
       });
     });
   });
+
+  testWidgets("opened from a page, a result leaves out that page", (
+    tester,
+  ) async {
+    final arrival = ExampleRealm.named
+        .firstWhere((it) => it.$1.endsWith(": Arrival at the quay"))
+        .$2;
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+    ]);
+
+    final pageInPalette = find.descendant(
+      of: find.byType(PaletteContent),
+      matching: find.text("Arrival at the quay"),
+    );
+    await panel.pressPrimary(LogicalKeyboardKey.keyK);
+    await panel.queryBar.type("welcome");
+    await tester.pump(_answered);
+    await panel.settle();
+    expect(panel.search.result("Welcome").isShown, isTrue);
+    expect(pageInPalette, findsOneWidget);
+
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.openSurface(arrival);
+    await panel.pressPrimary(LogicalKeyboardKey.keyK);
+    await panel.queryBar.type("welcome");
+    await tester.pump(_answered);
+    await panel.settle();
+    expect(panel.search.result("Welcome").isShown, isTrue);
+    expect(pageInPalette, findsNothing);
+  });
+
+  testWidgets("a result deleted while the search is open keeps its row", (
+    tester,
+  ) async {
+    final document = realmDocument(tags: [tag("Red Dragon")]);
+    final removed = skir.ResourceId(value: "tag:removed");
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 600,
+        child: AuthoredResourceSearchResult(
+          document: document,
+          issues: ResourceIssues.evaluate(document: document),
+          resource: removed,
+          row: SearchResultRowContext(
+            result: SearchResult(
+              id: removed.value,
+              type: authoringResourceSearchResultType,
+              payload: removed,
+            ),
+            selected: false,
+            focused: false,
+            loading: false,
+            onTap: () {},
+          ),
+          role: skir.PresentationRole.resourceSearchResult,
+          density: SearchResultDensity.row,
+          fallbackLabel: "Removed resource",
+        ),
+      ),
+    );
+
+    expect(panel.shows("Removed resource"), isTrue);
+    expect(panel.shows("Unavailable"), isTrue);
+  });
+
+  testWidgets("a resource without one clear presentation says why", (
+    tester,
+  ) async {
+    final document = ExampleRealm.document;
+    final page = ExampleRealm.named
+        .firstWhere((it) => it.$1.endsWith(": Arrival at the quay"))
+        .$2;
+    final selected = document.catalog.selectPresentation(
+      document.resource(page)!.configuration,
+      skir.PresentationRole.resourceSearchResult,
+    ) as SelectedEditorPresentation;
+
+    AuthoringDocument withCatalog(skir.EditorCatalog catalog) =>
+        document.copyWith(catalog: CheckedEditorCatalog(catalog));
+
+    Future<PanelDriver> showWith(AuthoringDocument doc) => tester.showComponent(
+      SizedBox(
+        width: 600,
+        child: AuthoredResourceSearchResult(
+          document: doc,
+          issues: ResourceIssues.evaluate(document: doc),
+          resource: page,
+          row: SearchResultRowContext(
+            result: SearchResult(
+              id: page.value,
+              type: authoringResourceSearchResultType,
+              payload: page,
+            ),
+            selected: false,
+            focused: false,
+            loading: false,
+            onTap: () {},
+          ),
+          role: skir.PresentationRole.resourceSearchResult,
+          density: SearchResultDensity.row,
+          fallbackLabel: "Arrival at the quay",
+        ),
+      ),
+    );
+
+    final ambiguousSnapshot = document.catalog.snapshot.toMutable()
+      ..presentations = [
+        ...document.catalog.snapshot.presentations,
+        (selected.descriptor.toMutable()
+              ..id = skir.PresentationId(
+                namespace: "test",
+                name: "rival_search_result",
+              ))
+            .toFrozen(),
+      ];
+    var panel = await showWith(withCatalog(ambiguousSnapshot.toFrozen()));
+    expect(panel.shows("Arrival at the quay"), isTrue);
+    expect(panel.shows("The search result presentation is ambiguous"), isTrue);
+
+    final unavailableSnapshot = document.catalog.snapshot.toMutable()
+      ..presentationMaterials = [
+        for (final material in document.catalog.snapshot.presentationMaterials)
+          if (material != selected.material) material,
+      ];
+    panel = await showWith(withCatalog(unavailableSnapshot.toFrozen()));
+    expect(panel.shows("Arrival at the quay"), isTrue);
+    expect(
+      panel.shows("The search result presentation is unavailable"),
+      isTrue,
+    );
+  });
 }
 
 /// How the panel names showing the resources as a full list, and leaving it.

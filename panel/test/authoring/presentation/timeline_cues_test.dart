@@ -347,4 +347,97 @@ void main() {
     expect(panel.resources.selected, isEmpty);
     expect(panel.world.requireRealm.saves, isEmpty);
   });
+
+  for (final (kind, name, kept) in const [
+    ("track", "Camera", "Sound"),
+    ("block", "Intro", "Outro"),
+  ]) {
+    testWidgets("a right click on a $kind opens the menu that deletes it", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(scenes: [opening]),
+        operations(const [RealmOperation.delete()]),
+      ]);
+      await panel.openSurface(opening.sceneId);
+
+      final menu = await panel.item(name).contextMenu();
+      expect(menu.entries, contains("Delete"));
+      await tester.holdAt(
+        menu.rectOf("Delete").center,
+        weight: HoldWeight.light,
+      );
+      await panel.settle();
+
+      expect(panel.shows(name), isFalse);
+      expect(panel.shows(kept), isTrue);
+    });
+  }
+
+  testWidgets("a scene is lit while the playhead is on it, and not after", (
+    tester,
+  ) async {
+    final playhead = ValueNotifier<TimelinePlayhead?>(null);
+    addTearDown(playhead.dispose);
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(scenes: [opening]),
+      playersOnline(const ["Steve"]),
+      remembersPlayer("Steve"),
+      _SceneXRay(opening.sceneId, playhead),
+    ]);
+    await panel.openSurface(opening.sceneId);
+    expect(find.byType(TimelinePlayheadLight), findsNothing);
+
+    playhead.value = TimelinePlayhead(
+      player: "Steve",
+      frame: 15,
+      since: DateTime(2026),
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel("Plays for Steve now"), findsOneWidget);
+
+    playhead.value = TimelinePlayhead(
+      player: "Steve",
+      frame: 25,
+      since: DateTime(2026),
+      plays: false,
+    );
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(RegExp("Waits for Steve at frame")),
+      findsOneWidget,
+    );
+
+    playhead.value = null;
+    await tester.pump();
+    expect(find.byType(TimelinePlayheadLight), findsNothing);
+  });
+}
+
+final class _SceneXRay extends Trait {
+  const _SceneXRay(this.sceneId, this.playhead);
+
+  final skir.ResourceId sceneId;
+  final ValueNotifier<TimelinePlayhead?> playhead;
+
+  @override
+  Slot get slot => const Slot("scene xray playhead");
+
+  @override
+  String get description => "scene playhead";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    playerXRayProvider.overrideWith((ref, _) {
+      void notify() => ref.invalidateSelf();
+      playhead.addListener(notify);
+      ref.onDispose(() => playhead.removeListener(notify));
+      final current = playhead.value;
+      return current == null
+          ? const PlayerXRay()
+          : PlayerXRay(scenes: {sceneId: current});
+    }),
+  );
 }

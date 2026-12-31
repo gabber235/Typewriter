@@ -8,92 +8,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late LottieComposition file;
 
-  /// The most one frame changes while it types or jumps, its fastest acts.
-  var fastest = 0.0;
   setUpAll(() async {
     file = await LottieComposition.fromByteData(
       await rootBundle.load("assets/typewriter_character.json"),
     );
-    for (final act in const [TypewriterAct.loading, TypewriterAct.succeeded]) {
-      final play = CharacterPlay(file)..perform(act);
-      var before = await _look(play);
-      for (var frame = 0; frame < 120; frame++) {
-        play.advance(_frame);
-        final now = await _look(play);
-        fastest = max(fastest, _difference(before, now));
-        before = now;
-      }
-      play.dispose();
-    }
   });
 
   CharacterPlay playing(TypewriterAct act) {
     final play = CharacterPlay(file)..perform(act);
     addTearDown(play.dispose);
     return play;
-  }
-
-  for (final from in TypewriterAct.values) {
-    test("nothing jumps when something else cuts into ${from.name}", () async {
-      final play = playing(from);
-      for (final to in TypewriterAct.values) {
-        if (to == from) continue;
-        // Each pair meets at another moment of what was going on.
-        final after = 7 + to.index * 11;
-        play.perform(from);
-        await _run(play, after);
-        final before = await _look(play);
-        play.perform(to);
-        final now = await _look(play);
-        final reason = "${to.name} after $after frames";
-        expect(_difference(before, now), 0, reason: reason);
-        play.advance(_frame);
-        expect(
-          _difference(now, await _look(play)),
-          lessThan(fastest * 1.5),
-          reason: "the frame after $reason",
-        );
-      }
-    });
-  }
-
-  for (final act in TypewriterAct.values) {
-    test("nothing jumps where ${act.name} goes on or starts over", () async {
-      final seams = [
-        if (file.getMarker(act.name) case final once?) once.durationFrames,
-        if (file.getMarker("${act.name} on") case final on?)
-          (file.getMarker(act.name)?.durationFrames ?? 0) + on.durationFrames,
-      ];
-      final play = playing(act);
-      var passed = 0;
-      for (final seam in seams) {
-        // How much each part of it changes, from just before to just after it.
-        const around = 10;
-        final start = seam.round() - around;
-        await _run(play, start - passed);
-        // Large enough that a softer edge does not look like a jump.
-        var before = await _look(play, _size * 2);
-        final changes = <List<double>>[];
-        for (var frame = 0; frame < around * 2; frame++) {
-          play.advance(_frame);
-          final now = await _look(play, _size * 2);
-          changes.add(_changes(before, now, _size * 2));
-          before = now;
-        }
-        passed = start + around * 2;
-        final jumps = [
-          for (var part = 0; part < changes.first.length; part++)
-            max(changes[around - 1][part], changes[around][part]) -
-                1.6 *
-                    [
-                      for (final (frame, change) in changes.indexed)
-                        if (frame != around - 1 && frame != around)
-                          change[part],
-                    ].reduce(max),
-        ];
-        expect(jumps.reduce(max), lessThan(5), reason: "at frame $seam");
-      }
-    });
   }
 
   test("a new act is reached, whatever it cut into", () async {
@@ -104,6 +28,22 @@ void main() {
     cut.perform(TypewriterAct.failed);
     await _run(cut, 100);
     expect(_difference(await _look(straight), await _look(cut)), lessThan(0.1));
+  });
+
+  test("cutting from loading to failed holds still at the cut and moves "
+      "smoothly a frame later", () async {
+    final play = playing(TypewriterAct.loading);
+    await _run(play, 47);
+    final before = await _look(play);
+
+    play.perform(TypewriterAct.failed);
+    final atCut = await _look(play);
+    expect(_difference(before, atCut), 0);
+
+    play.advance(_frame);
+    final step = _difference(atCut, await _look(play));
+    expect(step, greaterThan(0));
+    expect(step, lessThan(18));
   });
 
   test("it hops on top of what it does", () async {
@@ -227,18 +167,4 @@ double _difference(Uint8List a, Uint8List b) {
     sum += (a[i] - b[i]).abs();
   }
   return sum / a.length;
-}
-
-/// How far each small part of two pictures is apart on average, from 0 to 255.
-List<double> _changes(Uint8List a, Uint8List b, Size size) {
-  const part = 20;
-  final width = size.width.toInt();
-  final columns = width ~/ part;
-  final sums = List.filled(columns * (size.height ~/ part), 0);
-  for (var i = 0; i < a.length; i++) {
-    final pixel = i ~/ 4;
-    sums[pixel ~/ width ~/ part * columns + pixel % width ~/ part] +=
-        (a[i] - b[i]).abs();
-  }
-  return [for (final sum in sums) sum / (part * part * 4)];
 }

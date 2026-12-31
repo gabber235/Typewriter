@@ -46,4 +46,20 @@ void main() {
     await panel.dialog.choose("Leave", message: question);
     await panel.eventually(() => expect(panel.world.session.user, isNull));
   });
+
+  testWidgets("UserMenu surfaces one sign out failure", (tester) async {
+    final failure = StateError("sign out failed");
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+    ], at: PanelLocation.component(const UserMenu()));
+    panel.world.session.signOutFailure = failure;
+
+    await panel.tapOn(find.text(ada.name));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
+
+    expect(find.text("Could not sign out. Please try again."), findsOneWidget);
+    expect(tester.takeException(), same(failure));
+    expect(panel.world.session.user, ada);
+  });
 }
