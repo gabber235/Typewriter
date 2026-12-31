@@ -37,20 +37,7 @@ class RealmChangesView extends HookWidget {
       ReadyRealmPublication(:final command) => command,
       _ => null,
     };
-    // The realm can renew the list before the screen shows that. Such a press
-    // publishes nothing, which would otherwise pass unseen.
-    final outdated = useState(false);
-    Future<void> release(RealmPublishCommand command) async {
-      outdated.value = false;
-      final response = await command.invoke();
-      if (!context.mounted) return;
-      outdated.value =
-          response
-              is skir.PublishAuthoringResponse_candidateChangedErrorWrapper;
-    }
-
     final act = _useCharacter(state.status);
-    final heading = _heading(context, outdated: outdated.value);
     final button = ready == null
         ? null
         : Button(
@@ -60,7 +47,7 @@ class RealmChangesView extends HookWidget {
             busyLabel: "Publishing",
             command: ItemCommands.mainAction,
             controller: publish,
-            onPressed: () => release(ready),
+            onPressed: ready.invoke,
           );
     final large = act == null && review.isLarge;
     final size = large ? _large : _small;
@@ -79,13 +66,13 @@ class RealmChangesView extends HookWidget {
                 view: view,
                 look: look,
                 openLocation: openLocation,
-                heading: heading,
+                heading: _heading(context),
                 action: button,
                 above: _problemsElsewhere(context),
                 below: _workElsewhere(context),
               ),
             )
-          : _smallReview(context, act: act, heading: heading, button: button),
+          : _smallReview(context, act: act, button: button),
     );
     return ManagedActionSet(
       shortcuts: [
@@ -112,7 +99,6 @@ class RealmChangesView extends HookWidget {
   Widget _smallReview(
     BuildContext context, {
     required TypewriterAct? act,
-    required Widget heading,
     required Widget? button,
   }) {
     final all = review.resources;
@@ -128,7 +114,7 @@ class RealmChangesView extends HookWidget {
           ),
         );
     return ReviewCard(
-      heading: PublishingScene(act: act, child: heading),
+      heading: PublishingScene(act: act, child: _heading(context)),
       slivers: [
         SliverAnimatedContent(
           child: all.isEmpty && state.publication is CheckingRealmPublication
@@ -229,7 +215,7 @@ class RealmChangesView extends HookWidget {
     return null;
   }
 
-  ReviewHeading _heading(BuildContext context, {required bool outdated}) {
+  ReviewHeading _heading(BuildContext context) {
     final status = state.status ?? const RealmChangesStatus.quiet();
     final (title, detail) = switch (status) {
       UnsavedRealmChanges(count: 1) => (
@@ -260,10 +246,7 @@ class RealmChangesView extends HookWidget {
       ),
       ReadyRealmChanges(:final count) => (
         "$count ${count == 1 ? "change" : "changes"} ready to publish",
-        outdated
-            ? "Nothing is published yet, because your changes were checked "
-                  "again. Press Publish again."
-            : review.isLarge
+        review.isLarge
             ? _reach(review.reach)
             : "Players see ${count == 1 ? "it" : "them"} once you publish.",
       ),
@@ -293,11 +276,18 @@ class RealmChangesView extends HookWidget {
     final checking =
         status is QuietRealmChanges &&
         state.publication is CheckingRealmPublication;
+    final replaced = switch (state.publication) {
+      ReadyRealmPublication(:final replaced) => replaced,
+      _ => false,
+    };
     return ReviewHeading(
       icon: checking ? Icons.arrow_upward_rounded : status.icon,
       color: checking ? context.colors.contentSecondary : status.color(context),
       title: title,
-      detail: detail,
+      detail: replaced
+          ? "Nothing is published yet, because your changes were checked "
+                "again. Press Publish again."
+          : detail,
       working: checking || status is PublishingRealmChanges,
     );
   }

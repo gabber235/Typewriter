@@ -44,6 +44,10 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
   );
   skir.PublicationView? _last;
   String? _awaitingView;
+
+  /// Whether the last publish was refused because its review was replaced, and
+  /// nothing went out since.
+  bool _replaced = false;
   StreamSubscription<PublicationObservation>? _subscription;
   StreamSubscription<LocalWorkState>? _workObservation;
   bool _closed = false;
@@ -82,6 +86,10 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
         if (observation case AvailablePublicationObservation(:final view)) {
           _last = view;
           if (view.id.value != _awaitingView) _awaitingView = null;
+          if (view.status is! skir.PublicationStatus_readyWrapper &&
+              view.status is! skir.PublicationStatus_checkingWrapper) {
+            _replaced = false;
+          }
         }
         notifyListeners();
       },
@@ -138,6 +146,7 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
             value.candidate,
             () => _publish(value.candidate, observed.id),
           ),
+          replaced: _replaced,
         ),
       skir.PublicationStatus_blockedWrapper(:final value) =>
         RealmPublicationView.blocked(value),
@@ -163,11 +172,17 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
     skir.PublicationViewId reviewed,
   ) async {
     if (_closed) throw StateError("Publication work is closed");
-    if (view is! ReadyRealmPublication || _last?.id != reviewed) {
+    final now = view;
+    if (now is! ReadyRealmPublication || _last?.id != reviewed) {
+      if (now is ReadyRealmPublication || now is CheckingRealmPublication) {
+        _replaced = true;
+        notifyListeners();
+      }
       return skir.PublishAuthoringResponse.wrapCandidateChangedError(
         skir.PublicationViewChanged(current: _last?.id ?? reviewed),
       );
     }
+    _replaced = false;
     _awaitingView = reviewed.value;
     notifyListeners();
     try {
@@ -176,6 +191,7 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
       // Everything is saved, so this is no work a person still has to save.
       if (response
           is skir.PublishAuthoringResponse_candidateChangedErrorWrapper) {
+        _replaced = true;
         work.dismiss(commit.id);
       }
       return switch (response) {

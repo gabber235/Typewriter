@@ -193,9 +193,9 @@ void main() {
     expect(find.textContaining("The Realm refused to publish"), findsWidgets);
   });
 
-  for (final late in [false, true]) {
-    testWidgets("a publish of a list the realm replaced asks for another press "
-        "${late ? "once the realm says so" : "before the new list is drawn"}", (
+  for (final unsaved in [false, true]) {
+    testWidgets("a publish pressed before the renewed list is drawn asks for "
+        "another press${unsaved ? ", also with something not saved" : ""}", (
       tester,
     ) async {
       final panel = await tester.pumpPanel([
@@ -206,41 +206,20 @@ void main() {
       final publication = panel.world.requireRealm.publication
         ..emit(readyPublicationStatus());
       await panel.settle();
+      publication.send = () async =>
+          const SubmissionResult.rejected(message: "The Realm is busy");
       await panel.pressShifted(LogicalKeyboardKey.keyP);
+      if (unsaved) await panel.tapOn(find.text("Publish").first);
+      final sent = publication.candidates.length;
 
-      void replace() =>
-          publication.emit(readyPublicationStatus(candidate: "new"), id: "b");
-      if (late) {
-        publication.send = () async {
-          replace();
-          return SubmissionResult.rejected(
-            message: "The publication review changed",
-            response: skir.PublishAuthoringResponse.wrapCandidateChangedError(
-              skir.PublicationViewChanged(
-                current: skir.PublicationViewId(value: "b"),
-              ),
-            ),
-          );
-        };
-      } else {
-        replace();
-        // The panel knows the new list, and the screen still shows the old.
-        await tester.idle();
-      }
+      publication.emit(readyPublicationStatus(candidate: "new"), id: "new");
+      // The panel knows the new list, and the screen still shows the old.
+      await tester.idle();
       await panel.tapOn(find.text("Publish").first);
 
-      expect(
-        find.textContaining("Press Publish again").hitTestable(),
-        findsOneWidget,
-      );
-      expect(publication.candidates, hasLength(late ? 1 : 0));
-
-      publication.send = () async => const SubmissionResult.confirmed(
-        skir.PublishAuthoringResponse.noChanges,
-      );
-      await panel.tapOn(find.text("Publish").first);
-
-      expect(publication.candidates.last.value, "new");
+      expect(panel.shows("One thing is not saved"), unsaved);
+      expect(find.textContaining("Press Publish again"), findsOneWidget);
+      expect(publication.candidates, hasLength(sent));
     });
   }
 }

@@ -80,6 +80,53 @@ void main() {
     await world.publicationView<ReadyRealmPublication>();
   });
 
+  test("a publish the realm refuses for a renewed review asks for another "
+      "press until something goes out", () async {
+    final world = await signedInWorld([
+      signedIn(ada, organization: acme),
+      realm(),
+    ]);
+    world.container.listen(world.realmPublication, (_, _) {});
+    final renewed = readyPublicationStatus(candidate: "new");
+    final repository = world.requireRealm.publication
+      ..emit(readyPublicationStatus());
+    repository.send = () async {
+      repository.emit(renewed, id: "new");
+      return SubmissionRejected(
+        message: "The review was renewed",
+        response: skir.PublishAuthoringResponse.wrapCandidateChangedError(
+          skir.PublicationViewChanged(
+            current: skir.PublicationViewId(value: "new"),
+          ),
+        ),
+      );
+    };
+    final first = await world.publicationView<ReadyRealmPublication>();
+    expect(first.replaced, isFalse);
+
+    await first.command.invoke();
+
+    final asking = await world.publicationView<ReadyRealmPublication>(
+      review: renewed,
+    );
+    expect(asking.replaced, isTrue);
+    expect(
+      world.container.read(localWorkProvider.notifier).submissions,
+      isEmpty,
+    );
+
+    final publishing = publishingPublicationStatus();
+    repository.emit(publishing, id: "publishing");
+    await world.publicationView<PublishingRealmPublication>(review: publishing);
+    final next = readyPublicationStatus(candidate: "next");
+    repository.emit(next, id: "next");
+    expect(
+      (await world.publicationView<ReadyRealmPublication>(review: next))
+          .replaced,
+      isFalse,
+    );
+  });
+
   test("unknown delivery remains readonly after coherent observations and "
       "never offers replay", () async {
     final world = await signedInWorld([
