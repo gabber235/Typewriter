@@ -208,9 +208,16 @@ final class CheckedEditorCatalog {
     skir.TypeSelection selection, {
     String Function(skir.ResourceId resource)? nameOf,
   }) {
-    final complete = completeUse(selection);
-    if (complete != null) return _namedTypeName(complete, nameOf);
-    return _pendingTypeName(selection, nameOf);
+    // A derived argument is not chosen, so it is no part of the name.
+    final derives =
+        selection
+            .parametersIn(selected(selection))
+            ?.any((parameter) => parameter.derived) ??
+        false;
+    final complete = derives ? null : completeUse(selection);
+    return complete == null
+        ? _pendingTypeName(selection, nameOf)
+        : _namedTypeName(complete, nameOf);
   }
 
   /// Whether a creator has chosen everything [selection] needs: an argument

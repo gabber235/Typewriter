@@ -66,4 +66,17 @@ void main() {
       const UndecidedType.asking(late: true),
     );
   });
+
+  test("what a resource is called does not tell what it computes", () {
+    final document = ExampleRealm.document;
+    final catalog = document.catalog;
+    for (final (name, id) in ExampleRealm.named) {
+      final chosen = document.resource(id)!.configuration;
+      expect(
+        catalog.typeSelectionName(catalog.heldBy(id, chosen)),
+        catalog.typeSelectionName(chosen),
+        reason: name,
+      );
+    }
+  });
 }
