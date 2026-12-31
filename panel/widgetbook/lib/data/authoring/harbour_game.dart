@@ -91,6 +91,7 @@ AuthoringDocument _write() {
   lead(_talk, _wait);
   lead(_wait, _aboard);
   lead(_aboard, _reward);
+  lead(_ask, _reward);
   lead(_walks, _creak);
   final elements = skir.ValueLocation(
     resource: arrivalPage,
@@ -202,7 +203,7 @@ final class HarbourGame extends Notifier<PlayerXRay> {
         _sailsIn();
       case HarbourAct.breaks:
         _run(_joins, "join", "Steve joined");
-        _goOn(_welcome, "Welcome ashore. You carry 25 coins.");
+        _goOn(_welcome, "Welcome ashore.");
         _goOn(_weather, "No way on has any weight", failed: true);
       case HarbourAct.enters:
         if (_states[_inHarbour]!.holds) return;
@@ -243,8 +244,8 @@ final class HarbourGame extends Notifier<PlayerXRay> {
   void _sailsIn({DateTime? at}) {
     _goOn(
       _welcome,
-      "Welcome ashore. You carry 25 coins.",
-      gave: const {"player.name": "Steve", "coins": "25"},
+      "Welcome ashore.",
+      gave: const {"player.name": "Steve"},
       at: at,
     );
     _goOn(_weather, "Went to Storm warning", at: at);
@@ -282,8 +283,8 @@ final class HarbourGame extends Notifier<PlayerXRay> {
     if (!_states.containsKey(_wait)) return;
     _ends(trigger, _wait);
     _goOn(_aboard, "Welcome aboard.", of: trigger);
-    _goOn(_reward, "Got 40 coins", of: trigger);
-    _goOn(_thanks, "Here, 40 coins for your trouble.", of: trigger);
+    _goOn(_reward, "Paid the keeper", of: trigger);
+    _goOn(_thanks, "Thank you, that is a great help.", of: trigger);
   }
 
   /// What lasted on [entry] is over.
@@ -317,6 +318,7 @@ final class HarbourGame extends Notifier<PlayerXRay> {
           id: "${_moments++}",
           entry: entry,
           at: at ?? clock.now(),
+          event: event,
           told: told,
         ),
       ],
@@ -371,6 +373,149 @@ final class _Plays extends Trait {
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
     playerXRayProvider.overrideWith((ref, arguments) => told(ref)),
+  );
+}
+
+/// What a player did a few minutes ago, for somebody who looks back at it: they
+/// joined and that led to a second page, and before that they rang the bell and
+/// a boat did not come.
+PlayerXRay lookedBackAt() {
+  final now = clock.now();
+  XRayPath path(String event, Duration ago, List<_Did> did) => XRayPath(
+    trigger: XRayTrigger(entry: did.first.entry, event: event),
+    run: event,
+    moments: [
+      for (final (index, it) in did.indexed)
+        XRayMoment(
+          id: "$index",
+          entry: it.entry,
+          at: now.subtract(ago - it.after),
+          until: it.lasts == null
+              ? null
+              : now.subtract(ago - it.after - it.lasts!),
+          causes: {if (index > 0) "${index - 1}"},
+          failed: it.failed,
+          told: it.told,
+        ),
+    ],
+  );
+  const greeting = Duration(seconds: 4);
+  const talk = Duration(seconds: 6);
+  const wait = Duration(minutes: 5);
+  return PlayerXRay(
+    paths: [
+      path("join", const Duration(minutes: 8), [
+        _Did(_joins, "Steve joined"),
+        _Did(_welcome, "Welcome ashore.", lasts: greeting),
+        _Did(_weather, "Went to Storm warning", after: greeting),
+        _Did(
+          _storm,
+          "Black clouds gather behind the lighthouse.",
+          after: greeting,
+        ),
+        _Did(
+          _ask,
+          "Ask the keeper why the light went out.",
+          after: greeting + const Duration(seconds: 3),
+          lasts: wait,
+        ),
+        _Did(
+          _reward,
+          "Paid the keeper",
+          after: greeting + const Duration(seconds: 3) + wait,
+        ),
+        _Did(
+          _thanks,
+          "Thank you, that is a great help.",
+          after: greeting + const Duration(milliseconds: 3400) + wait,
+        ),
+      ]),
+      path("ring", const Duration(minutes: 20), [
+        _Did(_bell, "Steve rang the bell"),
+        _Did(_talk, "Ahoy! Where to?", lasts: talk),
+        _Did(
+          _wait,
+          "The boat comes in five minutes.",
+          after: talk,
+          lasts: wait,
+        ),
+        _Did(_aboard, "There is no boat", after: talk + wait, failed: true),
+      ]),
+    ],
+  );
+}
+
+/// What the X-ray of a player [saw], until the first of it happens again.
+final class HappensAgain extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  bool turn({required bool on}) => state = on;
+
+  /// [saw], or with a newer run of the first of it.
+  PlayerXRay seenIn(PlayerXRay saw) {
+    if (!state) return saw;
+    final first = saw.paths.first;
+    final since = clock.now().difference(first.moments.last.last);
+    return saw.copyWith(
+      paths: [
+        first.copyWith(
+          run: "${first.run} again",
+          moments: [
+            for (final moment in first.moments)
+              moment.copyWith(
+                at: moment.at.add(since),
+                until: moment.until?.add(since),
+              ),
+          ],
+        ),
+        ...saw.paths.skip(1),
+      ],
+    );
+  }
+}
+
+final happensAgain = NotifierProvider<HappensAgain, bool>(HappensAgain.new);
+
+final class _Did {
+  const _Did(
+    this.entry,
+    this.told, {
+    this.after = Duration.zero,
+    this.lasts,
+    this.failed = false,
+  });
+
+  final skir.ResourceId entry;
+  final String told;
+  final Duration after;
+  final Duration? lasts;
+  final bool failed;
+}
+
+/// One run of [count] events that goes round over two pages, as long as the
+/// game keeps of a player. It no longer has the beginning.
+PlayerXRay longRun(int count) {
+  final round = [_joins, _welcome, _weather, _storm, _ask, _reward, _thanks];
+  final began = clock.now().subtract(Duration(seconds: count * 3));
+  return PlayerXRay(
+    paths: [
+      XRayPath(
+        trigger: XRayTrigger(entry: _joins, event: "join"),
+        run: "long",
+        cut: true,
+        moments: [
+          for (var index = 0; index < count; index++)
+            XRayMoment(
+              id: "$index",
+              entry: round[index % round.length],
+              at: began.add(Duration(seconds: index * 2)),
+              causes: {if (index > 0) "${index - 1}"},
+              told: "Round ${index ~/ round.length + 1}",
+            ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -465,14 +610,14 @@ PageXRay toldOfCards() {
       _joins,
       _welcome,
       ago: const Duration(seconds: 25),
-      told: "Welcome ashore. You carry 25 coins.",
-      gave: const {"player.name": "Steve", "coins": "25"},
+      told: "Welcome ashore.",
+      gave: const {"player.name": "Steve"},
     ),
     path(
       _bell,
       _welcome,
       ago: const Duration(minutes: 8),
-      told: "Welcome ashore. You carry 3 coins.",
+      told: "Welcome ashore.",
     ),
     path(
       _walks,

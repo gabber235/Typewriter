@@ -62,6 +62,26 @@ void main() {
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
   });
 
+  testWidgets("a page that leaves knows it, also while the same page comes "
+      "back", (tester) async {
+    await open(tester);
+    List<bool> leaves(String page) => [
+      for (final text in tester.elementList(find.text(page)))
+        PageSwitch.leaves(text),
+    ];
+    expect(leaves("Library"), [false]);
+
+    for (final page in ["Village", "Library"]) {
+      opened.value = page;
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(leaves("Library"), [true, false]);
+    expect(leaves("Village"), [true]);
+
+    await tester.pumpAndSettle();
+    expect(leaves("Library"), [false]);
+  });
+
   testWidgets("the keyboard goes along with the page", (tester) async {
     await open(tester);
     FocusNode at(String page) =>
@@ -74,6 +94,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(at("Village").hasFocus, isTrue);
+  });
+
+  testWidgets("a page that covers the one before never lets the ground "
+      "between them through", (tester) async {
+    final page = ValueNotifier(0);
+    addTearDown(page.dispose);
+    await tester.filmArrival(
+      SizedBox(
+        width: 600,
+        height: 400,
+        child: ColoredBox(
+          color: Colors.white,
+          child: ValueListenableBuilder(
+            valueListenable: page,
+            builder: (context, page, _) => PageSwitch(
+              page: page,
+              covers: true,
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      ),
+    );
+    final film = await tester.filmChange(() => page.value = 1);
+    final middle = tester.getCenter(find.byType(PageSwitch));
+    for (var frame = 0; frame < film.length; frame++) {
+      for (final place in [middle, middle + const Offset(200, 150)]) {
+        expect(film.lightAt(frame, place), lessThan(4), reason: "$frame");
+      }
+    }
   });
 
   testWidgets("stepping quickly through pages ends on the last one", (

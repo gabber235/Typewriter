@@ -199,12 +199,14 @@ class RealmSurfaceNavigation {
       ref.read(realmRoutesProvider).surface(scope, target);
 
   /// Opens the nearest surface of [resource] and selects the resource inside
-  /// it, or the routed resource itself. Returns false when the resource is
-  /// unknown or the navigation was superseded.
+  /// it, or the routed resource itself. Without [selects] the selection stays as
+  /// it is, and so does the room beside the page. Returns false when the
+  /// resource is unknown or the navigation was superseded.
   Future<bool> open(
     AuthoringScope scope,
     skir.ResourceId resource, {
     bool Function()? isCurrent,
+    bool selects = true,
   }) async {
     bool current() => ref.mounted && (isCurrent?.call() ?? true);
     final document = ref.read(workingAuthoringDocumentProvider(scope)).value;
@@ -216,6 +218,7 @@ class RealmSurfaceNavigation {
         .read(navigationRouterProvider)
         .navigate(_surface(scope, target), isCurrent: isCurrent);
     if (!current()) return false;
+    if (!selects) return true;
     final selected = switch (target) {
       HomeTarget(:final selected) => selected,
       ResourceTarget(:final routed, :final selected) => selected ?? routed,

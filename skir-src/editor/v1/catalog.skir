@@ -212,6 +212,8 @@ enum PresentationRole(84060015) {
   item_editor = 8;
   /// What a resource tells about itself, for any place that shows it. Its presentations only give parts.
   about = 9;
+  /// What a resource means in the X-ray of a player.
+  xray = 10;
 }
 
 enum PresentationTarget(84060016) {
@@ -429,6 +431,54 @@ struct ResourceAppearance(84060039) {
   kind: string = 3;
   /// The label as people read it: "In the harbour" for `in_the_harbour`.
   name: string = 4;
+}
+
+/// What the X-ray of a player knows about one resource at one moment, for the words a type chooses
+/// with it. The panel binds it as a read model; it is never stored.
+struct XRaySight(84060040) {
+  /// What the player is called.
+  player: string = 0;
+  /// What came to the resource, such as the name of an event. Empty for what is so now.
+  event: string = 1;
+  /// Whether it went wrong.
+  failed: bool = 2;
+  /// What the game tells that it came to for the player. Empty where it tells nothing.
+  outcome: string = 3;
+}
+
+/// All that the X-ray of a player tells about one resource at one moment, for the card that a person
+/// gets by pointing at it. The panel binds it as a read model; it is never stored.
+struct XRayStory(84060041) {
+  /// What the resource is called, as people read it.
+  name: string = 0;
+  now: XRayNow = 1;
+  happened: XRayHappened = 2;
+  /// Older histories that came by, the newest first, in words such as "Also 3 min ago, from Welcome".
+  others: [string] = 3;
+}
+
+/// What a resource is to the player now.
+struct XRayNow(84060042) {
+  /// Whether the X-ray knows it. All else is empty where it does not.
+  known: bool = 0;
+  holds: bool = 1;
+  /// Since when, in words that the panel keeps true as time passes, such as "Now, for 3 min".
+  when: string = 2;
+  /// What its type says that it is. Empty where that is nothing.
+  words: string = 3;
+}
+
+/// The last thing that a resource did for the player.
+struct XRayHappened(84060043) {
+  /// Whether the X-ray knows of anything. All else is empty where it does not.
+  known: bool = 0;
+  failed: bool = 1;
+  /// How long ago, in words that the panel keeps true as time passes, such as "Happened 3 min ago".
+  when: string = 2;
+  /// What its type says that it did. Empty where that is nothing.
+  words: string = 3;
+  /// What led to it, such as "0.4 s after Welcome".
+  causes: [string] = 4;
 }
 
 method FetchEditorCatalog(CatalogFetchRequest): CatalogFetchResult = 940601;

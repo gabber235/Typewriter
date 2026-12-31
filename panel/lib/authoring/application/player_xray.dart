@@ -38,6 +38,9 @@ abstract class XRayMoment with _$XRayMoment {
     required skir.ResourceId entry,
     required DateTime at,
 
+    /// What came to the entry.
+    @Default("") String event,
+
     /// When it was over, for what took a while.
     DateTime? until,
 
@@ -58,8 +61,8 @@ abstract class XRayMoment with _$XRayMoment {
   DateTime get last => until ?? at;
 }
 
-/// What began a path: an event that came to an entry. An audience that somebody
-/// enters and one that they leave are two.
+/// What began a path: an event that came to an entry. A type can keep several
+/// events in one history, which then has its own name.
 @freezed
 abstract class XRayTrigger with _$XRayTrigger {
   const factory XRayTrigger({
@@ -79,6 +82,9 @@ abstract class XRayPath with _$XRayPath {
 
     /// In the order they happened.
     required List<XRayMoment> moments,
+
+    /// Whether the game no longer has what came before the first of them.
+    @Default(false) bool cut,
   }) = _XRayPath;
 }
 
@@ -163,6 +169,7 @@ abstract class XRayMemory with _$XRayMemory {
         for (final moment in path.moments)
           if (moment.last.isAfter(until)) moment,
       ],
+      cut: path.cut || path.moments.any((it) => !it.last.isAfter(until)),
     ),
     null => path,
   };
@@ -178,6 +185,7 @@ abstract class XRayMemory with _$XRayMemory {
       return before.copyWith(
         path: now.copyWith(
           moments: moments.values.sortedBy((moment) => moment.at),
+          cut: before.path.cut && now.cut,
         ),
       );
     }
@@ -208,9 +216,8 @@ abstract class XRayMemory with _$XRayMemory {
 
 /// What the game tells of [player] while the X-ray is on.
 ///
-/// The engine records what it did and why (`ReadEvidence`) and knows what is so
-/// now, but nobody may read either yet, as no part gives the right to. Until
-/// then it tells nothing.
+/// The engine records what it did and why (`ReadEvidence`), and who may edit the
+/// realm may read that. This does not read it yet, so it tells nothing.
 @riverpod
 PlayerXRay? playerXRay(
   Ref ref,
@@ -238,12 +245,17 @@ class XRayMemories extends _$XRayMemories {
         (_, told) => _hear(told?.paths ?? const []),
       );
     return const XRayMemory().heard(
-      ref.read(playerXRayProvider(scope, player))?.paths ?? const [],
+      _kept(ref.read(playerXRayProvider(scope, player))?.paths ?? const []),
     );
   }
 
+  Iterable<XRayPath> _kept(List<XRayPath> told) {
+    final said = ref.read(xRaySaidProvider(scope));
+    return said == null ? told : told.map(said.kept);
+  }
+
   void _hear(List<XRayPath> told) {
-    final next = (_next ?? state).heard(told);
+    final next = (_next ?? state).heard(_kept(told));
     if (next == state) return;
     if (!_onlyRepeats(next)) return _show(next);
     _next = next;

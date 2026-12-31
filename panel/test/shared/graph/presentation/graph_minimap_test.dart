@@ -273,4 +273,59 @@ void main() {
     await panel.settle();
     expect(bar(), 1);
   });
+
+  testWidgets("the small map steps aside only for a note that reaches it", (
+    tester,
+  ) async {
+    final height = ValueNotifier<double>(10);
+    addTearDown(height.dispose);
+    final elements = [node("First", 0, 0), node("Last", 28, 0)];
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 700,
+          height: 500,
+          child: Graph(
+            framing: GraphFraming.overview,
+            data: GraphData(cellSize: 20, elements: elements, edges: const []),
+            trail: GraphTrail.of(
+              ways: [
+                GraphWay(
+                  id: "run",
+                  steps: [GraphStep(id: "1", element: elements.first.id)],
+                ),
+              ],
+            ),
+            noteOf: (_, element) => element == elements.first.id
+                ? ValueListenableBuilder(
+                    valueListenable: height,
+                    builder: (_, height, _) =>
+                        SizedBox(width: 60, height: height),
+                  )
+                : null,
+          ),
+        ),
+      ),
+    );
+    double corner() => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byType(GraphMinimap),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(corner(), 1);
+
+    height.value = 120;
+    await panel.settle();
+    expect(corner(), 0);
+
+    height.value = 10;
+    await panel.settle();
+    expect(corner(), 1);
+  });
 }

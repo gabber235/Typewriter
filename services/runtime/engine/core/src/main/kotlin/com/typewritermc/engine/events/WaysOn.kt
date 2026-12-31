@@ -15,6 +15,7 @@ import com.typewritermc.events.Context
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.Values
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.formula.FilledInputFields
@@ -282,6 +283,9 @@ internal class Start(
     val context: Context,
     val repeat: Int,
 ) {
+    /** What began the chain this goes on. It is no value of an entry, so a chain keeps it whatever a creator publishes. */
+    val root: ChainRoot? get() = context.get(ChainRoot::class)
+
     /**
      * What two starts in one tick have the same when they are one: the same player [caused][causedBy] the events right
      * before them, and they are equal, where [repeat] counts the earlier ones of one event. Null when each of them runs.

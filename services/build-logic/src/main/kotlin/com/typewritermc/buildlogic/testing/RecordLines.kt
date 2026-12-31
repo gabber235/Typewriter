@@ -38,7 +38,7 @@ internal fun Test.recordLines(into: File) {
     doLast { writeLines(recordings, compiled.files, services, into) }
 }
 
-/** Turns every recording in [recordings] into the source lines it ran, of [services]' own code without its tests. */
+/** Turns every recording in [recordings] into the source lines it ran, of [services]' own code and the support of its tests. */
 private fun writeLines(
     recordings: File,
     classpath: Set<File>,
@@ -59,11 +59,11 @@ private fun writeLines(
         ran.forEach { data -> classes[data.id]?.let { analyzer.analyzeClass(it, data.name) } }
         val prepared = covered.classes.groupBy({ "${it.packageName}/${it.sourceFileName}" }, ::preparation).mapValues { it.value.flatten() }
         val rows =
-            covered.sourceFiles.mapNotNull { source ->
-                val path = sources["${source.packageName}/${source.name}"] ?: return@mapNotNull null
+            covered.sourceFiles.flatMap { source ->
+                val paths = sources["${source.packageName}/${source.name}"].orEmpty()
                 val ran = (source.firstLine..source.lastLine).filter { it > 0 && source.getLine(it).instructionCounter.coveredCount > 0 }
                 val lines = (ran + prepared["${source.packageName}/${source.name}"].orEmpty()).toSortedSet()
-                if (lines.isEmpty()) null else "$path\t${lines.joinToString(",")}"
+                if (lines.isEmpty()) emptyList() else paths.map { path -> "$path\t${lines.joinToString(",")}" }
             }
         into.resolve("${recording.nameWithoutExtension}.lines").writeText(rows.sorted().joinToString("") { "$it\n" })
     }
@@ -104,8 +104,14 @@ private fun ownClasses(classpath: Set<File>): Map<Long, ByteArray> {
 private val SOURCE_SET = Regex("/src/([^/]+)/")
 private val PACKAGE = Regex("""^package ([\w.]+)""", RegexOption.MULTILINE)
 
-/** The repository path of every source file of [services] that is no test, by its package and name as class files hold them. */
-private fun sourcePaths(services: File): Map<String, String> =
+/** The source set of what tests share. A change of it can break each test that runs it. */
+private const val TEST_SUPPORT = "testFixtures"
+
+/**
+ * The repository paths of the source files of [services] that are no tests, by their package and name as class files hold them.
+ * Two modules can each have a file of one name, and a class file does not say which, so its lines count for both.
+ */
+internal fun sourcePaths(services: File): Map<String, List<String>> =
     services
         .walkTopDown()
         .onEnter { it.name != "build" && it.name != ".gradle" && it.name != "build-logic" }
@@ -113,7 +119,7 @@ private fun sourcePaths(services: File): Map<String, String> =
         .mapNotNull { file ->
             val path = file.relativeTo(services.parentFile).invariantSeparatorsPath
             val sourceSet = SOURCE_SET.find(path)?.groupValues?.get(1)
-            if (sourceSet == null || sourceSet.contains("test", ignoreCase = true)) return@mapNotNull null
+            if (sourceSet == null || (sourceSet != TEST_SUPPORT && sourceSet.contains("test", ignoreCase = true))) return@mapNotNull null
             val inPackage = PACKAGE.find(file.readText())?.groupValues?.get(1).orEmpty().replace('.', '/')
             "$inPackage/${file.name}" to path
-        }.toMap()
+        }.groupBy({ it.first }, { it.second })

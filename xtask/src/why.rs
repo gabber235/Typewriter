@@ -255,12 +255,7 @@ fn proposals(
         .filter(|(unit, _)| !core.contains(&unit.as_str()))
         .filter(|(_, it)| it.tests.values().all(|test| test.millis <= limit))
         .map(|(unit, it)| {
-            let mut ran = LineSet::default();
-            for (source, rows) in lines.get(unit).into_iter().flatten() {
-                for row in rows {
-                    ran.insert(numbers.number(source, *row));
-                }
-            }
+            let ran = numbers.proven(lines.get(unit));
             let caught = incidents
                 .iter()
                 .filter(|it| it.proven().iter().any(|seen| seen.test.unit == *unit))
@@ -358,7 +353,11 @@ mod tests {
         let lines = Lines::from([
             (
                 ":a A".to_owned(),
-                BTreeMap::from([("x.kt".to_owned(), vec![1])]),
+                BTreeMap::from([
+                    ("x.kt".to_owned(), vec![1]),
+                    // The support of tests, which proves nothing by itself.
+                    ("a/src/testFixtures/kotlin/Kit.kt".to_owned(), vec![1, 2, 3]),
+                ]),
             ),
             (
                 ":a B".to_owned(),

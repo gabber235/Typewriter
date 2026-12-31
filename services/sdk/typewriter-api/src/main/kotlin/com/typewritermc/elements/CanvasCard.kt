@@ -8,21 +8,50 @@ import com.typewritermc.discovery.AuthoringType
 import com.typewritermc.discovery.ViewBlock
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.accent
+import com.typewritermc.expression.icon
 import com.typewritermc.expression.kind
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.name
+import com.typewritermc.expression.shortcuts.neq
+import com.typewritermc.presentation.About
+import com.typewritermc.presentation.ContainerStyle
+import com.typewritermc.presentation.FontWeight
+import com.typewritermc.presentation.IconOptions
 import com.typewritermc.presentation.Layout
+import com.typewritermc.presentation.PresentationInsets
+import com.typewritermc.presentation.PresentationRadius
 import com.typewritermc.presentation.PresentationShape
+import com.typewritermc.presentation.PresentationShapeSource
 import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.TextSizing
 import com.typewritermc.presentation.TextStyle
+import com.typewritermc.presentation.TransformStyle
+import com.typewritermc.presentation.XRayCard
 import com.typewritermc.presentation.about
+import com.typewritermc.presentation.asPresentationColor
+import com.typewritermc.presentation.event
+import com.typewritermc.presentation.everyXRayCard
+import com.typewritermc.presentation.happened
+import com.typewritermc.presentation.history
+import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.invoke
+import com.typewritermc.presentation.literalColor
+import com.typewritermc.presentation.now
+import com.typewritermc.presentation.number
+import com.typewritermc.presentation.otherwise
+import com.typewritermc.presentation.outcome
 import com.typewritermc.presentation.presentationPart
 import com.typewritermc.presentation.presentationShape
 import com.typewritermc.presentation.summary
 import com.typewritermc.presentation.textParagraph
+import com.typewritermc.presentation.withAlpha
+import com.typewritermc.presentation.xray
+import com.typewritermc.types.Color
 import skirout.editor.v1.catalog.PresentationRole
+import skirout.editor.v1.presentation.CrossAxisAlignment
+import skirout.editor.v1.presentation.FlexFit
+import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationTextOverflow
 
 /** The parts of the card an element has on the canvas of a page. A type says what they are inside [canvasCard]. */
@@ -107,6 +136,20 @@ object ElementCard : Authoring {
 /** The end of the chain: what tells nothing about itself still has a kind. */
 object AboutElements : Authoring {
     val about = ElementDefinition.about { summary(appearance.kind) }
+}
+
+/** What the game tells is enough for most entries, and every event has a history of its own. */
+object ElementXRay : Authoring {
+    val card = ElementDefinition.presentation(roles = setOf(PresentationRole.XRAY)) { XRayCard.content() }
+
+    val xray =
+        ElementDefinition.xray {
+            now(outcome)
+            otherwise(outcome)
+            happened(outcome)
+            history(event)
+            everyXRayCard()
+        }
 }
 
 object AboutCues : Authoring {

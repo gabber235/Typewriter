@@ -19,6 +19,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.ResourceAppearance
+import skirout.editor.v1.catalog.XRaySight
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.AxisChild
 import skirout.editor.v1.presentation.AxisChildrenElement
@@ -337,6 +338,20 @@ internal class PresentationBuildState(
         return com.typewritermc.expression.inputExpression(binding)
     }
 
+    /** What the X-ray knows of the presented resource at one moment, a canonical read model the editor supplies. */
+    fun xraySight() = supplied(PresentedXRay.sight, com.typewritermc.expression.CanonicalReadModels.xraySight)
+
+    /** All that the X-ray tells about the presented resource, a canonical read model the editor supplies. */
+    fun xrayStory() = supplied(PresentedXRay.story, com.typewritermc.expression.CanonicalReadModels.xrayStory)
+
+    private fun <T : Any> supplied(
+        binding: ExpressionBindingId,
+        model: com.typewritermc.expression.CanonicalReadModel<T>,
+    ): com.typewritermc.expression.Expr<T, com.typewritermc.expression.Handled> {
+        declareRoot(binding, LexicalBinding(model.use.toTemplate().template, mayBeMissing = false))
+        return com.typewritermc.expression.inputExpression(binding)
+    }
+
     fun collection(source: CollectionSource<*, *>) {
         val definition = source.wire(this)
         val previous = collections[definition.sourceId]
@@ -355,24 +370,18 @@ internal class PresentationBuildState(
     fun slotOf(native: KClass<*>): TypeTemplate = SCALAR_SLOTS[native] ?: resourceType(native).template
 
     /** Every resource type names `Resource` as its parent, though it is no published type itself. */
-    fun aboutId(key: AboutKey<*, *>): skirout.editor.v1.presentation.PresentationPartId =
-        if (key.ownerClass == Resource::class) {
-            skirout.editor.v1.presentation
-                .PresentationPartId(owner = ANY_RESOURCE, name = key.name)
-        } else {
-            partId(key.ownerClass, key.name)
-        }
-
-    fun partId(key: PresentationPartKey<*>) = partId(key.ownerClass, key.name)
-
     fun partId(
         owner: KClass<*>,
         name: String,
     ): skirout.editor.v1.presentation.PresentationPartId =
         skirout.editor.v1.presentation.PresentationPartId(
-            owner = resourceType(owner).definition,
+            owner = if (owner == Resource::class) ANY_RESOURCE else resourceType(owner).definition,
             name = name,
         )
+
+    fun partId(key: PresentationPartKey<*>) = partId(key.ownerClass, key.name)
+
+    fun partId(key: AboutKey<*, *>) = partId(key.ownerClass, key.name)
 
     fun result(layout: PresentationNode): PresentationBuildResult =
         PresentationBuildResult(

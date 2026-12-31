@@ -86,6 +86,7 @@ import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
 import com.typewritermc.events.ruleType
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.Inspection
@@ -700,9 +701,12 @@ class EventRuntime(
     }
 
     /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
-    private fun tellNow(event: Event) {
+    private fun tellNow(
+        event: Event,
+        about: ResourceId?,
+    ) {
         val lineage = Lineage(here = subjectOf(event))
-        val raised = raised(event, lineage)
+        val raised = raised(event, lineage, about = about)
         queue(event, occurring(event, raised), lineage, raised, now = true)
     }
 
@@ -830,18 +834,30 @@ class EventRuntime(
         event: Event,
         lineage: Lineage = Lineage.NONE,
         action: Boolean = false,
-    ) = evidence.occurrence(evidence.nextId(action), subjectOf(event), event.called(lineage.publication), lineage.causes)
+        about: ResourceId? = null,
+        root: ChainRoot? = null,
+    ) = evidence.occurrence(evidence.nextId(action), subjectOf(event), event.called(lineage.publication, about, root), lineage.causes)
 
     private fun received(delivery: Delivery) =
-        evidence.occurrence(delivery.occurrence, delivery.subject, delivery.event.called(delivery.publication))
-
-    private fun Event.called(publication: String?) =
-        OccurrenceName(
-            event = this::class.java.name,
-            entry = (this as? TriggeredEvent<*>)?.resource?.resource,
-            publication = publication ?: content.publication,
-            silent = ((this as? SubscribedEvent<*>)?.subscription as? StoredSubscription)?.declaration == NewestEvidence.DECLARATION,
+        evidence.occurrence(
+            delivery.occurrence,
+            delivery.subject,
+            delivery.event.called(delivery.publication, root = delivery.brought?.get(ChainRoot::class)),
         )
+
+    /** What this is called. It is [about] an entry that a changed value belongs to, and [root] began the chain it is a step of. */
+    private fun Event.called(
+        publication: String?,
+        about: ResourceId? = null,
+        root: ChainRoot? = null,
+    ) = OccurrenceName(
+        event = this::class.java.name,
+        entry = (this as? TriggeredEvent<*>)?.resource?.resource ?: about,
+        publication = publication ?: content.publication,
+        declaration = declaration,
+        root = root,
+        silent = declaration == NewestEvidence.DECLARATION,
+    )
 
     /** What the rules run with now for [event], or null when the publication of [lineage] is not the applied one. */
     private fun handling(
@@ -1296,9 +1312,11 @@ class EventRuntime(
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
             val (next, content) = find { starts(takes(), ::isElsewhere) to content }
-            next.here.forEach { start(it.event, it.context, started, raised(it.event, started), it.key(causedBy, started)) }
+            next.here.forEach {
+                start(it.event, it.context, started, raised(it.event, started, root = it.root), it.key(causedBy, started))
+            }
             next.elsewhere.forEach { step ->
-                val raised = raised(step.event, started)
+                val raised = raised(step.event, started, root = step.root)
                 chains.start(lineage.here, nameOf(step.event), step.key(causedBy, started), evidence = raised) {
                     val player = checkNotNull(step.event.identity)
                     leave(step.event, player, started, raised, Arriving(step.context, content))

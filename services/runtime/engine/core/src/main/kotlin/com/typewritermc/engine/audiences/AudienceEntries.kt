@@ -9,6 +9,7 @@ import com.typewritermc.engine.pages.ChainEntry
 import com.typewritermc.engine.pages.ManifestEntry
 import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.events.PlayerContext
+import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.shortcuts.plus
 import com.typewritermc.expression.size
 import com.typewritermc.expression.toText
@@ -22,7 +23,11 @@ import com.typewritermc.presentation.PresentationShape
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.edge
 import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.now
+import com.typewritermc.presentation.otherwise
+import com.typewritermc.presentation.outcome
 import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.xray
 import com.typewritermc.types.Many
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
@@ -117,6 +122,14 @@ private val folder =
 
 object AudienceCard : Authoring {
     val card = AudienceEntryDefinition.canvasCard { outline(folder) }
+}
+
+object AudienceXRay : Authoring {
+    val xray =
+        AudienceEntryDefinition.xray {
+            now("Inside")
+            otherwise(outcome.orIfBlank("Outside"))
+        }
 }
 
 object FormulaAudienceAbout : Authoring {

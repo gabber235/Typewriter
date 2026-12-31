@@ -72,6 +72,26 @@ void main() {
     expect(_entriesOf(memory, _trigger("bell")), ["bell", "welcome"]);
   });
 
+  test("a path knows that its beginning is gone, unless it was heard "
+      "before", () {
+    final begins = _run(["bell"], 0);
+    final late = begins.copyWith(moments: [_moment("welcome", 4)], cut: true);
+    bool cut(XRayMemory memory) => memory.paths[_trigger("bell")]!.path.cut;
+
+    expect(cut(nothing.heard([late])), isTrue);
+    expect(cut(nothing.heard([begins]).heard([late])), isFalse);
+    final cleared = nothing.heard([begins]).clear([_trigger("bell")]);
+    expect(
+      cut(
+        cleared.heard([
+          begins.copyWith(moments: [...begins.moments, _moment("welcome", 4)]),
+        ]),
+      ),
+      isTrue,
+      reason: "a person cleared the beginning",
+    );
+  });
+
   test("a path stays when the game tells of it no more, or of an earlier "
       "run", () {
     final memory = nothing.heard([

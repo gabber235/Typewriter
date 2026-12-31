@@ -75,7 +75,7 @@ fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
     Ok(code)
 }
 
-/// The same name for the same command, so what one took says nothing about another. It never shows the
+/// The same name for the same command, so its earlier turns say what it takes. It never shows the
 /// command: its arguments can hold secrets, and the name stays in the history.
 fn name_of(command: &[String]) -> String {
     let mut digest = Digest::new();
@@ -83,7 +83,7 @@ fn name_of(command: &[String]) -> String {
         digest.update(word.as_bytes());
         digest.update(&[0]);
     }
-    format!("try {}", &digest.hex()[..8])
+    format!("{}{}", lock::QUESTION, &digest.hex()[..8])
 }
 
 /// The command's own code, or 128 plus the signal that ended it, as a shell reports it.

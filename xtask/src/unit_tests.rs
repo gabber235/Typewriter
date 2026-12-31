@@ -15,7 +15,7 @@ use crate::measured::{self, Ran};
 use crate::results::Quarantine;
 use crate::short_list::rules::TestRules;
 use crate::short_list::{Part, TestId};
-use crate::{CommandExt as _, Context, display, panel, ready};
+use crate::{CommandExt as _, Context, display, generate, graph, panel, ready};
 
 /// How much of its search a test does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +67,16 @@ pub fn in_this_group(command: &mut Command) -> Result<ExitStatus> {
         .with_context(|| format!("cannot start {}", display(command)))
 }
 
+/// Runs what `request` asks for, for a caller that holds the heavy turn and brought the sources of the
+/// part up to date. What single units read beyond them it generates itself, so none runs on what an
+/// earlier change left.
 pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Result<Report> {
+    let every = match request.units.is_empty() {
+        true => ready::known_units(ctx, request.part)?,
+        false => BTreeSet::new(),
+    };
+    let units = request.units.iter().chain(&every).map(String::as_str);
+    generate::step(ctx, Some(log), &graph::sources_of_units(units))?;
     let since = SystemTime::now();
     let start = log.metadata()?.len();
     let mut commands = commands(ctx, request)?;
@@ -104,10 +113,6 @@ pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Resu
             &unchanged_tasks(&String::from_utf8_lossy(&said)),
         )?;
     }
-    let every = match request.units.is_empty() {
-        true => ready::known_units(ctx, request.part)?,
-        false => BTreeSet::new(),
-    };
     let missing: Vec<&str> = missing(request.units, &ran)
         .into_iter()
         .chain(missing(&every, &ran))
@@ -441,6 +446,19 @@ mod tests {
             report.missing.as_deref(),
             Some("no test ran in :realm a.Gone")
         );
+    }
+
+    #[test]
+    fn a_unit_whose_own_sources_cannot_be_generated_does_not_run() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        let units = units([":realm com.typewritermc.realm.edit.PanelCreationCommitTest"]);
+        let log = log(&root.path("log")).unwrap();
+        // Nothing here can generate them, and the test would pass on the ones of an earlier run.
+        let refused = run(&root.ctx, &request(Part::Kotlin, &units), &log, &|_| {
+            panic!("it ran on fixtures nobody brought up to date")
+        });
+        assert!(refused.is_err());
     }
 
     #[test]
