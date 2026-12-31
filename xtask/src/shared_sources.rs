@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 
 use crate::Context;
 use crate::digest::sha256;
@@ -84,13 +84,14 @@ impl SharedSources {
         found
     }
 
-    /// Keeps `files`, which the generator wrote for `digest`, for the other worktrees; `libraries` are
-    /// those it wrote them for, each with its digest.
+    /// Keeps `files`, which the generator wrote for `digest`, for the other worktrees, each with the
+    /// sha256 it had then; `libraries` are those it wrote them for, each with its digest. Fails, keeping
+    /// nothing, when a file is no longer what was written.
     pub fn keep(
         &self,
         ctx: &Context,
         digest: &str,
-        files: &[String],
+        files: &BTreeMap<String, String>,
         libraries: &BTreeMap<String, String>,
     ) -> Result<()> {
         let entry = self.folder.join(digest);
@@ -184,17 +185,21 @@ fn take(ctx: &Context, entry: &Path, files: &BTreeSet<String>) -> Result<()> {
 fn write_entry(
     ctx: &Context,
     entry: &Path,
-    files: &[String],
+    files: &BTreeMap<String, String>,
     libraries: &BTreeMap<String, String>,
 ) -> Result<()> {
     let mut manifest = String::new();
-    for file in files {
+    for (file, sum) in files {
         if file.contains('\n') {
             bail!("{file:?} has a line break in its name");
         }
         let kept = entry.join("files").join(file);
         copy(&ctx.root.join(file), &kept)?;
-        manifest.push_str(&format!("{} {file}\n", sha256(&kept)?));
+        ensure!(
+            sha256(&kept)? == *sum,
+            "{file} changed after it was generated"
+        );
+        manifest.push_str(&format!("{sum} {file}\n"));
     }
     let libraries: String = libraries
         .iter()
@@ -229,6 +234,14 @@ mod tests {
         files.iter().map(|file| (*file).to_owned()).collect()
     }
 
+    /// The files of `root` as they are now, for [`SharedSources::keep`].
+    fn written(root: &TempRoot, files: &[&str]) -> BTreeMap<String, String> {
+        files
+            .iter()
+            .map(|file| ((*file).to_owned(), sha256(&root.path(file)).unwrap()))
+            .collect()
+    }
+
     #[test]
     fn another_worktree_gets_exactly_the_files_kept_for_its_digest() {
         let cache = tempfile::tempdir().unwrap();
@@ -236,7 +249,12 @@ mod tests {
         let writer = TempRoot::new();
         writer.write(A, "new");
         shared
-            .keep(&writer.ctx, "one", &names(&[A]), &BTreeMap::new())
+            .keep(
+                &writer.ctx,
+                "one",
+                &written(&writer, &[A]),
+                &BTreeMap::new(),
+            )
             .unwrap();
 
         let reader = TempRoot::new();
@@ -266,7 +284,7 @@ mod tests {
             root.write(A, a);
             root.write(B, b);
             shared
-                .keep(&root.ctx, entry, &names(&[A, B]), &digests(a, b))
+                .keep(&root.ctx, entry, &written(&root, &[A, B]), &digests(a, b))
                 .unwrap();
         }
         let find = |a: &str, b: &str| {
@@ -294,7 +312,7 @@ mod tests {
         let root = TempRoot::new();
         root.write(A, "good");
         shared
-            .keep(&root.ctx, "one", &names(&[A]), &BTreeMap::new())
+            .keep(&root.ctx, "one", &written(&root, &[A]), &BTreeMap::new())
             .unwrap();
         fs::write(shared.folder.join("one/files").join(A), "cut o").unwrap();
         root.write(A, "mine");
@@ -309,7 +327,7 @@ mod tests {
         let root = TempRoot::new();
         root.write(A, "a");
         SharedSources::at(cache.path(), "panel", "before")
-            .keep(&root.ctx, "one", &names(&[A]), &BTreeMap::new())
+            .keep(&root.ctx, "one", &written(&root, &[A]), &BTreeMap::new())
             .unwrap();
         let after = SharedSources::at(cache.path(), "panel", "after");
         assert!(!after.restore(&root.ctx, "one", &[]).unwrap());
@@ -323,7 +341,7 @@ mod tests {
         root.write(A, "a");
         let keep = |digest: &str| {
             shared
-                .keep(&root.ctx, digest, &names(&[A]), &BTreeMap::new())
+                .keep(&root.ctx, digest, &written(&root, &[A]), &BTreeMap::new())
                 .unwrap();
             std::thread::sleep(std::time::Duration::from_millis(5));
         };

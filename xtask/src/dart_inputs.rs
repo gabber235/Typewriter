@@ -12,13 +12,15 @@
 //! * the imports and parts of every library that counts, and the exports that lead to one, which decide
 //!   what a name means.
 //!
-//! What cannot be read this way counts for every library: a file the grammar does not understand, a
-//! declaration without a name, and an export of a package that is not among the files.
+//! What cannot be followed this way counts for every library: a declaration without a name, and an
+//! export of a package that is not among the files. A file the grammar does not understand fails, since an
+//! annotation in it could go unseen, and its output with it.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -126,19 +128,54 @@ pub struct Library {
     pub collects: Vec<String>,
 }
 
-/// The libraries among `files`, root relative, that build_runner writes something for: the annotated ones
+/// Files as they were when they were read, each once: a digest of them and what is worked out from them
+/// speak of the same text, whatever is edited meanwhile.
+pub struct Texts {
+    root: PathBuf,
+    texts: BTreeMap<String, String>,
+}
+
+impl Texts {
+    /// Those of `files`, relative to `root`.
+    pub fn read<'a>(root: &Path, files: impl IntoIterator<Item = &'a String>) -> Result<Self> {
+        let read = |file: &String| {
+            let text = fs::read_to_string(root.join(file))
+                .with_context(|| format!("cannot read {file}"))?;
+            Ok((file.clone(), text))
+        };
+        Ok(Self {
+            root: root.to_owned(),
+            texts: files.into_iter().map(read).collect::<Result<_>>()?,
+        })
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.texts
+            .iter()
+            .map(|(file, text)| (file.as_str(), text.as_str()))
+    }
+
+    pub fn of(&self, file: &str) -> Result<&str> {
+        self.texts
+            .get(file)
+            .map(String::as_str)
+            .with_context(|| format!("{file} is not among the files that were read"))
+    }
+}
+
+/// The libraries among `files`, all in `texts`, that build_runner writes something for: the annotated ones
 /// that are `own`.
 pub fn libraries(
-    root: &Path,
+    texts: &Texts,
     files: &BTreeSet<String>,
     own: impl Fn(&str) -> bool,
 ) -> Result<Vec<Library>> {
     let names: Vec<&str> = files.iter().map(String::as_str).collect();
     let sources = names
         .iter()
-        .map(|file| read(root, file))
+        .map(|file| read(texts, file))
         .collect::<Result<Vec<_>>>()?;
-    Files::new(&names, &sources).libraries(root, own)
+    Files::new(&names, &sources).libraries(texts, own)
 }
 
 /// Files, the libraries they make up and what leads from one to another, each by its place in a list.
@@ -228,7 +265,7 @@ impl<'a> Files<'a> {
         }
     }
 
-    fn libraries(&self, root: &Path, own: impl Fn(&str) -> bool) -> Result<Vec<Library>> {
+    fn libraries(&self, texts: &Texts, own: impl Fn(&str) -> bool) -> Result<Vec<Library>> {
         // The annotated files of each library.
         let annotated: BTreeMap<usize, Vec<usize>> = self
             .members
@@ -263,7 +300,7 @@ impl<'a> Files<'a> {
             let mut digest = Digest::new();
             for file in files {
                 if self.sources[*file].is_copied() {
-                    let text = read_text(root, self.names[*file])?;
+                    let text = texts.of(self.names[*file])?;
                     digest.update_named(self.names[*file], text.as_bytes());
                 }
             }
@@ -357,23 +394,23 @@ fn target(file: &str, export: &Export) -> Option<String> {
     (!uri.contains(':')).then(|| beside(file, uri))
 }
 
-/// Fails on a file of `files` whose annotation asks for generated code that build_runner would not
+/// Fails on a file of `files`, all in `texts` as `build_yaml` is, whose annotation asks for generated code that build_runner would not
 /// write, since it says nothing about those: the annotation triggers no builder in `build_yaml`, or the
 /// file is not `built`.
 pub fn refuse_overlooked(
-    root: &Path,
+    texts: &Texts,
     files: &BTreeSet<String>,
     built: impl Fn(&str) -> bool,
     build_yaml: &str,
 ) -> Result<()> {
-    let config = read_text(root, build_yaml)?;
-    let triggers: BTreeSet<&str> = config
+    let triggers: BTreeSet<&str> = texts
+        .of(build_yaml)?
         .lines()
         .filter_map(|line| line.trim().strip_prefix("- annotation "))
         .map(str::trim)
         .collect();
     for file in files {
-        for annotation in read(root, file)?.annotations {
+        for annotation in read(texts, file)?.annotations {
             if !triggers.contains(annotation.as_str()) {
                 bail!(
                     "{file} uses @{annotation}, which no trigger in {build_yaml} names, so no builder \
@@ -392,10 +429,6 @@ pub fn refuse_overlooked(
     Ok(())
 }
 
-fn read_text(root: &Path, file: &str) -> Result<String> {
-    fs::read_to_string(root.join(file)).with_context(|| format!("cannot read {file}"))
-}
-
 /// How the files build_runner writes beside a library end, after its name without `.dart`.
 pub const WRITTEN: [&str; 4] = [
     ".g.dart",
@@ -407,18 +440,37 @@ pub const WRITTEN: [&str; 4] = [
 /// Where a worktree keeps what each file declares, since parsing them all takes seconds.
 const KEPT: &str = ".xtask/dart-inputs";
 
+/// A digest of what reads the files, this code and the grammar, for whatever keeps what came of it.
+pub static READER: LazyLock<String> = LazyLock::new(|| reader(include_str!("../Cargo.lock")));
+
+fn reader(lock: &str) -> String {
+    let mut digest = Digest::new();
+    digest.update(include_bytes!("dart_inputs.rs"));
+    let grammar = [
+        "\nname = \"tree-sitter\"\n",
+        "\nname = \"tree-sitter-dart\"\n",
+    ];
+    for package in lock.split("[[package]]") {
+        if grammar.iter().any(|name| package.starts_with(name)) {
+            digest.update(package.trim().as_bytes());
+        }
+    }
+    digest.hex()
+}
+
 #[derive(Serialize, Deserialize)]
 struct Kept {
-    /// Of the file's contents and of the code that read them.
+    /// Of the file's contents and of what read them ([`READER`]).
     digest: String,
     source: Source,
 }
 
-/// What the file at `file` declares, parsed only when it changed since the last time.
-fn read(root: &Path, file: &str) -> Result<Source> {
-    let text = read_text(root, file)?;
+/// What `file` declares, parsed only when it changed since the last time.
+fn read(texts: &Texts, file: &str) -> Result<Source> {
+    let text = texts.of(file)?;
+    let root = &texts.root;
     let mut digest = Digest::new();
-    digest.update(include_bytes!("dart_inputs.rs"));
+    digest.update(READER.as_bytes());
     digest.update(text.as_bytes());
     let digest = digest.hex();
     let path = root.join(KEPT).join(format!("{file}.json"));
@@ -431,7 +483,7 @@ fn read(root: &Path, file: &str) -> Result<Source> {
     }
     let kept = Kept {
         digest,
-        source: parse(&text),
+        source: parse(file, text)?,
     };
     // By a rename, so another run never reads half of one.
     let partial = path.with_extension(std::process::id().to_string());
@@ -442,7 +494,7 @@ fn read(root: &Path, file: &str) -> Result<Source> {
     Ok(kept.source)
 }
 
-fn parse(text: &str) -> Source {
+fn parse(file: &str, text: &str) -> Result<Source> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_dart::LANGUAGE.into())
@@ -451,14 +503,16 @@ fn parse(text: &str) -> Source {
         .parse(text, None)
         .expect("a parser with a language and no time limit parses");
     let root = tree.root_node();
+    if root.has_error() {
+        bail!(
+            "{file} does not parse at line {}, so an annotation in it could go unseen. When its syntax is \
+             right, the grammar is too old for it: upgrade tree-sitter-dart in xtask/Cargo.toml",
+            line_of_error(root)
+        );
+    }
     let mut source = Source::default();
     let mut directives = String::new();
     annotations(root, text, &mut source.annotations);
-    if root.has_error() {
-        source
-            .declarations
-            .push(Declaration::new(BTreeSet::new(), text));
-    }
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
         let signature = signature(node, text);
@@ -490,7 +544,19 @@ fn parse(text: &str) -> Source {
         }
     }
     source.directives = digest_of(&directives);
-    source
+    Ok(source)
+}
+
+/// The line of the first thing below `node`, which has an error, that the grammar could not place.
+fn line_of_error(node: Node) -> usize {
+    let mut cursor = node.walk();
+    let inner = node
+        .children(&mut cursor)
+        .find(|child| child.has_error() && !node.is_error());
+    match inner {
+        Some(child) => line_of_error(child),
+        None => node.start_position().row + 1,
+    }
 }
 
 fn text_of<'a>(node: Node, text: &'a str) -> &'a str {
@@ -716,8 +782,12 @@ class HomePage extends Page {
             .collect()
     }
 
+    fn texts(root: &TempRoot) -> Texts {
+        Texts::read(&root.ctx.root, &files(root)).unwrap()
+    }
+
     fn digests(root: &TempRoot) -> BTreeMap<String, String> {
-        libraries(&root.ctx.root, &files(root), |_| true)
+        libraries(&texts(root), &files(root), |_| true)
             .unwrap()
             .into_iter()
             .map(|it| (it.file, it.digest))
@@ -832,16 +902,50 @@ class HomePage extends Page {
     }
 
     #[test]
-    fn a_file_the_grammar_does_not_understand_counts_whole_for_every_library() {
+    fn a_file_the_grammar_does_not_understand_is_named_with_the_line() {
+        // Its annotation would go unseen, and a story would leave the widgetbook without a word.
         let root = package();
-        root.write("panel/lib/card.dart", "class Card { ] int one() => 1; }");
-        let before = digests(&root);
-        root.write("panel/lib/card.dart", "class Card { ] int one() => 2; }");
-        let after = digests(&root);
+        root.write(
+            "panel/lib/card.dart",
+            "class Card {}\n\n@UseCase(name: \"a\"\nWidget a() => b();\n",
+        );
+        let refused = refusal(libraries(&texts(&root), &files(&root), |_| true));
         assert!(
-            after
-                .iter()
-                .all(|(library, digest)| before[library] != *digest)
+            refused.starts_with("panel/lib/card.dart does not parse at line 3"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn an_edit_after_the_files_were_read_changes_nothing() {
+        let root = package();
+        let texts = texts(&root);
+        let before = libraries(&texts, &files(&root), |_| true).unwrap();
+        root.write("panel/lib/model.dart", &MODEL.replace("=> 1", "=> 2"));
+        fs::remove_dir_all(root.path(KEPT)).unwrap();
+        assert_eq!(libraries(&texts, &files(&root), |_| true).unwrap(), before);
+    }
+
+    #[test]
+    fn another_grammar_reads_every_file_again() {
+        let lock = |dart: &str, other: &str| {
+            reader(&format!(
+                "version = 4\n\n[[package]]\nname = \"tree-sitter\"\nversion = \"1\"\n\n\
+                 [[package]]\nname = \"tree-sitter-dart\"\nversion = \"{dart}\"\n\n\
+                 [[package]]\nname = \"tree-sitter-rust\"\nversion = \"{other}\"\n"
+            ))
+        };
+        assert_ne!(lock("1", "1"), lock("2", "1"));
+        assert_eq!(lock("1", "1"), lock("1", "2"));
+        // The names above are those of the real lock file.
+        let real = include_str!("../Cargo.lock");
+        assert_ne!(
+            reader(real),
+            reader(&real.replace("tree-sitter-dart", "gone"))
+        );
+        assert_ne!(
+            reader(real),
+            reader(&real.replace("\"tree-sitter\"", "\"gone\""))
         );
     }
 
@@ -871,7 +975,7 @@ class HomePage extends Page {
         // The testkit builds on the panel's sources, and generates nothing for them.
         let root = package();
         let own = |file: &str| file.ends_with("home.dart");
-        let home = || libraries(&root.ctx.root, &files(&root), own).unwrap();
+        let home = || libraries(&texts(&root), &files(&root), own).unwrap();
         let before = home();
         assert_eq!(before.len(), 1);
         root.write("panel/lib/model.dart", &MODEL.replace("=> 1", "=> 2"));
@@ -889,8 +993,10 @@ class HomePage extends Page {
         );
         let refuse = |files: &[&str]| {
             let files = files.iter().map(|it| (*it).to_owned()).collect();
+            let build_yaml = "panel/build.yaml".to_owned();
+            let texts = Texts::read(&root.ctx.root, [&build_yaml].into_iter().chain(&files))?;
             let built = |file: &str| file.starts_with("panel/lib/");
-            refuse_overlooked(&root.ctx.root, &files, built, "panel/build.yaml")
+            refuse_overlooked(&texts, &files, built, &build_yaml)
         };
         refuse(&["panel/lib/model.dart", "panel/lib/card.dart"]).unwrap();
 
@@ -910,10 +1016,12 @@ class HomePage extends Page {
     #[test]
     fn an_annotation_is_known_by_its_name_without_prefix_constructor_or_arguments() {
         let source = parse(
+            "a.dart",
             "@widgetbook.UseCase(name: \"a\")\nWidget a() => b();\n\
              @Freezed.custom()\nclass C {}\n\
              class D {\n  @override\n  int get e => 1;\n}\n",
-        );
+        )
+        .unwrap();
         assert_eq!(
             source.annotations,
             ["Freezed", "UseCase"].map(str::to_owned).into()

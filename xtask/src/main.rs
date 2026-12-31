@@ -177,6 +177,9 @@ pub struct Context {
     pub base: Option<String>,
     /// What precedes a build that can start a daemon ([`session::launcher`]).
     pub launcher: &'static [&'static str],
+    /// A folder whose programs stand in for the tools of the same name.
+    #[cfg(test)]
+    pub stand_ins: Option<PathBuf>,
 }
 
 fn shared_folder() -> Option<PathBuf> {
@@ -209,6 +212,8 @@ impl Context {
                 .ok()
                 .filter(|base| !base.is_empty()),
             launcher: session::launcher(),
+            #[cfg(test)]
+            stand_ins: None,
         }
     }
 
@@ -220,6 +225,8 @@ impl Context {
             sources: self.sources.clone(),
             base: self.base.clone(),
             launcher: self.launcher,
+            #[cfg(test)]
+            stand_ins: self.stand_ins.clone(),
         }
     }
 
@@ -230,6 +237,12 @@ impl Context {
         // `cargo xtask` is itself a `cargo run`; its package variables must not leak into the
         // Cargo invocations the harness starts.
         command.env_remove("CARGO_MANIFEST_DIR");
+        #[cfg(test)]
+        if let Some(stand_ins) = &self.stand_ins {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let folders = std::iter::once(stand_ins.clone()).chain(std::env::split_paths(&path));
+            command.env("PATH", std::env::join_paths(folders).unwrap());
+        }
         command
     }
 

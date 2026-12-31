@@ -6,7 +6,7 @@ use std::fs;
 use anyhow::{Context as _, Result, bail};
 
 use super::history::History;
-use super::incident::{Incident, Section};
+use super::incident::{Incident, Section, is_only_of_the_night};
 use crate::e2e::{self, E2eArgs, Suite};
 use crate::graph;
 use crate::lock::HeavyTurn;
@@ -54,7 +54,11 @@ fn units(ctx: &Context, part: Part, incident: &Incident) -> Result<()> {
         .filter(|seen| incident.section.repeats(&seen.test))
         .map(|seen| seen.test.unit.clone())
         .collect();
-    if units.is_empty() {
+    let of_the_night = incident
+        .sightings
+        .iter()
+        .any(|seen| is_only_of_the_night(&seen.test));
+    if units.is_empty() && !of_the_night {
         bail!("it is a step and no test: `cargo xtask ready` runs it");
     }
     generate::generate(ctx, &graph::sources_of(part))?;
@@ -69,6 +73,11 @@ fn units(ctx: &Context, part: Part, incident: &Incident) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
     let path = logs.join("test.log");
+    if of_the_night {
+        let ended = generate::compare_with_nothing_kept(ctx, &unit_tests::log(&path)?);
+        turn.record_outcome(ended.is_ok());
+        return ended;
+    }
     let report = unit_tests::run(ctx, &request, &unit_tests::log(&path)?, &|command| {
         Group::spawn(command)?.wait(None)
     })?;

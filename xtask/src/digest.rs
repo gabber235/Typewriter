@@ -142,6 +142,16 @@ pub struct Sum {
     sum: String,
 }
 
+impl Sum {
+    /// The file and its sum, when it is one.
+    pub fn file(&self) -> Option<(&str, &str)> {
+        match &self.entry {
+            Entry::File(file) => Some((file, &self.sum)),
+            Entry::Variable(_) => None,
+        }
+    }
+}
+
 impl Entry {
     /// The entry with the sha256 of what it names now in `env`. A build hashes its inputs before
     /// it starts, so an edit while it runs differs from what its stamp records.

@@ -1226,6 +1226,7 @@ mod tests {
             sources: None,
             base: None,
             launcher: &[],
+            stand_ins: None,
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
         let defines = |shard: &str, seed: Option<u32>| {

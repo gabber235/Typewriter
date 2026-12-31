@@ -4,7 +4,7 @@ use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use super::history::{ListChange, Sections};
-use super::incident::{Cause, Incident, Section, Sighting};
+use super::incident::{Cause, Incident, Section, Sighting, is_only_of_the_night};
 
 // All text displays share one limit. Count UTF-16 units so a supplementary character always fits.
 // https://docs.discord.com/developers/components/reference#text-display
@@ -335,7 +335,10 @@ fn failure(item: &Incident) -> Finding {
         Section::Full => detail.push_str("\nCheck the deployment on GitHub only."),
         Section::Rust | Section::Scale => detail.push_str("\ncargo xtask ready"),
         Section::Kotlin | Section::Panel
-            if !item.sightings.iter().any(|s| item.section.repeats(&s.test)) =>
+            if !item
+                .sightings
+                .iter()
+                .any(|s| item.section.repeats(&s.test) || is_only_of_the_night(&s.test)) =>
         {
             detail.push_str("\ncargo xtask ready")
         }
@@ -371,7 +374,7 @@ mod tests {
 
     use super::*;
     use crate::night::history::Facts;
-    use crate::night::incident::{Fixed, Merge};
+    use crate::night::incident::{Fixed, KEPT_SOURCES, Merge, step_test};
     use crate::short_list::TestId;
 
     const NIGHT: Date = date(2026, 12, 30);
@@ -491,6 +494,19 @@ mod tests {
         assert!(copy.contains("#731 (abc)") && copy.contains("case 1 "));
         assert!(!copy.contains("case 60 ") && copy.contains("more lines in incidents.json"));
         assert!(copy.contains("cargo xtask test --night 2026-12-30/1\n"));
+    }
+
+    #[test]
+    fn a_step_only_the_night_runs_is_repeated_by_the_nights_command() {
+        // `ready` never runs it, so it would say that all is well.
+        let command = |step: &str| {
+            let mut found = incident(Cause::Unexplained);
+            found.section = Section::Panel;
+            found.sightings[0].test = step_test(step);
+            failure(&found).detail
+        };
+        assert!(command(KEPT_SOURCES).ends_with("cargo xtask test --night 2026-12-30/1"));
+        assert!(command("panel:analyze").ends_with("cargo xtask ready"));
     }
 
     #[test]

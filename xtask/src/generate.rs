@@ -23,8 +23,8 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result, bail};
 
-use crate::dart_inputs::{self, Library};
-use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
+use crate::dart_inputs::{self, Library, Texts};
+use crate::digest::{Digest, Entry, Environment, Listing, Stamp, Sum, listed};
 use crate::lock::{self, HeavyTurn};
 use crate::shared_sources::{KeptLibrary, SharedSources};
 use crate::{CommandExt, Context};
@@ -453,7 +453,7 @@ fn bring_up_to_date(
             .transpose()?;
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
-        let digest = run_on_settled_inputs(ctx, log, generator, &current)
+        let inputs = run_on_settled_inputs(ctx, log, generator, &current)
             .with_context(|| format!("cannot generate {}", generator.name))?;
         drop(gradle);
         say(
@@ -464,24 +464,49 @@ fn bring_up_to_date(
                 started.elapsed().as_secs_f32()
             ),
         )?;
-        let outputs = record(ctx, generator, &digest)?;
+        let outputs = record(ctx, generator, &inputs.digest)?;
         if let Some(turn) = &mut held {
             turn.record_outcome(true);
         }
         // A machine without room for the copy still has its own sources.
-        let kept = generator.shared(ctx).map(|shared| {
-            let libraries = digests(&generator.libraries(ctx, &current)?);
-            shared.keep(ctx, &digest.hex(), &outputs, &libraries)
-        });
-        if let Some(Err(error)) = kept {
+        if let Err(error) = keep(ctx, generator, &inputs, &outputs) {
             say(
                 log,
                 &format!("other worktrees cannot reuse {}: {error:#}", generator.name),
             )?;
         }
-        current.push(Current { generator, outputs });
+        current.push(Current {
+            generator,
+            outputs: files(&outputs),
+        });
     }
     Ok(())
+}
+
+/// Keeps `outputs`, as they were recorded, for the other worktrees under the `inputs` they were written
+/// for. It reads no input again: an edit since then would file this output under the edited text.
+fn keep(ctx: &Context, generator: &Generator, inputs: &Inputs, outputs: &[Sum]) -> Result<()> {
+    let Some(shared) = generator.shared(ctx) else {
+        return Ok(());
+    };
+    let outputs = outputs
+        .iter()
+        .filter_map(Sum::file)
+        .map(|(file, sum)| (file.to_owned(), sum.to_owned()))
+        .collect();
+    shared.keep(
+        ctx,
+        &inputs.digest.hex(),
+        &outputs,
+        &digests(&inputs.libraries),
+    )
+}
+
+fn files(sums: &[Sum]) -> Vec<String> {
+    sums.iter()
+        .filter_map(Sum::file)
+        .map(|(file, _)| file.to_owned())
+        .collect()
 }
 
 /// The output of `generator` for its inputs as they are now, when this worktree has it or can take
@@ -492,33 +517,29 @@ fn existing(
     generator: &Generator,
     current: &[Current],
 ) -> Result<Option<Vec<String>>> {
-    let digest = generator.digest(ctx, current)?;
-    if let Some(outputs) = recorded(ctx, generator, &digest) {
+    let inputs = generator.inputs(ctx, current)?;
+    if let Some(outputs) = recorded(ctx, generator, &inputs.digest) {
         return Ok(Some(outputs));
     }
-    if !restored(ctx, generator, &digest, current)? {
+    if !restored(ctx, generator, &inputs)? {
         return Ok(None);
     }
     say(log, &format!("restored {}", generator.name))?;
-    record(ctx, generator, &digest).map(Some)
+    let outputs = record(ctx, generator, &inputs.digest)?;
+    Ok(Some(files(&outputs)))
 }
 
 /// Replaces the output of `generator` by what a worktree with the same inputs generated, or what
 /// several did for each of its libraries, when all of it is there.
-fn restored(
-    ctx: &Context,
-    generator: &Generator,
-    digest: &Digest,
-    current: &[Current],
-) -> Result<bool> {
+fn restored(ctx: &Context, generator: &Generator, inputs: &Inputs) -> Result<bool> {
     let Some(shared) = generator.shared(ctx) else {
         return Ok(false);
     };
-    if shared.restore(ctx, &digest.hex(), &generator.output_files(ctx)?)? {
+    if shared.restore(ctx, &inputs.digest.hex(), &generator.output_files(ctx)?)? {
         return Ok(true);
     }
-    let libraries = generator.libraries(ctx, current)?;
-    let kept = shared.find(&digests(&libraries), wrote);
+    let libraries = &inputs.libraries;
+    let kept = shared.find(&digests(libraries), wrote);
     if libraries.is_empty() || kept.len() < libraries.len() {
         return Ok(false);
     }
@@ -539,23 +560,22 @@ fn wrote(library: &str, file: &str) -> bool {
         .is_some_and(|end| dart_inputs::WRITTEN.contains(&end))
 }
 
-/// Runs `generator` until its inputs are the same after a run as before it, and returns their
-/// digest. An edit during a run may have come too late for it, and the protocol
+/// Runs `generator` until its inputs are the same after a run as before it, and returns those. An edit during a run may have come too late for it, and the protocol
 /// generator itself rewrites stale Skir numbers in its inputs.
 fn run_on_settled_inputs(
     ctx: &Context,
     log: Option<&File>,
     generator: &Generator,
     current: &[Current],
-) -> Result<Digest> {
-    let mut digest = generator.digest(ctx, current)?;
+) -> Result<Inputs> {
+    let mut inputs = generator.inputs(ctx, current)?;
     for _ in 0..MAX_RUNS {
-        generator.run(ctx, log, current)?;
-        let after = generator.digest(ctx, current)?;
-        if after.hex() == digest.hex() {
-            return Ok(digest);
+        generator.run(ctx, log, &inputs)?;
+        let after = generator.inputs(ctx, current)?;
+        if after.digest.hex() == inputs.digest.hex() {
+            return Ok(inputs);
         }
-        digest = after;
+        inputs = after;
     }
     bail!("its inputs changed during each of {MAX_RUNS} runs")
 }
@@ -615,15 +635,65 @@ fn recorded(ctx: &Context, generator: &Generator, digest: &Digest) -> Option<Vec
 }
 
 /// Writes `generator`'s stamp, the `digest` it ran on and the outputs it left, and returns those.
-fn record(ctx: &Context, generator: &Generator, digest: &Digest) -> Result<Vec<String>> {
-    let env = Environment::process();
-    let outputs = generator.output_files(ctx)?;
-    let sums = outputs
-        .iter()
-        .map(|file| Entry::File(file.clone()).sum(&ctx.root, &env))
-        .collect::<Result<Vec<_>>>()?;
+fn record(ctx: &Context, generator: &Generator, digest: &Digest) -> Result<Vec<Sum>> {
+    let sums = generator.output_sums(ctx)?;
     stamp(ctx, generator).record(digest, &sums)?;
-    Ok(outputs)
+    Ok(sums)
+}
+
+/// The generators that run build_runner, by name.
+fn built() -> Vec<&'static str> {
+    GENERATORS
+        .iter()
+        .filter(|it| matches!(it.tool, Tool::BuildRunner(_)))
+        .map(|it| it.name)
+        .collect()
+}
+
+/// Generates what build_runner writes again, from nothing and for every library at once, and fails with
+/// the files that differ from those here, which were put together from what was kept. Every other run
+/// trusts the digests of [`crate::dart_inputs`]; this is what proves them, so the night runs it. For a
+/// caller that holds the heavy turn and brought them up to date. Leaves the ones that were here.
+pub fn compare_with_nothing_kept(ctx: &Context, log: &File) -> Result<()> {
+    let differ = differing(ctx, Some(log), &GENERATORS.iter().collect::<Vec<_>>());
+    step(ctx, Some(log), &built())?;
+    let differ = differ?;
+    if !differ.is_empty() {
+        bail!(
+            "from nothing, build_runner writes other files than the kept ones, so \
+             xtask/src/dart_inputs.rs misses something that shapes them: {}",
+            differ.join(", ")
+        );
+    }
+    Ok(())
+}
+
+fn differing(ctx: &Context, log: Option<&File>, generators: &[&Generator]) -> Result<Vec<String>> {
+    let mut differ = Vec::new();
+    for generator in generators {
+        let Tool::BuildRunner(package) = generator.tool else {
+            continue;
+        };
+        let _turn = turn(generator);
+        let sums = || -> Result<BTreeSet<(String, String)>> {
+            Ok(generator
+                .output_sums(ctx)?
+                .iter()
+                .filter_map(Sum::file)
+                .map(|(file, sum)| (file.to_owned(), sum.to_owned()))
+                .collect())
+        };
+        let before = sums()?;
+        say(log, &format!("generate {} from nothing", generator.name))?;
+        generator.take(ctx, &BTreeMap::new())?;
+        build(ctx, log, package, None)?;
+        let changed = before
+            .symmetric_difference(&sums()?)
+            .map(|(file, _)| file.clone())
+            .collect::<BTreeSet<_>>();
+        differ.extend(changed);
+    }
+    Ok(differ)
 }
 
 fn stamp(ctx: &Context, generator: &Generator) -> Stamp {
@@ -631,6 +701,17 @@ fn stamp(ctx: &Context, generator: &Generator) -> Stamp {
         ".xtask/generate/{}.stamp",
         generator.name.replace('/', "-")
     )))
+}
+
+/// What shapes a generator's output, each file as it was when it was read, once: its digest and that of
+/// its libraries speak of the same files.
+struct Inputs {
+    /// Of the toolchain's version and the path and contents of every file, the Dart sources of a
+    /// package by library.
+    digest: Digest,
+    /// The libraries build_runner writes for, each with a digest that also covers what shapes all of
+    /// them. None for another tool.
+    libraries: Vec<Library>,
 }
 
 impl Generator {
@@ -642,7 +723,7 @@ impl Generator {
         }
         let mut recipe = Digest::new();
         recipe.update(include_bytes!("generate.rs"));
-        recipe.update(include_bytes!("dart_inputs.rs"));
+        recipe.update(dart_inputs::READER.as_bytes());
         let folder = ctx.sources.as_ref()?;
         Some(SharedSources::at(folder, self.name, &recipe.hex()))
     }
@@ -663,11 +744,10 @@ impl Generator {
         ctx: &Context,
         log: Option<&File>,
         package: &str,
-        current: &[Current],
+        libraries: &[Library],
     ) -> Result<()> {
-        let libraries = self.libraries(ctx, current)?;
         let kept = match self.shared(ctx) {
-            Some(shared) => shared.find(&digests(&libraries), wrote),
+            Some(shared) => shared.find(&digests(libraries), wrote),
             None => BTreeMap::new(),
         };
         self.take(ctx, &kept)?;
@@ -677,50 +757,17 @@ impl Generator {
             .flat_map(|library| library.collects.iter().chain([&library.file]))
             .map(String::as_str)
             .collect();
-        if missing.is_empty() && !libraries.is_empty() {
+        if missing.is_empty() {
             return Ok(());
         }
         say(
             log,
             &format!("{} of {} libraries", missing.len(), libraries.len()),
         )?;
-        // It remembers what it wrote before and would remove the files that are now sources.
-        let state = ctx.root.join(package).join(".dart_tool/build");
-        for file in ["asset_graph.json", "generated"] {
-            let file = state.join(file);
-            let removed = if file.is_dir() {
-                std::fs::remove_dir_all(&file)
-            } else {
-                std::fs::remove_file(&file)
-            };
-            if let Err(error) = removed
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(error).with_context(|| format!("cannot remove {}", file.display()));
-            }
-        }
-        let folder = format!("{package}/");
-        let missing: Vec<&str> = missing
-            .into_iter()
-            .map(|file| file.strip_prefix(&folder).unwrap_or(file))
-            .collect();
-        let config = std::fs::read_to_string(ctx.root.join(package).join("build.yaml"))?;
-        let path = ctx
-            .root
-            .join(package)
-            .join(format!("build.{MISSING_CONFIG}.yaml"));
-        std::fs::write(&path, only_for(&config, &missing)?)?;
-        let mut build = ctx.tool(
-            package,
-            "dart",
-            &["run", "build_runner", "build", "--config", MISSING_CONFIG],
-        );
-        let ran = build.log_output(log).and_then(|it| it.run());
-        std::fs::remove_file(&path)?;
-        ran
+        build(ctx, log, package, Some(&missing))
     }
 
-    fn run(&self, ctx: &Context, log: Option<&File>, current: &[Current]) -> Result<()> {
+    fn run(&self, ctx: &Context, log: Option<&File>, inputs: &Inputs) -> Result<()> {
         match self.tool {
             Tool::Protocol => {
                 // Scripts stay off: no dependency needs an install script.
@@ -733,7 +780,7 @@ impl Generator {
                 let mut generate = ctx.tool(".", "bun", &["services/protocol/generate.ts"]);
                 generate.log_output(log)?.run()
             }
-            Tool::BuildRunner(package) => self.run_builders(ctx, log, package, current),
+            Tool::BuildRunner(package) => self.run_builders(ctx, log, package, &inputs.libraries),
             Tool::SdkFixtures => {
                 let mut write = ctx.tool(
                     "services",
@@ -806,9 +853,9 @@ impl Generator {
         }
     }
 
-    /// The digest of the toolchain's version and the path and contents of every input file: those
-    /// Git lists, and what the generators it builds on, all in `current`, wrote among its inputs.
-    fn digest(&self, ctx: &Context, current: &[Current]) -> Result<Digest> {
+    /// Its inputs as they are now: the files Git lists, and what the generators it builds on, all in
+    /// `current`, wrote among them.
+    fn inputs(&self, ctx: &Context, current: &[Current]) -> Result<Inputs> {
         let mut digest = Digest::new();
         // Output differs between toolchain versions, and switching one in place keeps its path.
         let (program, args) = self.tool.version();
@@ -817,32 +864,16 @@ impl Generator {
         for file in others {
             digest.update_file(&ctx.root, &file)?;
         }
-        for library in self.libraries_among(ctx, &dart)? {
-            digest.update_named(&library.file, library.digest.as_bytes());
-        }
-        Ok(digest)
-    }
-
-    /// The libraries build_runner writes for, each with a digest that also covers what shapes all of
-    /// them. None for another tool.
-    fn libraries(&self, ctx: &Context, current: &[Current]) -> Result<Vec<Library>> {
-        let Tool::BuildRunner(_) = self.tool else {
-            return Ok(Vec::new());
-        };
-        let mut every = Digest::new();
-        let (program, args) = self.tool.version();
-        every.update(ctx.tool(".", program, args).output_text()?.as_bytes());
-        let (dart, others) = self.input_files(ctx, current)?;
-        for file in others {
-            every.update_file(&ctx.root, &file)?;
-        }
         let mut libraries = self.libraries_among(ctx, &dart)?;
         for library in &mut libraries {
-            let mut digest = every.clone();
-            digest.update(library.digest.as_bytes());
-            library.digest = digest.hex();
+            let mut own = digest.clone();
+            own.update(library.digest.as_bytes());
+            library.digest = own.hex();
         }
-        Ok(libraries)
+        for library in &libraries {
+            digest.update_named(&library.file, library.digest.as_bytes());
+        }
+        Ok(Inputs { digest, libraries })
     }
 
     fn libraries_among(&self, ctx: &Context, dart: &BTreeSet<String>) -> Result<Vec<Library>> {
@@ -851,10 +882,11 @@ impl Generator {
         };
         let in_package = self.package_files(ctx, package)?;
         let build_yaml = format!("{package}/build.yaml");
+        let texts = Texts::read(&ctx.root, dart.union(&in_package).chain([&build_yaml]))?;
         let mut read = Digest::new();
-        read.update(include_bytes!("dart_inputs.rs"));
-        for file in dart.union(&in_package).chain([&build_yaml]) {
-            read.update_file(&ctx.root, file)?;
+        read.update(dart_inputs::READER.as_bytes());
+        for (file, text) in texts.iter() {
+            read.update_named(file, text.as_bytes());
         }
         // Following every name takes seconds, and most often nothing changed since the last time.
         let known = ctx.root.join(format!(
@@ -869,8 +901,8 @@ impl Generator {
             return Ok(libraries);
         }
         let built = |file: &str| self.writes_beside(file);
-        dart_inputs::refuse_overlooked(&ctx.root, &in_package, built, &build_yaml)?;
-        let libraries = dart_inputs::libraries(&ctx.root, dart, built)?;
+        dart_inputs::refuse_overlooked(&texts, &in_package, built, &build_yaml)?;
+        let libraries = dart_inputs::libraries(&texts, dart, built)?;
         std::fs::create_dir_all(ctx.root.join(".xtask/generate"))?;
         std::fs::write(&known, serde_json::to_vec(&(read.hex(), &libraries))?)
             .with_context(|| format!("cannot write {}", known.display()))?;
@@ -945,6 +977,15 @@ impl Generator {
         self.inputs.iter().any(|input| lies_in(input, file))
     }
 
+    /// Its output with the sha256 each file has now.
+    fn output_sums(&self, ctx: &Context) -> Result<Vec<Sum>> {
+        let env = Environment::process();
+        self.output_files(ctx)?
+            .into_iter()
+            .map(|file| Entry::File(file).sum(&ctx.root, &env))
+            .collect()
+    }
+
     /// The generated files below the output directories, relative to the repository root.
     fn output_files(&self, ctx: &Context) -> Result<Vec<String>> {
         let mut files: Vec<String> = listed(ctx, self.outputs, Listing::Ignored)?
@@ -971,6 +1012,49 @@ fn lies_in(path: &str, file: &str) -> bool {
         file.next()
             .is_some_and(|it| component == "*" || component == it)
     })
+}
+
+/// Runs build_runner in `package`, for the libraries `only`, root relative, or for every one.
+fn build(
+    ctx: &Context,
+    log: Option<&File>,
+    package: &str,
+    only: Option<&BTreeSet<&str>>,
+) -> Result<()> {
+    // It remembers what it wrote before and would remove the files that are now sources.
+    let state = ctx.root.join(package).join(".dart_tool/build");
+    for file in ["asset_graph.json", "generated"] {
+        let file = state.join(file);
+        let removed = if file.is_dir() {
+            std::fs::remove_dir_all(&file)
+        } else {
+            std::fs::remove_file(&file)
+        };
+        if let Err(error) = removed
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error).with_context(|| format!("cannot remove {}", file.display()));
+        }
+    }
+    let mut run = ctx.tool(package, "dart", &["run", "build_runner", "build"]);
+    let Some(only) = only else {
+        return run.log_output(log)?.run();
+    };
+    let folder = format!("{package}/");
+    let only: Vec<&str> = only
+        .iter()
+        .map(|file| file.strip_prefix(&folder).unwrap_or(file))
+        .collect();
+    let config = std::fs::read_to_string(ctx.root.join(package).join("build.yaml"))?;
+    let path = ctx
+        .root
+        .join(package)
+        .join(format!("build.{MISSING_CONFIG}.yaml"));
+    std::fs::write(&path, only_for(&config, &only)?)?;
+    run.args(["--config", MISSING_CONFIG]);
+    let ran = run.log_output(log).and_then(|it| it.run());
+    std::fs::remove_file(&path)?;
+    ran
 }
 
 /// The build_runner configuration for the libraries nobody has the output of, there while it runs.
@@ -1032,7 +1116,7 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::stack::spec::{Build, Generation, GradleBuild, How};
-    use crate::test_support::{TempRoot, fake_gradlew, refusal};
+    use crate::test_support::{TempRoot, fake_gradlew, fake_tool, refusal};
 
     /// The SDK fixtures generator, building on no other.
     const SDK_FIXTURES: Generator = Generator {
@@ -1397,7 +1481,7 @@ mod tests {
         root.write(".gitignore", "*.log\nnode_modules/\n");
         root.write("skir-src/protocol.skir", "struct One {}");
         root.write("backend/database/deploy/base.yaml", "kind: One");
-        let digest = ONE[0].digest(&root.ctx, &[]).unwrap();
+        let digest = ONE[0].inputs(&root.ctx, &[]).unwrap().digest;
         record(&root.ctx, ONE[0], &digest).unwrap();
 
         for file in [
@@ -1431,7 +1515,12 @@ mod tests {
         root.write("source/kept.txt", "");
         root.write("source/deleted.txt", "");
         root.git(&["add", "source"]);
-        record(&root.ctx, ONE[0], &ONE[0].digest(&root.ctx, &[]).unwrap()).unwrap();
+        record(
+            &root.ctx,
+            ONE[0],
+            &ONE[0].inputs(&root.ctx, &[]).unwrap().digest,
+        )
+        .unwrap();
         std::fs::remove_file(root.path("source/deleted.txt")).unwrap();
         assert!(!is_up_to_date_over(&root.ctx, ONE).unwrap());
     }
@@ -1449,7 +1538,7 @@ mod tests {
         let mut root = TempRoot::new();
         root.ctx.sources = Some(root.path("kept"));
         root.git(&["init", "--quiet"]);
-        root.write(".gitignore", "*.freezed.dart\n/kept\n/.xtask\n");
+        root.write(".gitignore", "*.freezed.dart\n/kept\n/.xtask\n/asked\n");
         root.write(
             "panel/build.yaml",
             "targets:\n  $default:\n    builders:\n      freezed:\n        options:\n          \
@@ -1458,61 +1547,123 @@ mod tests {
         root.write("panel/lib/one.dart", "@freezed\nclass One {}\n");
         root.write("panel/lib/two.dart", "@freezed\nclass Two {}\n");
         root.write("panel/lib/card.dart", "int size() => 1;\n");
+        // build_runner, whose output is a copy of the library. Without a configuration that names
+        // some libraries it writes for every one.
+        fake_tool(
+            &mut root,
+            "dart",
+            r#"[ "$1" = --version ] && exit
+if [ "$4" = --config ]; then
+  asked=$(sed -n 's/.*generate_for: \[\(.*\)\]/\1/p' "build.$5.yaml" | tail -n 1 | tr -d '",')
+else
+  asked=$(grep -l '^@freezed' lib/*.dart | grep -v freezed.dart)
+fi
+for file in $asked; do
+  echo "$file" >> ../asked
+  cp "$file" "${file%.dart}.freezed.dart"
+done
+"#,
+        );
         root
+    }
+
+    /// Generates the package in `root`, and returns the libraries build_runner was asked for.
+    fn asked(root: &TempRoot) -> Vec<String> {
+        let log = root.path("asked");
+        std::fs::write(&log, "").unwrap();
+        bring_up_to_date(&root.ctx, None, &[&PANEL], Lock::Held).unwrap();
+        std::fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn read(root: &TempRoot, file: &str) -> String {
+        std::fs::read_to_string(root.path(file)).unwrap()
     }
 
     #[test]
     fn build_runner_is_asked_only_for_the_libraries_nobody_has() {
         let root = panel();
-        let missing = |root: &TempRoot| {
-            let libraries = PANEL.libraries_among(&root.ctx, &dart_files(root)).unwrap();
-            let kept = PANEL
-                .shared(&root.ctx)
-                .unwrap()
-                .find(&digests(&libraries), wrote);
-            libraries
-                .iter()
-                .map(|it| it.file.clone())
-                .filter(|file| !kept.contains_key(file))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(missing(&root), ["panel/lib/one.dart", "panel/lib/two.dart"]);
-        root.write("panel/lib/one.freezed.dart", "one");
-        root.write("panel/lib/two.freezed.dart", "two");
-        let libraries = PANEL
-            .libraries_among(&root.ctx, &dart_files(&root))
-            .unwrap();
-        PANEL
-            .shared(&root.ctx)
-            .unwrap()
-            .keep(
-                &root.ctx,
-                "before",
-                &PANEL.output_files(&root.ctx).unwrap(),
-                &digests(&libraries),
-            )
-            .unwrap();
+        assert_eq!(asked(&root), ["lib/one.dart", "lib/two.dart"]);
 
         root.write("panel/lib/card.dart", "int size() => 2;\n");
-        assert_eq!(missing(&root), [""; 0]);
-        root.write("panel/lib/one.dart", "@freezed\nclass One { int? size; }\n");
-        assert_eq!(missing(&root), ["panel/lib/one.dart"]);
+        assert_eq!(asked(&root), [""; 0]);
 
-        // The other one comes back as it was kept, and what was written for the old text goes.
+        // The other one comes back as it was kept, whatever is there now.
+        let one = "@freezed\nclass One { int? size; }\n";
+        root.write("panel/lib/one.dart", one);
         root.write("panel/lib/two.freezed.dart", "edited by hand");
-        let libraries = PANEL
-            .libraries_among(&root.ctx, &dart_files(&root))
-            .unwrap();
-        let shared = PANEL.shared(&root.ctx).unwrap();
-        PANEL
-            .take(&root.ctx, &shared.find(&digests(&libraries), wrote))
-            .unwrap();
+        assert_eq!(asked(&root), ["lib/one.dart"]);
+        assert_eq!(read(&root, "panel/lib/one.freezed.dart"), one);
+        assert_eq!(
+            read(&root, "panel/lib/two.freezed.dart"),
+            read(&root, "panel/lib/two.dart")
+        );
+        assert!(!root.path("panel/build.missing.yaml").exists());
+
+        // What was written for a library that is gone goes too.
+        std::fs::remove_file(root.path("panel/lib/two.dart")).unwrap();
+        assert_eq!(asked(&root), [""; 0]);
         assert_eq!(
             PANEL.output_files(&root.ctx).unwrap(),
-            ["panel/lib/two.freezed.dart"]
+            ["panel/lib/one.freezed.dart"]
         );
-        let two = std::fs::read_to_string(root.path("panel/lib/two.freezed.dart")).unwrap();
-        assert_eq!(two, "two");
+    }
+
+    #[test]
+    fn an_edit_after_a_run_never_gets_what_was_written_before_it() {
+        let root = panel();
+        let inputs = run_on_settled_inputs(&root.ctx, None, &PANEL, &[]).unwrap();
+        let outputs = record(&root.ctx, &PANEL, &inputs.digest).unwrap();
+        let edited = "@freezed\nclass One { int? size; }\n";
+        root.write("panel/lib/one.dart", edited);
+        keep(&root.ctx, &PANEL, &inputs, &outputs).unwrap();
+
+        assert_eq!(asked(&root), ["lib/one.dart"]);
+        assert_eq!(read(&root, "panel/lib/one.freezed.dart"), edited);
+    }
+
+    #[test]
+    fn output_that_changed_after_its_run_is_not_kept() {
+        let root = panel();
+        let inputs = run_on_settled_inputs(&root.ctx, None, &PANEL, &[]).unwrap();
+        let outputs = record(&root.ctx, &PANEL, &inputs.digest).unwrap();
+        root.write("panel/lib/one.freezed.dart", "of another run");
+        let refused = refusal(keep(&root.ctx, &PANEL, &inputs, &outputs));
+        assert!(refused.contains("panel/lib/one.freezed.dart"), "{refused}");
+
+        assert_eq!(asked(&root), ["lib/one.dart", "lib/two.dart"]);
+    }
+
+    #[test]
+    fn kept_output_that_build_runner_would_not_write_any_more_is_named() {
+        let root = panel();
+        asked(&root);
+        assert_eq!(differing(&root.ctx, None, &[&PANEL]).unwrap(), [""; 0]);
+
+        // As when something shapes it that the digests do not cover.
+        root.write("panel/lib/two.freezed.dart", "of another time");
+        root.write("panel/lib/gone.freezed.dart", "of a library that is gone");
+        assert_eq!(
+            differing(&root.ctx, None, &[&PANEL]).unwrap(),
+            ["panel/lib/gone.freezed.dart", "panel/lib/two.freezed.dart"]
+        );
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_is_named_and_loses_no_output() {
+        // The annotation in it is one nobody can see any more.
+        let root = panel();
+        asked(&root);
+        root.write(
+            "panel/lib/one.dart",
+            "class A {\n@freezed\nclass One ] {}\n",
+        );
+        let refused = bring_up_to_date(&root.ctx, None, &[&PANEL], Lock::Held);
+        assert!(refusal(refused).contains("panel/lib/one.dart does not parse"));
+        assert!(root.path("panel/lib/one.freezed.dart").exists());
     }
 
     fn dart_files(root: &TempRoot) -> BTreeSet<String> {
