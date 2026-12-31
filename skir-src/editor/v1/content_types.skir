@@ -1,0 +1,60 @@
+// What the types mean that a resource's own content decides, such as the type of a value that follows from the variable
+// chosen beside it. The Realm works them out over the caller's working observation, so an edit that is not applied yet
+// counts. An editor asks for them and never computes them itself.
+
+import { AuthoringInvalid, CatalogChanged } from "editor/v1/authoring.skir";
+import { PublishedType } from "editor/v1/catalog.skir";
+import {
+  OperationWorkingContext,
+  StaleAuthoringObservation,
+} from "editor/v1/resource_operations.skir";
+import {
+  CatalogGeneration,
+  TypeDefinitionId,
+  TypeUse,
+  ValueLocation,
+} from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
+
+/// Nothing decides this type, for the reason message gives in words a creator reads. at is the resource to fix.
+struct UnavailableContentType {
+  code: string = 0;
+  message: string = 1;
+  at: ResourceId = 2;
+}
+
+/// same_as leads all the way to a type that is no alias. waits_for is the value that still has to be filled in before
+/// anything can decide the type.
+enum ContentTypeMeaning {
+  declared: PublishedType = 1;
+  same_as: TypeUse = 2;
+  waits_for: ValueLocation = 3;
+  unavailable: UnavailableContentType = 4;
+}
+
+struct ResolvedContentType {
+  id: TypeDefinitionId = 0;
+  meaning: ContentTypeMeaning = 1;
+}
+
+/// Each type once.
+struct ResolvedContentTypes {
+  types: [ResolvedContentType] = 0;
+}
+
+/// What the types mean that resources compute, declare or name in what they hold, and every such type those lead to.
+/// stale_observation_error and catalog_changed_error require a refresh of the saved state before asking again.
+method ResolveContentTypes(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    resources: [ResourceId] = 2;
+  }
+): enum {
+  resolved: ResolvedContentTypes = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = ?;

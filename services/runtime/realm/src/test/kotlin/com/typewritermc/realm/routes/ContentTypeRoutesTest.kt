@@ -1,0 +1,343 @@
+package com.typewritermc.realm.routes
+
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.fieldMap
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
+import com.typewritermc.authoring.with
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
+import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.variable
+import com.typewritermc.formula.Var
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.library.BookImport
+import com.typewritermc.library.FilledPerUse
+import com.typewritermc.library.Imports
+import com.typewritermc.library.Reusable
+import com.typewritermc.library.book
+import com.typewritermc.library.imports
+import com.typewritermc.library.library
+import com.typewritermc.library.reuse
+import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.contentTypes
+import com.typewritermc.realm.formula.chainCatalog
+import com.typewritermc.realm.formula.use
+import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.board
+import com.typewritermc.realm.testing.column
+import com.typewritermc.realm.testing.commitAlias
+import com.typewritermc.realm.testing.commitBoard
+import com.typewritermc.realm.testing.commitBound
+import com.typewritermc.realm.testing.commitDefinition
+import com.typewritermc.realm.testing.commitEchoes
+import com.typewritermc.realm.testing.delete
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
+import com.typewritermc.realm.testing.plainType
+import com.typewritermc.realm.testing.record
+import com.typewritermc.realm.testing.rename
+import com.typewritermc.realm.testing.rowsOf
+import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.realm.testing.staticPage
+import com.typewritermc.realm.testing.textUse
+import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.services.libs.communicator.router.communicatorRoutes
+import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.FAILING_COLUMN
+import com.typewritermc.testing.routes.FixtureBoardDefinition
+import com.typewritermc.testing.routes.FixtureColumn
+import com.typewritermc.testing.routes.FixtureContested
+import com.typewritermc.testing.routes.FixtureContestedDefinition
+import com.typewritermc.testing.routes.FixtureMirror
+import com.typewritermc.testing.routes.FixtureMirrorDefinition
+import com.typewritermc.testkit.setup.filled
+import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.testkit.setup.useOf
+import com.typewritermc.types.Ref
+import com.typewritermc.types.catalog.derived
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.toUse
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.authoring.AuthoringObservationId
+import skirout.editor.v1.content_types.ContentTypeMeaning
+import skirout.editor.v1.content_types.ResolveContentTypesRequest
+import skirout.editor.v1.content_types.ResolveContentTypesResponse
+import skirout.editor.v1.content_types.UnavailableContentType
+import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
+import skirout.kernel.v1.resource_id.ResourceId
+
+/** What an editor learns about the types that the content of a resource decides. */
+val ContentTypeRoutesTest by testSuite {
+    test("a type a resource computes is answered with its fields, and follows columns that are not applied yet") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("scores", column("gold", number = true)).created()
+
+            meanings(board).fieldsOf(rowsOf(board)) shouldBe listOf("gold" to intUse)
+
+            val edited = mapOf(board to withColumns(board, column("gold"), column("note")))
+            meanings(board, edited = edited).fieldsOf(rowsOf(board)) shouldBe listOf("gold" to textUse, "note" to textUse)
+        }
+    }
+
+    test("a type that follows a linked resource is answered as that one's, with what that one means beside it") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val first = commitBoard("first", column("gold", number = true)).created()
+            val second = commitBoard("second", column("note")).created()
+            val alias = commitAlias("alias", first).created()
+
+            val saved = meanings(alias)
+            saved.getValue(rowsOf(alias).id) shouldBe ContentTypeMeaning.SameAsWrapper(rowsOf(first))
+            saved.fieldsOf(rowsOf(first)) shouldBe listOf("gold" to intUse)
+
+            val relinked = meanings(alias, edited = mapOf(alias to linkedAs(commitAlias("other", second).created(), alias)))
+            relinked.getValue(rowsOf(alias).id) shouldBe ContentTypeMeaning.SameAsWrapper(rowsOf(second))
+            relinked.fieldsOf(rowsOf(second)) shouldBe listOf("note" to textUse)
+        }
+    }
+
+    test("a type that follows a link nobody chose yet waits for that link, also while the unlinking is not applied") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("scores", column("gold")).created()
+            val alias = commitAlias("alias", board).created()
+
+            val unlinked = mapOf(alias to record(alias).with("board", DataValue.UNFILLED))
+
+            meanings(alias, edited = unlinked) shouldBe mapOf(rowsOf(alias).id to waitsFor(alias, "board"))
+        }
+    }
+
+    test("a type that is computed as having no fields waits for nothing") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("empty").created()
+
+            meanings(board).fieldsOf(rowsOf(board)).shouldBeEmpty()
+        }
+    }
+
+    test("a type that nothing decides says why, and which resource to fix") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val broken = commitBoard("broken", column(FAILING_COLUMN)).created()
+            val mirror =
+                commitBound(FixtureMirrorDefinition.id) { page -> FixtureMirror<Nothing>(page, GraphPlacement(), "mirror") }.created()
+            val contested =
+                commitBound(FixtureContestedDefinition.id) { page -> FixtureContested<Nothing>(page, GraphPlacement(), "both") }.created()
+            val (echo, _) = commitEchoes()
+
+            val answered = meanings(broken, mirror, contested, echo)
+
+            answered.unavailable(rowsOf(broken)).let {
+                it.code shouldBe "derived_type_failed"
+                it.message shouldContain "The fixture bind fails on this column."
+                it.at shouldBe broken
+            }
+            answered.unavailable(rowsOf(mirror)).code shouldBe "derived_type_loop"
+            answered.unavailable(rowsOf(contested)).code shouldBe "derived_type_conflict"
+            answered.unavailable(rowsOf(echo)).code shouldBe "content_alias_loop"
+        }
+    }
+
+    test("a type that follows a resource whose own type fails names that resource as the one to fix") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("scores", column("gold")).created()
+            val alias = commitAlias("alias", board).created()
+
+            val edited = mapOf(board to withColumns(board, column(FAILING_COLUMN)))
+
+            meanings(alias, edited = edited).unavailable(rowsOf(alias)).at shouldBe board
+        }
+    }
+
+    test("one request answers several resources, each type once, and the types their values name") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("scores", column("gold")).created()
+            val alias = commitAlias("alias", board).created()
+            val holder = commitDefinition("best", plainType(rowsOf(board))).created()
+
+            val answer = resolve(request(listOf(board, alias, holder))).shouldBeInstanceOf<ResolveContentTypesResponse.ResolvedWrapper>()
+
+            answer.value.types.map { it.id } shouldContainExactlyInAnyOrder listOf(rowsOf(board).id, rowsOf(alias).id)
+            meanings(holder).keys shouldContainAll listOf(rowsOf(board).id)
+        }
+    }
+
+    test("a value of an event has the type of the variable it follows, and waits for the choice that is still open") {
+        val content =
+            setup("followed") {
+                library {
+                    books.book("hunt") {
+                        val kills =
+                            pages.staticPage("score") {
+                                elements.variable<Protagonist, Int>("kills", ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
+                                    name("kills")
+                                    holds(oneValue(intUse, Var.Value(0)))
+                                }
+                            }
+                        pages.sequencePage("events") {
+                            val praise =
+                                elements.variableEventEntry<Any, Int>("praise", ScalarKind.UNIT.use, intUse) {
+                                    name("praise")
+                                    variable = kills
+                                }
+                            praise.id.toSkir() to kills.id.toSkir()
+                        }
+                    }
+                }
+            }
+        withSetup(content, catalog = chainCatalog) { (event, variable) ->
+            val value = TypeDefinitionId.derived(event, "T")
+            val held = TypeDefinitionId.derived(variable, "T")
+
+            meanings(event).getValue(value) shouldBe ContentTypeMeaning.SameAsWrapper(intUse)
+
+            val unlinked = mapOf(event to record(event).with("variable", DataValue.UNFILLED))
+            meanings(event, edited = unlinked).getValue(value) shouldBe waitsFor(event, "variable")
+
+            val undecided = mapOf(variable to record(variable).with("holds", DataValue.UNFILLED))
+            val answered = meanings(event, edited = undecided)
+            answered.getValue(value) shouldBe ContentTypeMeaning.SameAsWrapper(held.use())
+            answered.getValue(held) shouldBe waitsFor(variable, "holds")
+        }
+    }
+
+    test("what a use of a book fills in has a field for each value the book leaves open, and waits for the book") {
+        val content =
+            setup("filled") {
+                library {
+                    val (width, gate) =
+                        books.book("gate") {
+                            val width =
+                                pages.staticPage("state") {
+                                    elements.definition<Int>("width", intUse) {
+                                        name("width")
+                                        value(Var.Value(3))
+                                    }
+                                }
+                            reuse(Reusable(filled = listOf(FilledPerUse(Ref(width.id), required = true))))
+                            width to handle
+                        }
+                    books.book("city") {
+                        imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
+                        pages.sequencePage("story") {
+                            elements.use("north", gate, useOf(filled(width.id, intUse, Var.Value(5)))).id.toSkir() to width.id.value
+                        }
+                    }
+                }
+            }
+        withSetup(content, catalog = chainCatalog) { (use, width) ->
+            val given = TypeDefinitionId.derived(use, "T").use()
+
+            meanings(use).fieldsOf(given).map { (name, _) -> name } shouldBe listOf(width)
+
+            val unlinked = mapOf(use to record(use).with("book", DataValue.UNFILLED))
+            meanings(use, edited = unlinked).getValue(given.id) shouldBe waitsFor(use, "book")
+        }
+    }
+
+    test("a caller that saw an earlier state or another catalog is told the current one") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val board = commitBoard("scores", column("gold")).created()
+            val earlier = request(listOf(board))
+            commit(rename(board, "renamed")).shouldBeCommitted()
+
+            resolve(earlier)
+                .shouldBeInstanceOf<ResolveContentTypesResponse.StaleObservationErrorWrapper>()
+                .value.actual shouldBe AuthoringObservationId(value = views.read { it.observationId })
+            resolve(request(listOf(board)).copy(generation = CatalogGeneration(value = "previous")))
+                .shouldBeInstanceOf<ResolveContentTypesResponse.CatalogChangedErrorWrapper>()
+                .value.actualGeneration shouldBe generation
+        }
+    }
+
+    test("a request about a resource that does not exist is refused with the reason") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val gone = commitBoard("gone", column("gold")).created()
+            commit(delete(gone)).shouldBeCommitted()
+
+            for (missing in listOf(gone, ResourceId(value = "never-saved"), ResourceId(value = ""))) {
+                resolve(request(listOf(missing)))
+                    .shouldBeInstanceOf<ResolveContentTypesResponse.InvalidErrorWrapper>()
+                    .value.diagnostics
+                    .single()
+                    .code shouldBe "invalid_resolve"
+            }
+        }
+    }
+}
+
+/** Asks this Realm over its route. */
+private suspend fun RealmFixture.resolve(request: ResolveContentTypesRequest): ResolveContentTypesResponse =
+    RouteFixture { address, _ -> communicatorRoutes { ContentTypeRoutes(views, address).register(this) } }
+        .use { it.call(RealmRouteScope::contentTypes, request) }
+
+/** A question about [resources] over the unsaved records [edited]. */
+private fun RealmFixture.request(
+    resources: List<ResourceId>,
+    edited: Map<ResourceId, AuthoringRecord> = emptyMap(),
+) = ResolveContentTypesRequest(generation = generation, context = readRequest(edited = edited).context, resources = resources)
+
+/** What each type means that [resources] lead to, over the unsaved records [edited]. */
+private suspend fun RealmFixture.meanings(
+    vararg resources: ResourceId,
+    edited: Map<ResourceId, AuthoringRecord> = emptyMap(),
+): Map<TypeDefinitionId, ContentTypeMeaning> =
+    resolve(request(resources.toList(), edited))
+        .shouldBeInstanceOf<ResolveContentTypesResponse.ResolvedWrapper>()
+        .value.types
+        .associate { it.id to it.meaning }
+
+private val TypeUse.id: TypeDefinitionId get() = shouldBeInstanceOf<TypeUse.NamedWrapper>().value.definition
+
+/** The fields of the declaration [type] is answered as. */
+private fun Map<TypeDefinitionId, ContentTypeMeaning>.fieldsOf(type: TypeUse): List<Pair<String, TypeUse>> =
+    getValue(type.id)
+        .shouldBeInstanceOf<ContentTypeMeaning.DeclaredWrapper>()
+        .value.effectiveFields
+        .map { it.key to checkNotNull(it.type.toUse { null }) }
+
+private fun Map<TypeDefinitionId, ContentTypeMeaning>.unavailable(type: TypeUse): UnavailableContentType =
+    getValue(type.id).shouldBeInstanceOf<ContentTypeMeaning.UnavailableWrapper>().value
+
+private fun waitsFor(
+    resource: ResourceId,
+    field: String,
+) = ContentTypeMeaning.WaitsForWrapper(ValueLocation.of(resource, ValuePath.root.field(field)))
+
+/** The record of [board] with [columns] instead, not applied. */
+private fun RealmFixture.withColumns(
+    board: ResourceId,
+    vararg columns: FixtureColumn,
+): AuthoringRecord {
+    val selection = TypeSelection(definition = FixtureBoardDefinition.id, arguments = emptyList())
+    return record(board).with("columns", checkNotNull(encoder.record(selection, board("edited", *columns)).fieldMap["columns"]))
+}
+
+/** The record of [alias] with the link of [other] instead, not applied. */
+private fun RealmFixture.linkedAs(
+    other: ResourceId,
+    alias: ResourceId,
+): AuthoringRecord = record(alias).with("board", checkNotNull(record(other).fieldMap["board"]))
