@@ -49,6 +49,10 @@ class GraphLinkTools extends StatelessWidget {
 
   static const _handle = 30.0;
 
+  /// How much of its handles shows while an element comes to its place. They
+  /// belong to it, so there are none before it touches the page.
+  static const _stands = Interval(ArrivalFeel.touches, 1);
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, room) => ListenableBuilder(
@@ -83,20 +87,23 @@ class GraphLinkTools extends StatelessWidget {
               placed,
               outlet,
               shown,
-              child: (dot) => _Handle(
-                dot: dot,
-                label: linking.create == null
-                    ? "Drag to connect ${outlet.label}"
-                    : "Drag to connect ${outlet.label}, or click to add one",
-                icon: Icons.add_rounded,
-                onEnter: () => onHoverElement(placed.id),
-                onTap: linking.create == null
-                    ? null
-                    : () => unawaited(
-                        linking.create!(context, outlet, _after(placed)),
-                      ),
-                onDraft: (at) => onDraft(outlet, at),
-                onRelease: onRelease,
+              child: (dot) => Opacity(
+                opacity: _stands.transform(placed.presence),
+                child: _Handle(
+                  dot: dot,
+                  label: linking.create == null
+                      ? "Drag to connect ${outlet.label}"
+                      : "Drag to connect ${outlet.label}, or click to add one",
+                  icon: Icons.add_rounded,
+                  onEnter: () => onHoverElement(placed.id),
+                  onTap: linking.create == null
+                      ? null
+                      : () => unawaited(
+                          linking.create!(context, outlet, _after(placed)),
+                        ),
+                  onDraft: (at) => onDraft(outlet, at),
+                  onRelease: onRelease,
+                ),
               ),
             ),
         if (edge != null && outlet != null) ...[

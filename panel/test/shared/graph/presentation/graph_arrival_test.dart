@@ -66,6 +66,46 @@ void main() {
     expect(seen.skip(seen.lastIndexOf(true) + 1), everyElement(isFalse));
   });
 
+  testWidgets("the handle of a line is there no sooner than the cards it "
+      "connects", (tester) async {
+    const black = SizedBox.square(
+      dimension: 8,
+      child: ColoredBox(color: Colors.black),
+    );
+    final film = await tester.filmArrival(
+      SizedBox(
+        width: 800,
+        height: 600,
+        child: Graph(
+          framing: GraphFraming.overview,
+          data: GraphData(
+            cellSize: _cell,
+            elements: [
+              graphElement("from", x: 0, y: 0, width: 2),
+              graphElement("to", x: 10, y: 8, width: 2),
+            ],
+            edges: [
+              GraphEdge(
+                id: "line",
+                source: GraphIdentifier("from"),
+                target: GraphIdentifier("to"),
+                color: Colors.transparent,
+                handle: (_) => const Center(child: black),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final handle = tester.getCenter(find.byWidget(black));
+    final cards = [
+      for (final id in ["from", "to"])
+        film.firstAt(_placeOf(tester, id).center),
+    ];
+    expect(film.firstAt(handle), greaterThanOrEqualTo(cards.max));
+    expect(film.shows(film.length - 1, handle), isTrue);
+  });
+
   testWidgets("many elements take no longer than one", (tester) async {
     final film = await tester.filmArrival(_graphOf(across: 15, down: 20));
     expect(

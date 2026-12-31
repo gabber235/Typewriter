@@ -88,8 +88,11 @@ class OrganizationScaffold extends ConsumerWidget {
                         child: RealmHistoryButton(scope: scope),
                       ),
                     ),
-                  AppBarItem.fixed(
+                  // It cannot be pressed, so it goes before what can would leave
+                  // the window, such as on a phone with large text.
+                  AppBarItem.expandedOnly(
                     key: const ValueKey("mode"),
+                    collapseOrder: 2,
                     child: const ModeDisplayWidget(),
                   ),
                   AppBarItem.adaptive(

@@ -532,14 +532,19 @@ class PlaceExtras extends ConsumerWidget {
     final creations = ref.watch(
       resourceCreationFieldsProvider(scope, resource),
     );
+    final about = issues?.about(resource) ?? const <ResourceIssue>[];
+    final checking = issues?.checking ?? true;
+    final unavailable = issues?.unavailable ?? false;
     return Row(
       mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space2,
       children: [
-        ResourceIssueBadge(
-          issues: issues?.about(resource) ?? const [],
-          checking: issues?.checking ?? true,
-          unavailable: issues?.unavailable ?? false,
-        ),
+        if (about.isNotEmpty || checking || unavailable)
+          ResourceIssueBadge(
+            issues: about,
+            checking: checking,
+            unavailable: unavailable,
+          ),
         for (final creation in creations.skip(1))
           Button(
             label: creation.label,

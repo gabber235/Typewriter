@@ -34,6 +34,22 @@ class GraphEdgeHandles extends StatelessWidget {
             ? layout
             : layout.holding(layout.movingIds, hold.value.by);
         const size = GraphPlacedEdge.handleSize;
+        final scene = viewport.transformation.value;
+        Rect placeOf(GraphPlacedEdge line) => Rect.fromCenter(
+          center: MatrixUtils.transformPoint(scene, line.ownMiddle),
+          width: size,
+          height: size,
+        );
+        // Where each end of a line is on its handle. What stands in something
+        // else lands along with that.
+        List<Offset> endsOf(GraphPlacedEdge line) => [
+          for (final end in [line.source, line.target])
+            MatrixUtils.transformPoint(
+                  scene,
+                  (shown.carrierOf(end) ?? end).bounds.topLeft,
+                ) -
+                placeOf(line).topLeft,
+        ];
         return Stack(
           children: [
             for (final line in shown.visibleHandles(
@@ -42,21 +58,13 @@ class GraphEdgeHandles extends StatelessWidget {
             ))
               Positioned.fromRect(
                 key: ValueKey(line.edge.id),
-                rect: Rect.fromCenter(
-                  center: MatrixUtils.transformPoint(
-                    viewport.transformation.value,
-                    line.ownMiddle,
-                  ),
-                  width: size,
-                  height: size,
-                ),
+                rect: placeOf(line),
                 child: MouseRegion(
                   opaque: false,
                   onEnter: (_) => onPoint(line),
                   onExit: (_) => onPoint(null),
-                  // It comes with the element that its line leaves.
-                  child: Lands(
-                    along: line.edge.source,
+                  child: StandsWith(
+                    places: endsOf(line),
                     child: Opacity(
                       opacity: line.presence,
                       child: _Handle(builder: line.edge.handle!),

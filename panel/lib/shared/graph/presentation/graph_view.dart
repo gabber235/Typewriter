@@ -220,21 +220,33 @@ class _GraphView extends HookConsumerWidget {
           : viewport.lookAt(focused.center, latestClear.value, animate: true);
     });
 
-    _useSize(context, viewport, latestSize, latestFocused);
+    List<Rect> floating() => switch (boxOf(viewerKey)) {
+      final box? => FloatsOver.placesOver(context, box),
+      null => const [],
+    };
+    _useSize(context, viewport, latestSize, latestFocused, floating);
     _useCenterReport(context, viewport);
     _useCamera(context, ref, viewport, baseLayout, latestSize, left);
-    // The light of a replay never goes out of sight.
+    _useNewInView(context, ref, viewport, baseLayout, latestSize, floating);
+    // Everything that touches the canvas now.
+    final hands = useRef(<int>{});
+    // The light of a replay never goes out of sight, but nothing is pulled away
+    // below a hand. The next event after that comes into view again.
     final here = graph.trail?.here;
     useEffect(() {
       if (here == null) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final bounds = baseLayout.placementsById[here]?.bounds;
-        if (!context.mounted || bounds == null) return;
-        viewport.reveal(
-          bounds,
-          latestClear.value,
-          animate: !MediaQuery.disableAnimationsOf(context),
-        );
+        if (!context.mounted || bounds == null || hands.value.isNotEmpty) {
+          return;
+        }
+        viewport
+          ..kept = null
+          ..reveal(
+            bounds,
+            latestClear.value,
+            animate: !MediaQuery.disableAnimationsOf(context),
+          );
       });
       return null;
     }, [here, covered]);
@@ -623,6 +635,8 @@ class _GraphView extends HookConsumerWidget {
           boxStart.value = toScene(at);
         }
       },
+      // What arrives during the gesture does not take the canvas over either.
+      onInteractionUpdate: (_) => viewport.hold(),
       onInteractionEnd: (_) {
         if (box.value != null) return finishBox();
         boxStart.value = null;
@@ -727,7 +741,11 @@ class _GraphView extends HookConsumerWidget {
     void uses(PointerEvent event) =>
         byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
-      onPointerPanZoomStart: uses,
+      onPointerPanZoomStart: (start) {
+        uses(start);
+        hands.value.add(start.pointer);
+      },
+      onPointerPanZoomEnd: (end) => hands.value.remove(end.pointer),
       onPointerHover: (hover) {
         uses(hover);
         pointAtLine(
@@ -737,6 +755,7 @@ class _GraphView extends HookConsumerWidget {
       },
       onPointerDown: (down) {
         uses(down);
+        hands.value.add(down.pointer);
         held.value = down.position;
       },
       onPointerMove: (move) {
@@ -752,9 +771,14 @@ class _GraphView extends HookConsumerWidget {
           box.value = Rect.fromPoints(start, at);
         }
       },
-      onPointerUp: (_) => held.value = null,
-      onPointerCancel: (_) =>
-          held.value = pressed.value = boxStart.value = box.value = null,
+      onPointerUp: (up) {
+        hands.value.remove(up.pointer);
+        held.value = null;
+      },
+      onPointerCancel: (cancel) {
+        hands.value.remove(cancel.pointer);
+        held.value = pressed.value = boxStart.value = box.value = null;
+      },
       child: canvas,
     );
     canvas = MovesByHand(
@@ -1146,6 +1170,7 @@ class _GraphView extends HookConsumerWidget {
     GraphViewportController viewport,
     ObjectRef<Size> latest,
     ObjectRef<Rect? Function()> focused,
+    List<Rect> Function() floating,
   ) {
     if (latest.value == size) return;
     final change = Offset(
@@ -1159,6 +1184,16 @@ class _GraphView extends HookConsumerWidget {
       if (!context.mounted) return;
       if (graph.framing == GraphFraming.centered) {
         viewport.keepCenter(sizeChange: change);
+        if (viewport.kept case final kept?) {
+          // The edge that comes in pushes it along, unless it is still on its
+          // way. Then it only goes somewhere else.
+          viewport.reveal(
+            kept,
+            latest.value,
+            animate: viewport.moving,
+            beside: floating(),
+          );
+        }
       } else if (focused.value() case final focused?) {
         // The edge that comes in pushes it along.
         viewport.reveal(focused, latest.value, animate: false);
@@ -1204,6 +1239,52 @@ class _GraphView extends HookConsumerWidget {
       if (!wasThere && !viewport.visible(size.value).overlaps(one.bounds)) {
         viewport.lookAt(one.bounds.center, size.value, animate: true);
       }
+    });
+  }
+
+  /// Brings an element that somebody just made here into the free part of the
+  /// view, and keeps it there while what belongs to it opens beside it. What
+  /// was there already stays where it is.
+  void _useNewInView(
+    BuildContext context,
+    WidgetRef ref,
+    GraphViewportController viewport,
+    GraphLayoutResult layout,
+    ObjectRef<Size> size,
+    List<Rect> Function() floating,
+  ) {
+    // An element and its selection come in any order, but shortly after each
+    // other. What came long ago is not new to whoever selects it.
+    const together = Duration(seconds: 1);
+    Duration now() => SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final came = useRef(<GraphIdentifier, Duration>{});
+    final there = layout.placementsById.keys.toSet();
+    final before = usePrevious(there);
+    final latest = useRef(layout)..value = layout;
+
+    void follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final chosen = ref.read(selectionProvider);
+      if (chosen.length != 1) return;
+      final id = GraphIdentifier(chosen.single.id);
+      final at = came.value.remove(id);
+      final placed = latest.value.placementsById[id];
+      if (at == null || placed == null || now() - at > together) return;
+      viewport
+        ..kept = placed.bounds
+        ..reveal(placed.bounds, size.value, beside: floating());
+    });
+
+    final fresh = before == null
+        ? const <GraphIdentifier>{}
+        : there.difference(before);
+    if (fresh.isNotEmpty) {
+      came.value = {for (final id in fresh) id: now()};
+      follow();
+    }
+    ref.listen(selectionProvider, (_, _) {
+      viewport.kept = null;
+      follow();
     });
   }
 

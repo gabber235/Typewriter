@@ -32,8 +32,17 @@ class GraphViewportController {
   /// Whether it is on its way to another place.
   bool get moving => _way != null;
 
+  /// What stays in view when the room for the scene changes, such as an element
+  /// that somebody just made. Every way to go somewhere else lets it go for good.
+  Rect? kept;
+
   /// Stops where it is, for a person who takes over.
   void hold() {
+    kept = null;
+    _stop();
+  }
+
+  void _stop() {
     _animation.stop();
     _removeAnimationListeners();
   }
@@ -44,7 +53,7 @@ class GraphViewportController {
     Duration duration = const Duration(milliseconds: 250),
     Curve curve = Curves.easeOutCubic,
   }) {
-    hold();
+    _stop();
     if (still) {
       transformation.value = target;
       return;
@@ -111,6 +120,7 @@ class GraphViewportController {
     double scaleFactor, {
     Duration duration = const Duration(milliseconds: 250),
   }) {
+    kept = null;
     final from = _goal ?? transformation.value;
     final scenePoint = MatrixUtils.transformPoint(
       Matrix4.inverted(from),
@@ -302,11 +312,14 @@ class GraphViewportController {
 
   /// Goes to where all of [content] shows in [viewport]. The way is long, so it
   /// leaves and arrives calmly.
-  void showAll(Rect content, Size viewport) => animateTo(
-    framing(content, viewport),
-    duration: const Duration(milliseconds: 460),
-    curve: Curves.easeInOutCubic,
-  );
+  void showAll(Rect content, Size viewport) {
+    kept = null;
+    animateTo(
+      framing(content, viewport),
+      duration: const Duration(milliseconds: 460),
+      curve: Curves.easeInOutCubic,
+    );
+  }
 
   /// The part of the scene that shows in [viewport].
   Rect visible(Size viewport) => MatrixUtils.transformRect(
@@ -316,6 +329,7 @@ class GraphViewportController {
 
   /// Brings [point] of the scene to the middle of [viewport], at this size.
   void lookAt(Offset point, Size viewport, {required bool animate}) {
+    kept = null;
     final shown = MatrixUtils.transformPoint(transformation.value, point);
     final by = viewport.center(Offset.zero) - shown;
     final target = Matrix4.translationValues(by.dx, by.dy, 0)
@@ -335,8 +349,14 @@ class GraphViewportController {
   }
 
   /// Moves only as far as [content] needs to show in [viewport]. Of something
-  /// larger the start shows.
-  void reveal(Rect content, Size viewport, {bool animate = true}) {
+  /// larger the start shows. It comes to stand next to what lies over the scene
+  /// at [beside], in pixels of [viewport], when there is room for that.
+  void reveal(
+    Rect content,
+    Size viewport, {
+    bool animate = true,
+    Iterable<Rect> beside = const [],
+  }) {
     const margin = 24.0;
     final going = _goal ?? transformation.value;
     final shown = MatrixUtils.transformRect(going, content);
@@ -347,15 +367,44 @@ class GraphViewportController {
       return min(0, room - margin - end);
     }
 
-    final by = Offset(
+    final inside = Offset(
       push(shown.left, shown.right, viewport.width),
       push(shown.top, shown.bottom, viewport.height),
     );
+    final by = inside + _wayBeside(shown.shift(inside), viewport, beside);
     if (by.distanceSquared < 0.01) return;
     final target = Matrix4.translationValues(by.dx, by.dy, 0)..multiply(going);
     if (animate) return animateTo(target);
-    hold();
+    _stop();
     transformation.value = target;
+  }
+
+  /// The shortest way for [shown] out from under what is at [beside], or none
+  /// when it would leave [viewport] or end below something else.
+  static Offset _wayBeside(Rect shown, Size viewport, Iterable<Rect> beside) {
+    const air = 16.0;
+    final taken = [for (final one in beside) one.inflate(air)];
+    bool free(Rect place) => !taken.any(place.overlaps);
+    if (free(shown)) return Offset.zero;
+    final room = (Offset.zero & viewport).deflate(air);
+    bool fits(Rect place) =>
+        place.left >= room.left &&
+        place.top >= room.top &&
+        place.right <= room.right &&
+        place.bottom <= room.bottom;
+    final ways = [
+      for (final one in taken) ...[
+        Offset(0, one.top - shown.bottom),
+        Offset(one.left - shown.right, 0),
+        Offset(0, one.bottom - shown.top),
+        Offset(one.right - shown.left, 0),
+      ],
+    ].sortedBy<num>((way) => way.distance);
+    return ways.firstWhereOrNull((way) {
+          final place = shown.shift(way);
+          return fits(place) && free(place);
+        }) ??
+        Offset.zero;
   }
 
   void _removeAnimationListeners() {
