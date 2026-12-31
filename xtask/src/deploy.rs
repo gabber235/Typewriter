@@ -14,7 +14,7 @@ use clap::ValueEnum;
 use crate::cargo_build::{CargoBuild, Invocation, Outcome, Packages, metadata};
 use crate::cluster::CiCluster;
 use crate::digest::Environment;
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::{CommandExt, Context, Scratch, secrets};
 
 /// Tools deploy runs, for the doctor.
@@ -149,7 +149,7 @@ pub fn deploy_ci(ctx: &Context, ci: &CiCluster) -> Result<()> {
 /// caller restarts the cluster's workloads so they pull them.
 fn publish(ctx: &Context, registry: &Registry) -> Result<()> {
     let (components, _) = {
-        let _lock = HeavyLock::acquire("deploy")?;
+        let _lock = HeavyTurn::acquire("deploy")?;
         build_deployable(ctx)?
     };
     for (package, artifact) in &components {
@@ -201,7 +201,7 @@ pub(crate) const COMPONENT_PROFILE: &str = "release";
 /// jobs at once when given, and returns them, each with the artifact the finished build keeps, and
 /// whether the build was reused. The stack, `cargo xtask deploy` and the components check all
 /// build here, so one stamp covers each artifact and none undoes another's (the job count is no
-/// input). Diagnostics go to `log`, or to the terminal. The caller holds the heavy lock.
+/// input). Diagnostics go to `log`, or to the terminal. The caller holds the heavy turn.
 pub(crate) fn build_components(
     ctx: &Context,
     jobs: Option<NonZeroUsize>,

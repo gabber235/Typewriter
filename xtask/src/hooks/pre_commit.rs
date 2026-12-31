@@ -128,21 +128,24 @@ fn repository_variables(ctx: &Context) -> Result<Vec<String>> {
     Ok(names.lines().map(str::to_owned).collect())
 }
 
+/// The toolchain's rustfmt, which sits next to the cargo running this, so a commit from an IDE outside
+/// the shell uses the pinned formatter too.
+pub fn rustfmt() -> Command {
+    let pinned = env::var_os("CARGO")
+        .map(PathBuf::from)
+        .and_then(|cargo| cargo.parent().map(|bin| bin.join("rustfmt")))
+        .filter(|rustfmt| rustfmt.is_file());
+    Command::new(pinned.unwrap_or_else(|| PathBuf::from("rustfmt")))
+}
+
 /// The formatter for a path that reads source on standard input and prints it formatted. It runs
 /// without `of_the_commit`, the [`repository_variables`]: `dart` compares the revision of its own
 /// Flutter checkout on every start, and drops the version file of the SDK when that changed.
 fn formatter(ctx: &Context, path: &str, of_the_commit: &[String]) -> Option<Command> {
     let mut command = match Path::new(path).extension()?.to_str()? {
         "rs" => {
-            // The toolchain's rustfmt sits next to the cargo running this hook, so commits from an
-            // IDE outside the shell use the pinned formatter too.
-            let rustfmt = env::var_os("CARGO")
-                .map(PathBuf::from)
-                .and_then(|cargo| cargo.parent().map(|bin| bin.join("rustfmt")))
-                .filter(|rustfmt| rustfmt.is_file())
-                .unwrap_or_else(|| PathBuf::from("rustfmt"));
             let file = ctx.root.join(path);
-            let mut command = Command::new(rustfmt);
+            let mut command = rustfmt();
             command.args(["--emit", "stdout"]);
             if let Some(edition) = crate_edition(&file) {
                 command.args(["--edition", &edition]);
@@ -182,7 +185,7 @@ fn is_formatted(ctx: &Context, path: &str, mut formatter: Command) -> Result<boo
 
 /// The edition of the crate owning `file`: the first `edition = "..."` in the nearest Cargo.toml
 /// upward, which reaches the workspace manifest for crates that inherit it.
-fn crate_edition(file: &Path) -> Option<String> {
+pub fn crate_edition(file: &Path) -> Option<String> {
     file.ancestors().skip(1).find_map(|dir| {
         let manifest = fs::read_to_string(dir.join("Cargo.toml")).ok()?;
         manifest.lines().find_map(|line| {

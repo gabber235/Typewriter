@@ -1,0 +1,19 @@
+# Starts the night of features/v1. GitHub starts timers only from the default branch, so this file is a
+# copy there of .github/on-develop/night.yml on features/v1, which holds the workflow itself.
+#
+# TODO: delete this once features/v1 merges into develop.
+name: Night
+
+on:
+  schedule:
+    - cron: "43 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  night:
+    uses: gabber235/Typewriter/.github/workflows/night.yml@features/v1
+    secrets: inherit

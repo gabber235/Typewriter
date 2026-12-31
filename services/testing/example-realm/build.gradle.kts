@@ -50,16 +50,20 @@ val writeExampleRealm by tasks.registering(JavaExec::class) {
             .get()
             .asFile.absolutePath,
     )
-    argumentProviders.add(CommandLineArgumentProvider { listOf(realmArtifacts.asPath, conformanceArtifacts.asPath) })
+    val realm: FileCollection = realmArtifacts
+    val conformance: FileCollection = conformanceArtifacts
+    argumentProviders.add(CommandLineArgumentProvider { listOf(realm.asPath, conformance.asPath) })
 }
 
 tasks.test {
     inputs.files(realmArtifacts, conformanceArtifacts)
+    val realm: FileCollection = realmArtifacts
+    val conformance: FileCollection = conformanceArtifacts
     jvmArgumentProviders.add(
         CommandLineArgumentProvider {
             listOf(
-                "-Dtypewriter.example.artifacts=${realmArtifacts.asPath}",
-                "-Dtypewriter.example.conformance=${conformanceArtifacts.asPath}",
+                "-Dtypewriter.example.artifacts=${realm.asPath}",
+                "-Dtypewriter.example.conformance=${conformance.asPath}",
             )
         },
     )

@@ -204,6 +204,12 @@ object EvaluationFormulas {
     /** Calls [block], swallowing anything it throws. */
     fun swallow(block: () -> Int): Int = runCatching(block).getOrDefault(0)
 
+    /** The name of the thread that calls this. */
+    fun threadName(): String = Thread.currentThread().name
+
+    /** Whether [block], which names its thread, runs on the thread that calls it. */
+    fun runsHere(block: () -> String): Boolean = block() == Thread.currentThread().name
+
     /** Calls [block] with zero. */
     fun withZero(block: (Int) -> Int): Int = block(0)
 

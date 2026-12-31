@@ -1,3 +1,5 @@
+import com.typewritermc.buildlogic.keepOutOfSharedCache
+
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention")
 }
@@ -28,9 +30,7 @@ if (finalCatalogFile != null) {
 
 // Local tests can read fixtures from other builds that Gradle cannot track.
 gradle.lifecycle.beforeProject {
-    // A lifecycle callback cannot capture the settings script.
-    val inCi = providers.environmentVariable("CI").isPresent
     tasks.withType<AbstractTestTask>().configureEach {
-        outputs.doNotCacheIf("worktrees share the cache, and tests read files Gradle does not track") { !inCi }
+        keepOutOfSharedCache("worktrees share the cache, and tests read files Gradle does not track")
     }
 }

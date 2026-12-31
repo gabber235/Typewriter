@@ -6,8 +6,9 @@ import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
 
+/** Adds each form of [sources] that is not as given to [failures], under the [label] only a failure asks for. */
 internal fun checkForms(
-    label: String,
+    label: () -> String,
     sources: List<String>,
     nfc: String,
     nfd: String,
@@ -24,7 +25,7 @@ internal fun checkForms(
                 "NFKD" to (PortableUnicode.normalize(source, compatibility = true, compose = false) to nfkd),
             )
         for ((form, outcome) in forms) {
-            if (outcome.first != outcome.second) failures += "$label: $form(${source.hex()}) was ${outcome.first.hex()}"
+            if (outcome.first != outcome.second) failures += "${label()}: $form(${source.hex()}) was ${outcome.first.hex()}"
         }
     }
 }

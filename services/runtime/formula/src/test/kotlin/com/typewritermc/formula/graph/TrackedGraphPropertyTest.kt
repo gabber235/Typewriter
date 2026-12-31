@@ -8,11 +8,11 @@ import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.forkWith
 import com.typewritermc.formula.testing.mergesAfterStaging
 import com.typewritermc.formula.testing.mergesFirstOfMany
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -22,12 +22,12 @@ import kotlin.random.Random
 
 /**
  * The whole contract in one sentence: whatever the graph reused, it answers what a graph that has seen nothing else
- * would answer. The seed is fixed, so every run checks the same graphs; a failure this finds becomes an example in
+ * would answer. Every check tries the same graphs, and every night new ones; a failure this finds becomes an example in
  * TrackedGraphTest.
  */
 val TrackedGraphPropertyTest by testSuite {
-    /** Fixed, so every run checks the same cases; change it only on purpose. */
-    val config = PropTestConfig(seed = 4_127_660_391L, iterations = 500)
+    /** Every check tries the same cases; change the seed only on purpose. */
+    val config = search(seed = 4_127_660_391L, short = 75, fullLength = 2_000)
 
     test("after any sequence of input changes, every query equals a fresh computation") {
         checkAll(config, Arb.long()) { seed ->
