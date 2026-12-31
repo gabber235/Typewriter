@@ -65,8 +65,10 @@ impl SharedSources {
     ) -> BTreeMap<String, KeptLibrary> {
         let mut found = BTreeMap::new();
         for entry in self.newest_first() {
-            // An entry can go while it is read; then what it held counts as not kept.
-            let written = fs::read_to_string(entry.join(LIBRARIES)).unwrap_or_default();
+            // Another worktree can remove an entry while it is read; then it keeps nothing.
+            let Ok(written) = fs::read_to_string(entry.join(LIBRARIES)) else {
+                continue;
+            };
             for (digest, library) in written.lines().filter_map(|line| line.split_once(' ')) {
                 if found.contains_key(library)
                     || libraries.get(library).is_none_or(|it| it != digest)
