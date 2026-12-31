@@ -167,7 +167,8 @@ jobs:
             .xtask/public/
           retention-days: 7
           if-no-files-found: ignore
-      # Found again by their inputs, so neither this pull request nor the next one makes them twice.
+      # Found again by their inputs, so neither this pull request nor the next one makes them twice. What
+      # Gradle downloaded and made is whole only after a job that passed.
       - if: always() && !cancelled()
         # What it packs only saves later jobs time, so it never decides over this one.
         continue-on-error: true
@@ -178,7 +179,8 @@ jobs:
             sources
             ${{ startsWith(matrix.part, 'journeys-') && 'builds sccache' || '' }}
             ${{ matrix.part == 'rust' && 'sccache' || '' }}
-            ${{ matrix.part == 'kotlin' && 'xtask gradle gradle-outputs' || '' }}
+            ${{ matrix.part == 'kotlin' && 'xtask' || '' }}
+            ${{ matrix.part == 'kotlin' && job.status == 'success' && 'gradle gradle-outputs' || '' }}
             ${{ matrix.part == 'panel' && 'pub panel-builders' || '' }}
 
   # Skipped when a newer run replaced this one, whose own gate then speaks for the change. It must not

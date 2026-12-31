@@ -17,6 +17,8 @@ import com.typewritermc.library.title
 import com.typewritermc.setup.setup
 import com.typewritermc.types.named
 import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -28,7 +30,9 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import java.io.File
 import java.nio.file.Path
 
-val ExampleRealmTest by testSuite {
+// A test scope ends each test after a minute, and the first one here also writes what the others read, which takes a
+// slow machine longer.
+val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
     fun artifacts(name: String) = System.getProperty("typewriter.example.$name").split(File.pathSeparator).map(Path::of)
     val shipped = exampleCatalog(artifacts("artifacts"))
 

@@ -62,8 +62,13 @@ inputs_of() {
     base | checks | jvm | services | flutter | desktop) printf '%s\n' "${toolchain[@]}" .github/layers ;;
     xtask) printf '%s\n' "${toolchain[@]}" .cargo xtask/Cargo.lock ;;
     gradle)
-      printf '%s\n' ':(glob)services/**/*.gradle.kts' services/libs.versions.toml \
+      printf '%s\n' .github/layers ':(glob)services/**/*.gradle.kts' services/libs.versions.toml \
         services/gradle/wrapper/gradle-wrapper.properties
+      ;;
+    # Another build script or plugin makes Gradle run nearly every task again.
+    gradle-outputs)
+      printf '%s\n' .github/layers services/build-logic ':(glob)services/**/*.gradle.kts' \
+        services/libs.versions.toml
       ;;
     pub) printf '%s\n' ':(glob)panel/**/pubspec.lock' ;;
     panel-builders)
@@ -73,7 +78,7 @@ inputs_of() {
     builds)
       printf '%s\n' "${toolchain[@]}" .github/layers .cargo backend skir-src skir.yml package.json bun.lock services/protocol
       ;;
-    gradle-outputs | sccache | sources) ;;
+    sccache | sources) ;;
     *) echo "::error::no layer is named $1" >&2; exit 2 ;;
   esac
 }
@@ -225,7 +230,8 @@ is_new() {
     sources) [[ $(sources_kept) != "$(cat .xtask/sources-pulled 2> /dev/null)" ]] ;;
     # A job always compiles what its change touches; past that, the cache lacked what every job needs.
     sccache) (($(compiled) > most)) ;;
-    gradle-outputs) [[ ${LAYERS_NIGHT:-false} == true ]] || ! digest_of "$1" latest > /dev/null ;;
+    # The night's holds everything as it is merged, which one with the same build scripts drifts away from.
+    gradle-outputs) [[ ${LAYERS_NIGHT:-false} == true ]] || ! digest_of "$1" "$(tag_of "$1")" > /dev/null ;;
     # Both builds of the stack, or a job that was cut short would leave the next ones half of them.
     builds)
       [[ -f .xtask/builds/typewriter-stack.stamp && -f .xtask/builds/components.stamp ]] \
