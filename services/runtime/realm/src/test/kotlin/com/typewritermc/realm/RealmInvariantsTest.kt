@@ -36,6 +36,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.typesOf
 import com.typewritermc.testing.routes.FixtureTimelinePage
 import com.typewritermc.testing.routes.FixtureTimelinePageDefinition
+import com.typewritermc.testkit.search
 import com.typewritermc.types.Ref
 import com.typewritermc.types.items
 import com.typewritermc.types.namedUse
@@ -48,7 +49,6 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.bind
 import io.kotest.property.arbitrary.boolean
 import io.kotest.property.arbitrary.choose
@@ -73,8 +73,8 @@ import skirout.kernel.v1.resource_id.ResourceId
  * that keeps its own rules for which steps the Realm must refuse and which structure findings a state has.
  */
 val RealmInvariantsTest by testSuite {
-    /** Fixed seed and count, so every run replays the same sessions; change them only on purpose. */
-    val sessionConfig = PropTestConfig(seed = 7_204_613_998L, iterations = 100)
+    /** Every check replays the same sessions; change the seed only on purpose. */
+    val sessionConfig = search(seed = 7_204_613_998L, short = 8, fullLength = 300)
 
     /** Long enough sessions that tags gain parents and books gain pages before they are unlinked or deleted again. */
     val stepCounts = 10..40

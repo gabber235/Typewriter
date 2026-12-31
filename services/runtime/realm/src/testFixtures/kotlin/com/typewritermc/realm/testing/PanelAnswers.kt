@@ -5,9 +5,12 @@ import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.values.formulaSites
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.operation.ResourceOperationRuntime
+import com.typewritermc.realm.operation.observeOver
 import com.typewritermc.realm.routes.FormulaRoutes
 import com.typewritermc.realm.routes.ResourceOperationRoutes
+import com.typewritermc.realm.routes.decodeWorkingContext
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.named
 import com.typewritermc.types.record
@@ -69,14 +72,36 @@ private class PanelInterview(
     private val operations = ResourceOperationRoutes(ResourceOperationRuntime(realm.views), address)
     private val generation: CatalogGeneration = realm.views.read { it.catalog.generation }
     private val observation = AuthoringObservationId(value = realm.views.read { it.observationId })
-    private val completions = Answers<CompleteFormulaRequest, CompleteFormulaResponse>()
-    private val displays = Answers<DisplayFormulaRequest, DisplayFormulaResponse>()
-    private val explanations = Answers<ExplainFormulaRequest, ExplainFormulaResponse>()
 
-    fun answers(): PanelAnswers {
+    /** The resources are asked about side by side, as panels ask, and answered in their own order. */
+    fun answers(): PanelAnswers =
+        realm.resources.entries
+            .toList()
+            .parallelStream()
+            .map { (id, record) -> ResourceInterview().apply { ask(id, record) } }
+            .toList()
+            .let { asked ->
+                PanelAnswers(
+                    completions = joined(asked.map { it.completions }),
+                    displays = joined(asked.map { it.displays }),
+                    explanations = joined(asked.map { it.explanations }),
+                    operations = joined(asked.map { it.resolved }),
+                    drops = joined(asked.map { it.drops }),
+                )
+            }
+
+    /** Asks about one resource. */
+    private inner class ResourceInterview {
+        val completions = Answers<CompleteFormulaRequest, CompleteFormulaResponse>()
+        val displays = Answers<DisplayFormulaRequest, DisplayFormulaResponse>()
+        val explanations = Answers<ExplainFormulaRequest, ExplainFormulaResponse>()
         val resolved = Answers<ResolveResourceOperationsRequest, ResolveResourceOperationsResult>()
         val drops = Answers<ResolveDropCandidatesRequest, ResolveDropCandidatesResult>()
-        realm.resources.forEach { (id, record) ->
+
+        fun ask(
+            id: ResourceId,
+            record: AuthoringRecord,
+        ) {
             val invocation = invocation(id)
             val asked = ResolveResourceOperationsRequest.partial(invocation = invocation.withoutCatalog())
             resolved[asked] =
@@ -90,44 +115,46 @@ private class PanelInterview(
                     .also { check(it is ResolveDropCandidatesResult.ResolvedWrapper) { "No drop places for $id: $it" } }
             record.sites(id).forEach(::read)
             val computed = record.copy(fields = record.fields.map { it.copy(value = it.value.computed()) })
-            computed.sites(id).forEach { write(it, context(id to computed)) }
+            val places = computed.sites(id)
+            if (places.isEmpty()) return
+            // One draft for all of them: making it again for each question would judge it and compute all it reads again.
+            realm.views.observeOver(generation, context(id to computed).decodeWorkingContext()) { saved, draft ->
+                places.forEach { write(it, saved, draft) }
+            }
         }
-        return PanelAnswers(completions.all, displays.all, explanations.all, resolved.all, drops.all)
+
+        /** What the saved formula at [at] reads as, and what that text means. */
+        private fun read(at: ValueLocation) {
+            val display = formulas.display(DisplayFormulaRequest(generation = generation, context = context(), at = at))
+            check(display is DisplayFormulaResponse.DisplayWrapper) { "The formula at $at is not displayed: $display" }
+            displays[DisplayFormulaRequest.partial(at = at)] = display
+            val source = display.value.text
+            explanations[ExplainFormulaRequest.partial(at = at, source = source)] =
+                formulas
+                    .explain(ExplainFormulaRequest(generation = generation, context = context(), at = at, source = source))
+                    .also { check(it is ExplainFormulaResponse.ExplanationWrapper) { "The formula at $at is not explained: $it" } }
+        }
+
+        /** What can be written at [at] in [draft] where a formula starts, and after each value it offers, [depth] reads deep. */
+        private fun write(
+            at: ValueLocation,
+            saved: AuthoringView,
+            draft: AuthoringView,
+            receiver: String = "",
+            depth: Int = 2,
+        ) {
+            val answer = formulas.complete(at, receiver, receiver.length, saved, draft)
+            check(answer is CompleteFormulaResponse.CompletionsWrapper) { "Nothing completes $receiver at $at: $answer" }
+            completions[CompleteFormulaRequest.partial(at = at, source = receiver, caret = receiver.length)] = answer
+            if (depth == 0) return
+            answer.value.items
+                .filter { it.kind == FormulaCompletionKind.VALUE || it.kind == FormulaCompletionKind.LOCAL }
+                .forEach { write(at, saved, draft, "$receiver${it.insert}.", depth - 1) }
+        }
     }
 
     private fun AuthoringRecord.sites(id: ResourceId): List<ValueLocation> =
         realm.views.read { view -> formulaSites(id, view.catalog.checked).map { it.at } }
-
-    /** What the saved formula at [at] reads as, and what that text means. */
-    private fun read(at: ValueLocation) {
-        val display = formulas.display(DisplayFormulaRequest(generation = generation, context = context(), at = at))
-        check(display is DisplayFormulaResponse.DisplayWrapper) { "The formula at $at is not displayed: $display" }
-        displays[DisplayFormulaRequest.partial(at = at)] = display
-        val source = display.value.text
-        explanations[ExplainFormulaRequest.partial(at = at, source = source)] =
-            formulas
-                .explain(ExplainFormulaRequest(generation = generation, context = context(), at = at, source = source))
-                .also { check(it is ExplainFormulaResponse.ExplanationWrapper) { "The formula at $at is not explained: $it" } }
-    }
-
-    /** What can be written at [at] where a formula starts, and after each value it offers, [depth] reads deep. */
-    private fun write(
-        at: ValueLocation,
-        context: OperationWorkingContext,
-        receiver: String = "",
-        depth: Int = 2,
-    ) {
-        val answer =
-            formulas.complete(
-                CompleteFormulaRequest(generation = generation, context = context, at = at, source = receiver, caret = receiver.length),
-            )
-        check(answer is CompleteFormulaResponse.CompletionsWrapper) { "Nothing completes $receiver at $at: $answer" }
-        completions[CompleteFormulaRequest.partial(at = at, source = receiver, caret = receiver.length)] = answer
-        if (depth == 0) return
-        answer.value.items
-            .filter { it.kind == FormulaCompletionKind.VALUE || it.kind == FormulaCompletionKind.LOCAL }
-            .forEach { write(at, context, "$receiver${it.insert}.", depth - 1) }
-    }
 
     private fun invocation(target: ResourceId) =
         OperationInvocation(
@@ -150,11 +177,18 @@ private class PanelInterview(
         )
 }
 
+/** The answers of [parts], in their order. */
+private fun <Q, A> joined(parts: List<Answers<Q, A>>): List<PanelAnswer<Q, A>> = Answers<Q, A>().apply { parts.forEach(::addAll) }.all
+
 /** Answers by what was answered, so a hundred fields that read the same hold it once. */
 private class Answers<Q, A> {
     private val questions = linkedMapOf<A, MutableList<Q>>()
 
     val all get() = questions.map { (answer, asked) -> PanelAnswer(answer, asked) }
+
+    fun addAll(others: Answers<Q, A>) {
+        for ((answer, asked) in others.questions) questions.getOrPut(answer) { mutableListOf() } += asked
+    }
 
     operator fun set(
         question: Q,

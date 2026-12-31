@@ -176,8 +176,6 @@ fn judge(run: &TestRun, gradle: ExitStatus, quarantine: &Quarantine, shown: &Pat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::e2e::Suite;
-    use crate::graph;
     use crate::test_support::{TempRoot, e2e_args, exited, refusal};
 
     fn judged(root: &TempRoot, gradle: i32) -> Result<()> {
@@ -262,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn the_suite_runs_only_whole_and_in_no_pull_request() {
+    fn the_suite_runs_only_whole() {
         assert!(runs_whole(&e2e_args(&["oldest-paper"]).unwrap()).is_ok());
         for asked in [
             ["--only", "a ticket"],
@@ -272,6 +270,5 @@ mod tests {
             let args = e2e_args(&["oldest-paper", asked[0], asked[1]]).unwrap();
             assert!(refusal(runs_whole(&args)).contains(asked[0]), "{asked:?}");
         }
-        assert!(graph::ci_shards(Suite::OldestPaper).is_none());
     }
 }

@@ -18,6 +18,7 @@ import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.assembleCatalog
 import com.typewritermc.realm.catalog.loadRealmProviders
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.qualified
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RuleOrigin
@@ -100,15 +101,24 @@ data class RealmCatalog(
 private object AssembledCatalogs {
     private const val KEPT = 8
 
-    private val stores = LinkedHashMap<Pair<RealmCatalog, String>, RealmCatalogStore>(KEPT, 0.75f, true)
+    private val stores = LinkedHashMap<Pair<RealmCatalog, String>, Lazy<RealmCatalogStore>>(KEPT, 0.75f, true)
 
     @Synchronized
     fun lease(
         catalog: RealmCatalog,
         generation: String,
     ): RealmCatalogLease {
-        val store = stores.getOrPut(catalog to generation) { RealmCatalogStore().apply { replace(catalog.incarnation(generation)) } }
-        return store.captureCurrent().also { if (stores.size > KEPT) stores.pollFirstEntry().value.close() }
+        val store =
+            stores
+                .getOrPut(catalog to generation) {
+                    sharedBySuites { RealmCatalogStore().apply { replace(catalog.incarnation(generation)) } }
+                }.value
+        val lease = store.captureCurrent()
+        if (stores.size > KEPT) {
+            val (_, oldest) = stores.pollFirstEntry()
+            oldest.value.close()
+        }
+        return lease
     }
 }
 

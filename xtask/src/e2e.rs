@@ -7,8 +7,7 @@
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
 //! them an exact number of times, to hunt a flaky scenario; `--shard 2/3` runs one part of a
 //! panel suite split over several runners ([`Shard`]) by its scenarios' measured times, which a
-//! whole run with `--record-times` refreshes ([`times`]), and `--as-ci` runs every part CI splits
-//! the suite into, one after another; `--shuffle` runs the scenarios in an order a seed decides, to
+//! whole run with `--record-times` refreshes ([`times`]); `--shuffle` runs the scenarios in an order a seed decides, to
 //! prove that none depends on the ones before it; `--clips failed` cuts clips only of the
 //! attempts that did not pass, for CI, which keeps a suite's evidence only when it fails. The full suite runs the panel web
 //! scenarios against a fresh CI cluster instead (`cargo xtask cluster ci`, `cargo xtask deploy ci`),
@@ -38,12 +37,12 @@ use self::times::ScenarioTimes;
 use crate::cluster::CiCluster;
 use crate::deploy;
 use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::results::{self, AttemptPolicy, Outcome, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::spec::StackSpec;
 use crate::stack::{self, typewriter};
-use crate::{CommandExt, Context, cluster, generate, graph, process, secrets};
+use crate::{CommandExt, Context, cluster, generate, secrets};
 
 /// Where the stack writes the panel's compile time defines (it publishes the same path as
 /// `STACK_PANEL_DEFINES`), relative to the repository root.
@@ -94,10 +93,6 @@ pub struct E2eArgs {
     /// whole suite (`1/1`) by default.
     #[arg(long, default_value_t = Shard::WHOLE)]
     shard: Shard,
-    /// Runs the suite the way a ready pull request does: every shard CI gives a runner of its own,
-    /// one after another, each on a fresh stack and with its own results folder.
-    #[arg(long, conflicts_with_all = ["shard", "only", "record_times"])]
-    as_ci: bool,
     /// Runs the panel scenarios in an order the seed decides instead of the order they register in.
     /// Without a seed it picks one and prints it; `--shuffle=<seed>` repeats that order. Which
     /// scenarios run stays the same, and a selection keeps the order the whole suite has.
@@ -111,6 +106,21 @@ pub struct E2eArgs {
 }
 
 impl E2eArgs {
+    /// The requirements `ids` of `suite`, or all of it when there are none, as a merge and the night run
+    /// them.
+    pub fn only(suite: Suite, ids: Vec<String>) -> Self {
+        Self {
+            suite,
+            only: ids,
+            repeat: NonZeroU32::MIN,
+            clients: None,
+            clips: Clips::Failed,
+            shard: Shard::WHOLE,
+            shuffle: None,
+            record_times: false,
+        }
+    }
+
     /// One attempt and a rerun of failures, or exactly `--repeat` attempts.
     pub(crate) fn policy(&self) -> AttemptPolicy {
         match self.repeat.get() {
@@ -135,20 +145,6 @@ impl E2eArgs {
             bail!("--only names scenarios of any shard, so it runs without --shard");
         }
         Ok(self.shard)
-    }
-
-    /// The parts of the suite this command runs, one after another: the one `--shard` names, or with
-    /// `--as-ci` each one CI plans.
-    fn parts(&self) -> Result<Vec<Shard>> {
-        if !self.as_ci {
-            return Ok(vec![self.shard()?]);
-        }
-        graph::ci_shards(self.suite).with_context(|| {
-            format!(
-                "no pull request runs the {} suite, so it has no CI split; run it without --as-ci",
-                self.suite.name()
-            )
-        })
     }
 
     /// The seed that orders the scenarios, or `None` for the order they register in; refused for a
@@ -193,13 +189,6 @@ impl Shard {
         index: NonZeroU32::MIN,
         count: NonZeroU32::MIN,
     };
-
-    /// Every part of a split into `count`, in order.
-    pub fn split(count: NonZeroU32) -> impl Iterator<Item = Self> {
-        (1..=count.get())
-            .filter_map(NonZeroU32::new)
-            .map(move |index| Self { index, count })
-    }
 
     pub fn is_whole(self) -> bool {
         self.count == NonZeroU32::MIN
@@ -282,6 +271,15 @@ impl Suite {
         }
     }
 
+    /// The folder below the results that holds its `test_run.json`.
+    pub fn results(self) -> &'static str {
+        match self {
+            // The panel in Chrome, on the cluster.
+            Self::Full => "full-panel-web",
+            _ => self.name(),
+        }
+    }
+
     /// Whether it splits into shards ([`Shard`]): the panel suites, whose scenario runner places
     /// each scenario in its shard. The game suites select their cases in Gradle and the full
     /// suite's sign in journey owns its requirement, so neither knows its part of a split yet.
@@ -327,7 +325,7 @@ impl Device {
 
 /// Runs the selected cases of the suite and reports them.
 pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
-    let parts = args.parts()?;
+    let shard = args.shard()?;
     // Refused before the suite runs, not once it has.
     args.records_times()?;
     let seed = args.seed()?;
@@ -335,47 +333,18 @@ pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
     if let Some(seed) = seed {
         println!("{suite}: shuffled with --shuffle={seed}, which repeats this order");
     }
-    let ran = run_parts(suite, &parts, |shard| match args.suite {
+    let ran = match args.suite {
         Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, seed, Device::Desktop),
         Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, seed, Device::Chrome),
         Suite::Full => scenarios::<CiCluster>(ctx, args, shard, seed, Device::Chrome),
         Suite::Game => game::run(ctx, args, game::GameSuite::Game),
         Suite::Playtest => game::run(ctx, args, game::GameSuite::Playtest),
         Suite::OldestPaper => oldest_paper::run(ctx, args),
-    });
+    };
     match seed {
         Some(seed) => ran.with_context(|| format!("{suite} ran shuffled with --shuffle={seed}")),
         None => ran,
     }
-}
-
-/// Runs each of `parts` of `suite` through `run`, those after a failed one too, as CI's runners do,
-/// and fails naming the parts that failed.
-fn run_parts(suite: &str, parts: &[Shard], mut run: impl FnMut(Shard) -> Result<()>) -> Result<()> {
-    if let [only] = parts {
-        return run(*only);
-    }
-    let mut failed = Vec::new();
-    for part in parts {
-        if process::interrupted() {
-            bail!("interrupted");
-        }
-        let name = part.name(suite);
-        println!("{name}: runs as its CI job does");
-        if let Err(error) = run(*part) {
-            eprintln!("{name}: {error:#}");
-            failed.push(name);
-        }
-    }
-    if !failed.is_empty() {
-        bail!(
-            "{} of {} parts failed: {}",
-            failed.len(),
-            parts.len(),
-            failed.join(", ")
-        );
-    }
-    Ok(())
 }
 
 /// A seed nobody chose, short enough to type again.
@@ -449,12 +418,12 @@ impl Target for CiCluster {
     }
 }
 
-/// Takes the heavy lock at `lock`, then clears the previous run's results in `evidence`, all but
+/// Takes the heavy turn at `lock`, then clears the previous run's results in `evidence`, all but
 /// the entries named in `kept`, which outlive a run (the game's folders of earlier runs' logs).
 /// Clearing only once the lock is held means a run that waits for its turn never removes the
 /// results of the run still writing them.
-fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Result<HeavyLock> {
-    let held = HeavyLock::acquire_at(lock, holder)?;
+fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Result<HeavyTurn> {
+    let held = HeavyTurn::acquire_at(lock, holder)?;
     if evidence.exists() {
         for entry in std::fs::read_dir(evidence)? {
             let path = entry?.path();
@@ -1100,7 +1069,9 @@ mod tests {
         let (lock, evidence) = (dir.path().join("heavy.lock"), dir.path().join("panel"));
         std::fs::create_dir(&evidence).unwrap();
         std::fs::write(evidence.join("test_run.json"), "{}").unwrap();
-        let running = HeavyLock::acquire_at(&lock, "first run").unwrap();
+        // Another run, which steps of this process would not wait for.
+        let running = std::fs::File::create(&lock).unwrap();
+        running.lock().unwrap();
         let waiting = std::thread::spawn({
             let (lock, evidence) = (lock.clone(), evidence.clone());
             move || take_turn(&lock, "second run", &evidence, &[]).map(drop)
@@ -1253,6 +1224,8 @@ mod tests {
             root: PathBuf::from("/repo"),
             shared: None,
             sources: None,
+            base: None,
+            launcher: &[],
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
         let defines = |shard: &str, seed: Option<u32>| {
@@ -1286,44 +1259,6 @@ mod tests {
             ]
         );
         assert!(defines("1/1", None).is_empty());
-    }
-
-    #[test]
-    fn a_run_as_ci_makes_every_part_ci_plans_and_nothing_else() {
-        let parts = |args: &[&str]| -> Vec<String> {
-            let parts = parsed(args).unwrap().parts().unwrap();
-            parts.iter().map(Shard::to_string).collect()
-        };
-        assert_eq!(parts(&["panel-web", "--as-ci"]), ["1/2", "2/2"]);
-        assert_eq!(parts(&["game", "--as-ci"]), ["1/1"]);
-        assert_eq!(parts(&["panel-web"]), ["1/1"]);
-        assert_eq!(
-            refusal(parsed(&["panel", "--as-ci"]).unwrap().parts()),
-            "no pull request runs the panel suite, so it has no CI split; run it without --as-ci"
-        );
-        for beside in [
-            &["--shard", "1/2"][..],
-            &["--only", "CONN-1"],
-            &["--record-times"],
-        ] {
-            let args = [&["panel-web", "--as-ci"], beside].concat();
-            assert!(parsed(&args).is_err(), "{beside:?}");
-        }
-    }
-
-    #[test]
-    fn a_failed_part_does_not_keep_the_next_from_running() {
-        let parts: Vec<Shard> = Shard::split(NonZeroU32::new(3).unwrap()).collect();
-        let mut ran = Vec::new();
-        let error = refusal(run_parts("panel-web", &parts, |part| {
-            ran.push(part);
-            if part.index().get() == 2 {
-                bail!("boom");
-            }
-            Ok(())
-        }));
-        assert_eq!(ran, parts);
-        assert_eq!(error, "1 of 3 parts failed: panel-web-2-of-3");
     }
 
     #[test]

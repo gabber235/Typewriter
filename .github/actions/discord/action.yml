@@ -1,0 +1,45 @@
+name: discord
+description: >-
+  Posts a message to the channel the nights report to. Without the secret, as in a fork or before it is
+  set, it prints the message and passes.
+
+inputs:
+  message:
+    description: The file with the JSON Discord takes. An empty one posts nothing.
+    required: true
+  token:
+    description: The OP_SERVICE_ACCOUNT_TOKEN secret; composite actions cannot read secrets.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: message
+      shell: bash
+      env:
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        if [[ -s $MESSAGE ]]; then
+          jq . "$MESSAGE"
+          echo "some=true" >> "$GITHUB_OUTPUT"
+        fi
+    # A missing secret fails here, and the next step then has nothing to post with.
+    - if: steps.message.outputs.some == 'true' && inputs.token != ''
+      continue-on-error: true
+      uses: ./.github/actions/secrets
+      with:
+        profile: night
+        token: ${{ inputs.token }}
+    - if: steps.message.outputs.some == 'true'
+      shell: bash
+      env:
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        if [[ -z ${DISCORD_NIGHT_WEBHOOK:-} ]]; then
+          echo "::notice::The secret DISCORD_NIGHT_WEBHOOK is not set, so the message is only in this log."
+        else
+          # From a file, so the address is in no process list.
+          printf 'url = "%s"\n' "$DISCORD_NIGHT_WEBHOOK" \
+            | curl -fsS --retry 3 --config - -H 'Content-Type: application/json' --data-binary "@$MESSAGE" \
+            || echo "::warning::Discord did not take the message."
+        fi

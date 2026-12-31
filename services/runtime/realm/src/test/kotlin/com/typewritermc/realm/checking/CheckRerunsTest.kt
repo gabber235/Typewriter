@@ -66,6 +66,8 @@ import com.typewritermc.realm.testing.unobservedPin
 import com.typewritermc.realm.testing.usagesOf
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.cases
+import com.typewritermc.testkit.search
 import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.nondeterministic.eventually
@@ -78,7 +80,6 @@ import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.list
 import io.kotest.property.checkAll
 import kotlinx.coroutines.Dispatchers
@@ -550,7 +551,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("after any value edit, every graph read equals a fresh computation, answer and evidence") {
-        checkAll(PropTestConfig(seed = 5_310_227_101L, iterations = 40), Arb.list(graphEdits, 1..6)) { edits ->
+        checkAll(search(seed = 5_310_227_101L, short = 5, fullLength = 120), Arb.list(graphEdits, 1..6)) { edits ->
             val start =
                 mapOf(
                     GRAPH_NODES[0] to graphRecord(GRAPH_NODES[0], listOf(GRAPH_NODES[1])),
@@ -567,7 +568,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("after any declaration edit, every graph read equals a fresh computation, answer and evidence") {
-        checkAll(PropTestConfig(seed = 7_204_118_530L, iterations = 12), Arb.list(declarationEdits, 1..5)) { edits ->
+        checkAll(search(seed = 7_204_118_530L, short = 3, fullLength = 40), Arb.list(declarationEdits, 1..5)) { edits ->
             withSetup(setup("reruns-declarations") { formulaPage { smith("smith") } }, catalog = routeFixtureCatalog) { page ->
                 val world = declarationWorld(page.named("smith"))
                 val gone = mutableMapOf<ResourceId, AuthoringRecord>()
@@ -749,7 +750,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test(
-        "adding or removing an element costs the same graph work on a page of 100 or 500 elements that formulas name, " +
+        "adding or removing an element costs the same graph work on a small page or one five times as large that formulas name, " +
             "discovery and link judgement included",
     ) {
         suspend fun costs(elements: Int): List<Long> {
@@ -780,8 +781,8 @@ val CheckRerunsTest by testSuite {
             return costs
         }
 
-        val small = costs(elements = 100)
-        costs(elements = 500).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
+        val small = costs(elements = cases(20, 100))
+        costs(elements = cases(100, 500)).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
     }
 
     test("a declaration edit reruns no graph read that never reached a user of it") {

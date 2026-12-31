@@ -1,6 +1,7 @@
 library;
 
 export "authored_graph_fixture.dart";
+export "cases.dart";
 export "graph.dart";
 export "movable_graph.dart";
 export "painted_ink.dart";

@@ -1,0 +1,34 @@
+name: keep
+description: >-
+  Packs what a job made for the jobs after it, on GitHub's registry, as its last step with
+  `if: always()`. A layer another job packed from the same inputs is left alone. A pull request from a
+  fork has no token that may write there, and costs later jobs only time.
+
+inputs:
+  layers:
+    description: The layers to pack, space separated (.github/layers/layers.sh).
+    required: true
+  night:
+    description: "`true` for the night, whose layers stand in where none fits a change exactly."
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - if: github.event.pull_request.head.repo.fork != true
+      shell: bash
+      env:
+        LAYERS: ${{ inputs.layers }}
+        LAYERS_NIGHT: ${{ inputs.night }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        # A set of compiled builders is whole only when the job that made them passed.
+        if [[ " $LAYERS " == *" panel-builders "* ]] && ! panel-builders.sh seal; then
+          LAYERS=${LAYERS/panel-builders/}
+        fi
+        # shellcheck disable=SC2086
+        in-shell layers.sh push $LAYERS || true
+    - shell: bash
+      run: |
+        if [[ -n ${RUSTC_WRAPPER:-} ]]; then "$RUSTC_WRAPPER" --show-stats; fi
+        df -h / | tail -n 1

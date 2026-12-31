@@ -249,7 +249,7 @@ Prepared text is how the resource source answers a view. Nothing outside that so
 
 ### Measured cost
 
-`cargo xtask check realm-scale` searches a realm that saves in memory, with 8,000 made up notes that have realistic titles and nested text. The words are in 7,638 of them, so nearly every note is ranked. Times are from one development machine and are printed, not gated.
+The `scale` part of the night searches a realm that saves in memory, with 8,000 made up notes that have realistic titles and nested text. The words are in 7,638 of them, so nearly every note is ranked. Times are from one development machine and are printed, not gated.
 
 | Search over 8,000 notes | Time |
 | --- | --- |

@@ -181,7 +181,7 @@ publishes from the watch report (`watch.poll` in the check pass).
 - Fewer results per resource: a realm chain keeps about 23 results per resource, and `Fact` and the `SubjectsOf` rows
   are half of them.
 - Results only a removed resource could reach are never freed (no eviction); how much a realm grows from it under churn
-  is measured by `cargo xtask check realm-scale`.
+  is measured by the scale tests of the night.
 - A cycle candidate index, so a link that closes no cycle reruns no cycle check below it, for when a deep acyclic
   relation appears.
 - Demand at engine scale: the cost of counting demand and of the grace queue with many players' keys.
