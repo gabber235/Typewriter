@@ -75,8 +75,9 @@ inputs_of() {
       printf '%s\n' "${toolchain[@]}" panel/build.yaml panel/pubspec.yaml panel/pubspec.lock \
         panel/testkit/build.yaml panel/testkit/pubspec.yaml panel/testkit/pubspec.lock
       ;;
+    # The last one decides what a build's stamp holds, so a layer from before a change to it fits no job.
     builds)
-      printf '%s\n' "${toolchain[@]}" .github/layers .cargo backend skir-src skir.yml package.json bun.lock services/protocol
+      printf '%s\n' "${toolchain[@]}" .github/layers xtask/src/cargo_build.rs .cargo backend skir-src skir.yml package.json bun.lock services/protocol
       ;;
     sccache | sources) ;;
     *) echo "::error::no layer is named $1" >&2; exit 2 ;;

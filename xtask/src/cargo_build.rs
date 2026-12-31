@@ -30,7 +30,8 @@
 //!   of each linker a `CARGO_TARGET_<TRIPLE>_LINKER` names, which build scripts and the final link
 //!   run;
 //! - Cargo's whole configuration surface: every inherited `CARGO*` and `RUST*` variable but those
-//!   Cargo sets for each crate itself, and every configuration file Cargo loads (`.cargo/config.toml`
+//!   Cargo sets for each crate itself and the compiler cache (`RUSTC_WRAPPER`), which changes no
+//!   output, and every configuration file Cargo loads (`.cargo/config.toml`
 //!   and `.cargo/config` from the directory it runs in up to the file system root, then those in
 //!   Cargo's home), each recorded absent while it does not exist;
 //! - the sha256 of every file in the trees that Git does not ignore (tracked, or untracked but not
@@ -848,12 +849,13 @@ fn find_program(program: &str, env: &Environment) -> Option<PathBuf> {
 }
 
 /// Every `CARGO*` and `RUST*` variable a build inherits from `env`, its configuration, but those
-/// Cargo sets for each crate itself and the job count, which changes no output.
+/// Cargo sets for each crate itself, the job count and the compiler cache. The last two change no
+/// output, and a CI job that found the finished builds starts no compiler cache.
 fn cargo_variables(env: &Environment) -> impl Iterator<Item = &str> {
     env.iter().map(|(name, _)| name).filter(|name| {
         (name.starts_with("CARGO") || name.starts_with("RUST"))
             && !cargo_sets(name)
-            && *name != "CARGO_BUILD_JOBS"
+            && !matches!(*name, "CARGO_BUILD_JOBS" | "RUSTC_WRAPPER")
     })
 }
 
@@ -1015,6 +1017,10 @@ mod tests {
         );
         let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
         assert_eq!(fs::read_to_string(finished).unwrap(), "one");
+
+        // A job that found the finished builds has no use for the compiler cache, so it starts none.
+        let without_cache = NONE.with("CARGO_INCREMENTAL", "0");
+        assert_eq!(run(&without_cache), Outcome::Reused);
     }
 
     #[test]
@@ -1484,8 +1490,6 @@ mod tests {
         assert_eq!(run(&per_crate), Outcome::Reused);
         let smaller = NONE.with("CARGO_PROFILE_RELEASE_OPT_LEVEL", "s");
         assert_eq!(run(&smaller), Outcome::Compiled);
-        let wrapped = smaller.with("RUSTC_WRAPPER", "sccache");
-        assert_eq!(run(&wrapped), Outcome::Compiled);
     }
 
     #[test]

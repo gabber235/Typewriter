@@ -24,10 +24,11 @@ fn a_change_runs_the_parts_it_touches_and_the_journeys_through_them() {
     );
     assert_eq!(affected(&["documentation/src/a.md"]), [Fast]);
     assert!(affected(&["AGENTS.md"]).is_empty());
+    assert_eq!(affected(&["xtask/src/main.rs"]), [Fast]);
     assert_eq!(
-        affected(&["xtask/src/main.rs"]),
+        affected(&["skir-src/a.skir"]),
         Share::value_variants(),
-        "the harness runs them all"
+        "the protocol is in all of them"
     );
 }
 
