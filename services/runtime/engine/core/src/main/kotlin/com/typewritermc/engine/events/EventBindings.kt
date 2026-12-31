@@ -30,6 +30,7 @@ import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveReads
 import com.typewritermc.stored.StoredReads
+import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
@@ -296,10 +297,11 @@ internal class EventBindings(
 internal fun Param.Subscription.valueFor(event: Event): Any? = (event as? SubscribedEvent<*>)?.subscription?.takeIf(type::isInstance)
 
 /**
- * An event for one copy of the entry it was emitted for: that at [path], which every use of a reusable book makes its own
- * of. Without it, an event is for each copy.
+ * An event for one published entry: [resource], in the use of its book at [path]. It stays for that entry when a creator
+ * edits it, and is for nothing once it is gone. Without it, an event is for each entry that equals its subscription.
  */
-interface OfUse {
+interface OfEntry {
+    val resource: ResourceId
     val path: InstancePath
 }
 

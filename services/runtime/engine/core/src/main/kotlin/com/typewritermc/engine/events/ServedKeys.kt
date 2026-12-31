@@ -203,8 +203,11 @@ internal fun Param.Candidate.matches(
     published: PublishedEntry<*>,
     event: Event,
 ): Boolean =
-    matches(published, (event as? SubscribedEvent<*>)?.subscription) &&
-        (!ofSubscription || event !is OfUse || published.id.path == event.path)
+    if (ofSubscription && event is OfEntry) {
+        published.id == ResourceIdentity<Entry>(event.resource, event.path)
+    } else {
+        matches(published, (event as? SubscribedEvent<*>)?.subscription)
+    }
 
 /**
  * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each

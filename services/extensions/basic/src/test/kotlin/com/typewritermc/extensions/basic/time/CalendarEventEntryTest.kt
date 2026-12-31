@@ -35,7 +35,7 @@ val CalendarEventEntryTest by testSuite {
             events.publish(published(event, stepEntry("rotated"), stepEntry("stuck")))
 
             for (refused in listOf(null, "The shelf is full")) {
-                came.fire(CalendarMoment(event, refused))
+                came.fire(CalendarMoment(event, ResourceId("rotate"), refused))
                 events.tick()
                 events.tick()
             }
@@ -54,7 +54,7 @@ val CalendarEventEntryTest by testSuite {
             val wentOn =
                 List(32) {
                     val before = reached.names.size
-                    came.fire(CalendarMoment(event))
+                    came.fire(CalendarMoment(event, ResourceId("rotate")))
                     repeat(2) { events.tick() }
                     reached.names.size > before
                 }

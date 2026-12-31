@@ -21,6 +21,7 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.time.Recurrence
 import com.typewritermc.types.Ref
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
@@ -49,11 +50,12 @@ data class CalendarEventEntry(
 @TypewriterType(id = "53393642c1f84309a0f45ae434bafca3")
 data class CalendarMoment<S : Any>(
     override val subscription: S,
+    override val resource: ResourceId,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
     override val path: InstancePath = InstancePath(),
 ) : SubscribedEvent<S>,
-    OfUse
+    OfEntry
 
 @Rule
 suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEventEntry>) {

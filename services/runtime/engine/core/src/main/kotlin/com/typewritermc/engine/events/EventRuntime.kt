@@ -966,15 +966,17 @@ class EventRuntime(
                     return
                 }
                 val lineage = Lineage(origin = origin, claims = claims)
-                val handling = checkNotNull(handling(event, lineage, received))
-                val decision = decideOn(event, handling)
+                val decision = decideOn(event, checkNotNull(handling(event, lineage, received)))
                 apply(decision.outcome)
                 wrote(decision.outcome)
                 if (subject != null && decision.outcome is Outcome.Allowed) {
                     observation?.raised(received.id.id, decision.outcome.event, subject, claims, origin, graph.quickly)
                 }
                 if (decision.followUps.isEmpty() && afters.none { it.takes(decision.outcome.event) }) return
-                chains.start(subject, nameOf(event), evidence = received) { after(handling, decision, lineage, origin?.principal) }
+                chains.start(subject, nameOf(event), evidence = received) {
+                    // A publication can come between the decision and the chain, which runs the content as it is by then.
+                    after(checkNotNull(handling(event, lineage, received)), decision, lineage, origin?.principal)
+                }
             }
         }
 

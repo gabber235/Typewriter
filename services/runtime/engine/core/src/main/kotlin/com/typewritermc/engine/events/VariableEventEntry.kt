@@ -27,6 +27,7 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WaitingStart
 import com.typewritermc.types.Ref
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
@@ -80,13 +81,14 @@ object VariableEventDynamic : DynamicProvider {
 @TypewriterType(id = "946a1fa511ba4ff8a2df58c960537cd0")
 data class VariableChanged<S : Any>(
     override val subscription: S,
+    override val resource: ResourceId,
     val protagonist: Protagonist?,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
     val given: Map<String, String> = emptyMap(),
     override val path: InstancePath = InstancePath(),
 ) : SubscribedEvent<S>,
-    OfUse
+    OfEntry
 
 @Rule
 suspend fun VariableChanged<VariableEventEntry<*, *>>.start(entry: Candidate<VariableEventEntry<*, *>>) {

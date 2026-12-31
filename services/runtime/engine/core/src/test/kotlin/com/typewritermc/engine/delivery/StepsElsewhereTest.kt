@@ -218,7 +218,7 @@ val StepsElsewhereTest by testSuite {
                 listOf<Pair<Int, () -> Unit>>(
                     1 to { repeat(2) { says(alex) } },
                     2 to { listOf(alex, steve).forEach(::says) },
-                    2 to { repeat(2) { changed.fire(VariableChanged(event, protagonist = null)) } },
+                    2 to { repeat(2) { changed.fire(VariableChanged(event, ResourceId("sold"), protagonist = null)) } },
                 )
             for ((times, happens) in cases) {
                 there.steps.names.clear()

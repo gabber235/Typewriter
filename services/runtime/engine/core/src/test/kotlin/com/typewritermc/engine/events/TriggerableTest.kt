@@ -615,7 +615,7 @@ val TriggerableTest by testSuite {
                 ).content(),
             )
 
-            changed.fire(VariableChanged(restock, protagonist = null))
+            changed.fire(VariableChanged(restock, ResourceId("empty"), protagonist = null))
             repeat(3) { events.tick() }
 
             reached.runs shouldContainExactly listOf("restock" to null, "announce" to null)

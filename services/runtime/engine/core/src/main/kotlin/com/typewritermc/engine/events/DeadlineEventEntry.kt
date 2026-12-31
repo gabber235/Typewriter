@@ -27,6 +27,7 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WaitingStart
 import com.typewritermc.types.Ref
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Instant
@@ -76,13 +77,14 @@ object DeadlineEventDynamic : DynamicProvider {
 @TypewriterType(id = "0e5b7c93d1f84a62b7a4c8d20f69e135")
 data class DeadlinePassed<S : Any>(
     override val subscription: S,
+    override val resource: ResourceId,
     val protagonist: Protagonist?,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
     val given: Map<String, String> = emptyMap(),
     override val path: InstancePath = InstancePath(),
 ) : SubscribedEvent<S>,
-    OfUse
+    OfEntry
 
 @Rule
 suspend fun DeadlinePassed<DeadlineEventEntry<*, *>>.start(entry: Candidate<DeadlineEventEntry<*, *>>) {

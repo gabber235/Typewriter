@@ -29,6 +29,7 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,6 +41,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.safeCast
 
 /** Demand owns the observation. Closing it retires the last confirmed rows even across a disconnect. */
 internal fun EngineStoredData.sources(
@@ -105,7 +107,7 @@ internal fun EngineStoredData.sources(
         heard.source(
             CalendarMoment::class,
             CalendarEventEntry::class,
-        ) { event, _, refused, _, path -> CalendarMoment(event, refused, path) }
+        ) { event, resource, _, refused, _, path -> CalendarMoment(event, resource, refused, path) }
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -129,7 +131,7 @@ private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place
 }
 
 /** What this engine hears of the work the realm did for events: for the players it holds, and as [starts] for nobody. */
-private class Heard(
+internal class Heard(
     private val scope: CoroutineScope,
     private val outcomes: Flow<StoredOutcome>,
     private val published: (ResourceIdentity<Entry>) -> Entry?,
@@ -140,7 +142,7 @@ private class Heard(
     fun <E : SubscribedEvent<*>, S : StartsOnServer> source(
         seenAs: KClass<E>,
         entries: KClass<S>,
-        seen: (S, Protagonist?, refused: String?, given: Map<String, String>, path: InstancePath) -> E,
+        seen: (S, ResourceId, Protagonist?, refused: String?, given: Map<String, String>, path: InstancePath) -> E,
     ) = object : Source<E, S> {
         override val event = seenAs
         override val subscription = entries
@@ -157,15 +159,13 @@ private class Heard(
                 private val job = scope.launch { outcomes.collect(::tell) }
 
                 private fun tell(outcome: StoredOutcome) {
-                    val path = InstancePath(outcome.path.segments)
-                    val entry = published(ResourceIdentity(outcome.entry.toResourceId(), path)) ?: return
+                    val id = ResourceIdentity<Entry>(outcome.entry.toResourceId(), InstancePath(outcome.path.segments))
+                    val entry = entries.safeCast(published(id)) ?: return
                     val given = outcome.given.associate { it.name to PortableValue.serializer.toJsonCode(it.value) }
-                    for (key in keys) {
-                        val player = key.subject as? Protagonist ?: continue
-                        if (key.subscription == entry && ownerKey(player) == outcome.owner) {
-                            sink.decide(seen(key.subscription, player, outcome.refused, given, path), null)
-                        }
-                    }
+                    keys
+                        .mapNotNullTo(linkedSetOf()) { it.subject as? Protagonist }
+                        .filter { ownerKey(it) == outcome.owner }
+                        .forEach { sink.decide(seen(entry, id.resource, it, outcome.refused, given, id.path), null) }
                 }
 
                 override fun changed(
@@ -176,7 +176,7 @@ private class Heard(
                     keys += opened
                     closed.forNobody().forEach { starts?.leave(it) }
                     opened.forNobody().forEach { event ->
-                        starts?.serve(event) { sink.decide(seen(event, null, it.refused, it.given, it.path), null) }
+                        starts?.serve(event) { sink.decide(seen(event, it.event, null, it.refused, it.given, it.path), null) }
                     }
                 }
 
