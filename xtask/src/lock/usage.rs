@@ -211,8 +211,19 @@ fn meminfo() -> Option<String> {
 }
 
 impl Machine {
-    /// This machine now, or none where `/proc` is missing.
+    /// This machine now, or none where nothing tells its memory.
     pub(super) fn now() -> Option<Self> {
+        if cfg!(target_os = "macos") {
+            return Some(Self {
+                total_mb: said_by("sysctl", &["-n", "hw.memsize"])?
+                    .trim()
+                    .parse::<u64>()
+                    .ok()?
+                    / (1024 * 1024),
+                available_mb: available_on_a_mac(&said_by("vm_stat", &[])?)?,
+                cores: cores(),
+            });
+        }
         let info = meminfo()?;
         Some(Self {
             total_mb: memory_mb(&info, "MemTotal:")?,
@@ -220,6 +231,32 @@ impl Machine {
             cores: cores(),
         })
     }
+}
+
+/// What `program` prints, or none when it fails.
+fn said_by(program: &str, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8(output.stdout).ok())?
+}
+
+/// The megabytes a new process can get, by the pages `vm_stat` counts: the free ones, and those macOS gives
+/// away first.
+fn available_on_a_mac(vm_stat: &str) -> Option<u64> {
+    let (_, size) = vm_stat.lines().next()?.split_once("page size of ")?;
+    let size: u64 = size.split_once(' ')?.0.parse().ok()?;
+    let pages = |key: &str| {
+        let count = vm_stat.lines().find_map(|line| line.strip_prefix(key))?;
+        count.trim().trim_end_matches('.').parse::<u64>().ok()
+    };
+    let available =
+        pages("Pages free:")? + pages("Pages inactive:")? + pages("Pages speculative:")?;
+    Some(available * size / (1024 * 1024))
 }
 
 pub(super) fn cores() -> u64 {
@@ -498,6 +535,25 @@ mod tests {
             })
         );
         assert_eq!(GradleTasks::of("Compiling xtask\n"), None);
+    }
+
+    #[test]
+    fn a_mac_has_its_free_and_inactive_pages_available() {
+        let vm_stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
+                       Pages free:                                    13214.\n\
+                       Pages active:                                1586569.\n\
+                       Pages inactive:                              1584478.\n\
+                       Pages speculative:                              1190.\n\
+                       Pages wired down:                             402310.\n";
+        assert_eq!(available_on_a_mac(vm_stat), Some(24_982));
+        assert_eq!(available_on_a_mac("Pages free: 13214.\n"), None);
+    }
+
+    /// Without this a queue starts everything that waits at once.
+    #[test]
+    fn this_machine_tells_its_memory() {
+        let machine = Machine::now().unwrap();
+        assert!(machine.available_mb > 0 && machine.available_mb < machine.total_mb);
     }
 
     /// Measures only a tree of its own, since every other test shares this process.
