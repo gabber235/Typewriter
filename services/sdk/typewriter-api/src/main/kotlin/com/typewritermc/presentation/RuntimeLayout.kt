@@ -160,7 +160,7 @@ internal class RuntimeLayout(
             state.node(
                 PresentationElement.createResourceLabel(
                     title = state.lower(title, TEXT_SLOT),
-                    detail = detail?.let(state::aboutId),
+                    detail = detail?.let { state.partId(it) },
                 ),
             )
     }
