@@ -66,7 +66,7 @@ suspend fun savedContent(
 
 /** What the panel receives of one of every value, see [writeEveryValue]. A value nobody filled in yet may be a problem. */
 suspend fun everyValue(catalog: RealmCatalog): SavedContent =
-    started(catalog) {
+    started("values", catalog) {
         writeEveryValue()
         SavedContent(panelCatalog(), exampleState())
     }
@@ -96,7 +96,7 @@ private suspend fun <T> written(
     content: Setup<*>,
     read: suspend RealmFixture.() -> T,
 ): T =
-    started(catalog) {
+    started(content.name.value, catalog) {
         withSetup(content)
         read()
     }
@@ -108,18 +108,22 @@ private suspend fun <T> written(
 private suspend fun RealmFixture.exampleState(): AuthoringState =
     panelState().copy(confirmedObservation = AuthoringObservationId(value = "example:saved"))
 
-/** Names what a Realm provisions the same in every run, where a deployed Realm takes random ids. */
-private fun exampleIds(): () -> String {
+/**
+ * Names what the Realm of the content called [name] provisions the same in every run, where a deployed Realm takes random
+ * ids. Realms with other content get other ids, since the panel shows several of them together.
+ */
+private fun exampleIds(name: String): () -> String {
     var made = 0
-    return { UUID.nameUUIDFromBytes("example-realm:${made++}".toByteArray()).toString() }
+    return { UUID.nameUUIDFromBytes("example-realm:$name:${made++}".toByteArray()).toString() }
 }
 
 /** A Realm without game servers: one that waits for their reports refuses every item and effect until they come in. */
 private suspend fun <T> started(
+    name: String,
     catalog: RealmCatalog,
     work: suspend RealmFixture.() -> T,
 ): T =
-    RealmFixture.core(catalog = catalog, newId = exampleIds()).use {
+    RealmFixture.core(catalog = catalog, newId = exampleIds(name)).use {
         it.serve()
         it.work()
     }
