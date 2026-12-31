@@ -106,6 +106,39 @@ void main() {
     }
   });
 
+  for (final touch in ["before", "after"]) {
+    testWidgets("a hand that touches the sheet $touch the selection goes "
+        "cannot keep it open", (tester) async {
+      final panel = await openHome(tester, const Size(390, 844));
+      final selection = panel.container.read(selectionProvider.notifier);
+      Future<TestGesture> press() => tester.startGesture(
+        panel.inspector.rect.topCenter + const Offset(0, 8),
+      );
+      for (final pull in const [60.0, -120.0]) {
+        selection.selectAll([
+          AuthoringResourceIdentifier.inScope(_scope, _named("keeper_thanks")),
+        ]);
+        await rest(tester);
+        expect(panel.inspector.isOpen, isTrue);
+
+        final early = touch == "before" ? await press() : null;
+        selection.clear();
+        for (var frame = 0; frame < 3; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final finger = early ?? await press();
+        for (var step = 0; step < 6; step++) {
+          await finger.moveBy(Offset(0, pull / 6));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+        await rest(tester);
+
+        expect(panel.inspector.isOpen, isFalse, reason: "pulled by $pull");
+      }
+    });
+  }
+
   for (var seed = 0; seed < 12; seed++) {
     testWidgets("however quickly a person goes on, the sheet is there for what "
         "is selected and never without it, $seed", (tester) async {

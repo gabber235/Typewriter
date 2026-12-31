@@ -206,18 +206,26 @@ class _InspectorSheet extends HookConsumerWidget {
         ),
         NotificationListener<DraggableScrollableNotification>(
           onNotification: (notification) {
-            // A person pulled it all the way down.
-            if (!byItself.value &&
-                latest.value.hasSelection &&
-                notification.extent <= notification.minExtent) {
-              ref.read(selectionProvider.notifier).clear();
+            if (byItself.value) return false;
+            final down = notification.extent <= notification.minExtent;
+            if (latest.value.hasSelection) {
+              // A person pulled it all the way down.
+              if (down) ref.read(selectionProvider.notifier).clear();
+            } else if (!down && !motion.isAnimating) {
+              // A hand that was still on it cannot hold it open.
+              settle();
             }
             return false;
           },
           child: NotificationListener<ScrollStartNotification>(
             onNotification: (start) {
-              // From here on the sheet goes where the hand goes.
-              if (start.depth == 0 && start.dragDetails != null) motion.stop();
+              // From here on the sheet goes where the hand goes, unless there
+              // is nothing left to show.
+              if (start.depth == 0 &&
+                  start.dragDetails != null &&
+                  latest.value.hasSelection) {
+                motion.stop();
+              }
               return false;
             },
             child: DraggableScrollableSheet(
