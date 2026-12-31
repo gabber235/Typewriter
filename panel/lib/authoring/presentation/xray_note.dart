@@ -200,10 +200,11 @@ class _RenderLines extends RenderFlex {
     required super.crossAxisAlignment,
     required super.mainAxisSize,
     required super.textDirection,
-    required EdgeInsets around,
-  }) : _around = around;
+    required this._around,
+  });
 
   /// How far the film goes on around the words.
+  EdgeInsets get around => _around;
   EdgeInsets _around;
   set around(EdgeInsets around) {
     if (around == _around) return;
