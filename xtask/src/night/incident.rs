@@ -64,12 +64,21 @@ impl Section {
 /// What stands before the unit of a step that is no test, such as a lint.
 const STEP: &str = "step ";
 
+/// The step that generates the panel's sources from nothing and compares them with the kept ones. Only
+/// the night runs it.
+pub const KEPT_SOURCES: &str = "panel:kept-sources";
+
 /// How a step that failed is named among the tests.
 pub fn step_test(step: &str) -> TestId {
     TestId {
         unit: format!("{STEP}{step}"),
         name: "passes".to_owned(),
     }
+}
+
+/// Whether `test` is a step only the night runs, which `cargo xtask test --night` repeats.
+pub fn is_only_of_the_night(test: &TestId) -> bool {
+    *test == step_test(KEPT_SOURCES)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -32,11 +32,16 @@ impl Digest {
         let path = root.join(file);
         let contents =
             fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        self.update_named(file, &contents);
+        Ok(())
+    }
+
+    /// Adds `contents` under the name `file`, so neither can pass for a part of the other.
+    pub fn update_named(&mut self, file: &str, contents: &[u8]) {
         self.update(file.as_bytes());
         self.update(&[0]);
         self.update(&(contents.len() as u64).to_le_bytes());
-        self.update(&contents);
-        Ok(())
+        self.update(contents);
     }
 
     pub fn hex(&self) -> String {
@@ -135,6 +140,16 @@ pub enum Entry {
 pub struct Sum {
     entry: Entry,
     sum: String,
+}
+
+impl Sum {
+    /// The file and its sum, when it is one.
+    pub fn file(&self) -> Option<(&str, &str)> {
+        match &self.entry {
+            Entry::File(file) => Some((file, &self.sum)),
+            Entry::Variable(_) => None,
+        }
+    }
 }
 
 impl Entry {

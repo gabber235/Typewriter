@@ -1,0 +1,16 @@
+# See panel/build.yaml for why builders wait for a trigger.
+targets:
+  $default:
+    sources:
+      - $package$
+      - lib/$lib$
+      - lib/**
+      - pubspec.yaml
+    builders:
+      riverpod_generator:
+        options:
+          run_only_if_triggered: true
+triggers:
+  riverpod_generator:riverpod_generator:
+    - annotation riverpod
+    - annotation Riverpod

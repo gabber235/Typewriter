@@ -177,6 +177,8 @@ devenv.local.nix
 panel/**/*.g.dart
 panel/**/*.freezed.dart
 panel/**/*.gr.dart
+# There while `cargo xtask generate` runs build_runner for some libraries only.
+panel/**/build.missing.yaml
 panel/lib/infrastructure/protocols/skir/skirout/
 panel/lib/infrastructure/protocols/operations/skirout/
 panel/lib/infrastructure/messaging/generated/skirout/

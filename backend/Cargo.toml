@@ -58,7 +58,6 @@ convert_case = "0.12"
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "3", features = ["full"] }
-trybuild = "1"
 proptest = "1"
 
 surrealdb-types = "4.0.1"

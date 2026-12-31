@@ -444,14 +444,50 @@ const FAILURE_REPORT: &[&[&str]] = &[
     ],
 ];
 
-/// Refuses a source that holds anything but `revision`, such as a branch that moved on.
-fn ensure_fetched(fetched: &str, branch: &str, revision: &str) -> Result<()> {
+/// Refuses a source that holds anything but `commit`, such as what it held before it was pointed there.
+fn ensure_fetched(fetched: &str, commit: &CheckedOut) -> Result<()> {
+    let CheckedOut { branch, revision } = commit;
     ensure!(
         fetched.ends_with(revision),
-        "Flux fetched {fetched} from {branch}, not {revision}; the branch must still be at the \
-         commit under test, and a newer commit gets its own run",
+        "Flux fetched {fetched}, not {revision} of {branch}",
     );
     Ok(())
+}
+
+/// The checked out commit, as the cluster fetches it from GitHub.
+pub struct CheckedOut {
+    /// A branch on GitHub that has the commit, which may have moved on since.
+    branch: String,
+    revision: String,
+}
+
+impl CheckedOut {
+    /// Refused when the checkout is on no branch. Read it before anything slow, as nothing can be
+    /// released without it.
+    pub fn read(ctx: &Context) -> Result<Self> {
+        let git = |args: &[&str]| -> Result<String> {
+            Ok(ctx.tool(".", "git", args).output_text()?.trim().to_owned())
+        };
+        let branch = git(&["branch", "--show-current"])?;
+        ensure!(
+            !branch.is_empty(),
+            "the cluster reads this commit from its branch on GitHub, and HEAD is on no branch"
+        );
+        Ok(Self {
+            branch,
+            revision: git(&["rev-parse", "HEAD"])?,
+        })
+    }
+
+    /// What points a Flux `GitRepository` at exactly this commit. The branch limits the fetch to its
+    /// own history: with the commit alone Flux clones every branch, 3.7 GB instead of 0.5 GB.
+    fn source_patch(&self) -> serde_json::Value {
+        serde_json::json!([{
+            "op": "add",
+            "path": "/spec/ref",
+            "value": { "branch": self.branch, "commit": self.revision },
+        }])
+    }
 }
 
 /// A container that is not ready after having restarted, so its previous run says why it died.
@@ -628,27 +664,20 @@ impl CiCluster {
             .collect())
     }
 
-    /// Points the cluster's Typewriter tenant at `branch` and reconciles it, now that its images
-    /// are in the registry; returns once every tenant Kustomization is Ready at `revision`, the
-    /// commit `branch` must hold, and every component runs on a host. Prints the cluster's state
-    /// when it cannot.
-    pub fn release(&self, ctx: &Context, branch: &str, revision: &str) -> Result<()> {
-        let released = self.reconcile_tenant(ctx, branch, revision);
+    /// Points the cluster's Typewriter tenant at `commit` and reconciles it, now that its images
+    /// are in the registry; returns once every tenant Kustomization is Ready at that commit and
+    /// every component runs on a host. Prints the cluster's state when it cannot.
+    pub fn release(&self, ctx: &Context, commit: &CheckedOut) -> Result<()> {
+        let released = self.reconcile_tenant(ctx, commit);
         if released.is_err() {
             self.print_failure(ctx);
         }
         released
     }
 
-    fn reconcile_tenant(&self, ctx: &Context, branch: &str, revision: &str) -> Result<()> {
+    fn reconcile_tenant(&self, ctx: &Context, commit: &CheckedOut) -> Result<()> {
         let tenant = &self.clients.tenant;
-        // A branch is a shallow fetch of one commit; a commit ref clones the repository's whole
-        // history. A later push to the branch cancels the run this commit is tested in, and the
-        // check below refuses any other commit.
-        let patch = serde_json::json!([
-            { "op": "add", "path": "/spec/ref", "value": { "branch": branch } }
-        ])
-        .to_string();
+        let patch = commit.source_patch().to_string();
         self.kubectl(
             ctx,
             &[
@@ -683,7 +712,7 @@ impl CiCluster {
                 ],
             )
             .output_text()?;
-        ensure_fetched(fetched.trim(), branch, revision)?;
+        ensure_fetched(fetched.trim(), commit)?;
         // Without --wait, resuming several Kustomizations returns before any of them is Ready.
         self.flux(ctx, &["resume", "kustomization"])
             .args(&tenant.kustomizations)
@@ -705,9 +734,10 @@ impl CiCluster {
                 )
                 .output_text()?;
             ensure!(
-                applied.trim().ends_with(revision),
-                "{kustomization} applied {}, not {revision}",
-                applied.trim()
+                applied.trim().ends_with(&commit.revision),
+                "{kustomization} applied {}, not {}",
+                applied.trim(),
+                commit.revision
             );
         }
         // An applied WorkloadDeployment is only a request: Ready says its component runs on a host
@@ -757,10 +787,19 @@ mod tests {
     use crate::test_support::{ci_clients, refusal};
 
     #[test]
-    fn a_branch_that_moved_past_the_commit_under_test_is_refused() {
-        assert!(ensure_fetched("main@sha1:abc", "main", "abc").is_ok());
+    fn the_cluster_is_pointed_at_the_commit_and_any_other_is_refused() {
+        let commit = CheckedOut {
+            branch: "main".to_owned(),
+            revision: "abc".to_owned(),
+        };
+        // Its branch can move on while the cluster starts.
+        assert_eq!(
+            commit.source_patch()[0]["value"],
+            serde_json::json!({ "branch": "main", "commit": "abc" })
+        );
+        assert!(ensure_fetched("main@sha1:abc", &commit).is_ok());
 
-        let error = refusal(ensure_fetched("main@sha1:def", "main", "abc"));
+        let error = refusal(ensure_fetched("main@sha1:def", &commit));
         assert!(error.contains("main@sha1:def"), "{error}");
         assert!(error.contains("not abc"), "{error}");
     }

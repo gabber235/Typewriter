@@ -34,6 +34,19 @@ pub const TRANSACTION_CONFLICT_MAXIMUM_DELAY: Duration = Duration::from_millis(4
 ///
 /// Use this boundary for reads and snapshots. It does not imply a transaction commit and its
 /// decoded result is not a publication receipt.
+///
+/// `read_query!` builds one from a literal:
+///
+/// ```
+/// let _query = wasmcloud_utils::read_query!("SELECT * FROM user:test;");
+/// ```
+///
+/// A literal that mutates is refused while compiling, so the same line with a mutation does not
+/// build:
+///
+/// ```compile_fail
+/// let _query = wasmcloud_utils::read_query!("DELETE user:test;");
+/// ```
 pub struct ReadQuery<'a> {
     query: Query<'a>,
     outcome_index: usize,
@@ -95,6 +108,29 @@ impl ReadResponse {
 ///
 /// The query is the atomic boundary for database effects. Callers must handle both a transport
 /// or query error and a decoded rejected outcome before using a committed value.
+///
+/// `transaction_query!` builds one from a literal and the type its outcome decodes into:
+///
+/// ```
+/// #[derive(serde::Deserialize)]
+/// struct Outcome;
+///
+/// let _query = wasmcloud_utils::transaction_query!(
+///     Outcome,
+///     "BEGIN TRANSACTION; RETURN true; COMMIT TRANSACTION;",
+/// );
+/// ```
+///
+/// An outcome that cannot be decoded does not build:
+///
+/// ```compile_fail
+/// struct Outcome;
+///
+/// let _query = wasmcloud_utils::transaction_query!(
+///     Outcome,
+///     "BEGIN TRANSACTION; RETURN true; COMMIT TRANSACTION;",
+/// );
+/// ```
 pub struct TransactionQuery<'a, T: DeserializeOwned> {
     query: Query<'a>,
     outcome_index: usize,
