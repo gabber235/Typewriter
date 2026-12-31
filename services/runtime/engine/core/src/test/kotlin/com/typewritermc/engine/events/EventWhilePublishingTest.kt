@@ -75,7 +75,8 @@ val EventWhilePublishingTest by testSuite {
     }
 
     test("an event in one use of a book starts only that use, also when both uses are the same") {
-        val (first, second) = listOf("first", "second").map {
+        val (first, second) =
+            listOf("first", "second").map {
                 ResourceIdentity<VariableEventEntry<Any, Int>>(SOLD, InstancePath(listOf(it)))
             }
         val ran = mutableListOf<ResourceIdentity<*>>()
