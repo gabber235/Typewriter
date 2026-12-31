@@ -76,6 +76,7 @@ import skirout.editor.v1.publication.PublicationFailure
 import skirout.editor.v1.publication.PublicationNotice
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.PublicationId
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -476,10 +477,28 @@ val DeadlineReviewTest by testSuite {
             review().shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
             arrive()
 
-            shouldThrow<IllegalStateException> { fixture.publisher.publish(fixture.ready().candidate) }.message shouldBe
-                "Stored values started waiting for an event this publication no longer has"
+            fixture.publisher
+                .publish(fixture.ready().candidate)
+                .shouldBeInstanceOf<PublicationResult.Blocked>()
+                .blockers.all
+                .single()
+                .details.code shouldBe "deadline_still_waiting"
             fixture.stored.publication() shouldBe selected
             blocker().code shouldBe "deadline_still_waiting"
+        }
+    }
+
+    test("a publication without an event that values wait for cannot go in, whoever installs it") {
+        counter("deadline-guarded") {
+            save(Waits.READY)
+            release()
+            arrive()
+            val selected = checkNotNull(fixture.results.selected())
+
+            shouldThrow<IllegalStateException> {
+                fixture.installElsewhere(selected.copy(publication = PublicationId(value = "without")))
+            }.message shouldBe "Stored values started waiting for an event this publication no longer has"
+            fixture.results.selected() shouldBe selected
         }
     }
 }
