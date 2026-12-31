@@ -33,6 +33,20 @@ impl Projects {
         ))
     }
 
+    /// The folder of the project at `path`, relative to `services`: the other way round from [`Self::at`].
+    pub fn folder(&self, path: &str) -> Option<String> {
+        if let Some(name) = path.strip_prefix(":imprint:imprint-") {
+            return Some(format!("{IMPRINT}{name}"));
+        }
+        if path.strip_prefix(':') == Some(BUILD_LOGIC) {
+            return Some(BUILD_LOGIC.to_owned());
+        }
+        self.0
+            .iter()
+            .find(|(_, project)| *project == path)
+            .map(|(folder, _)| folder.clone())
+    }
+
     /// The path of the project in `folder`, relative to `services`.
     pub fn at(&self, folder: &str) -> Result<String> {
         if let Some(name) = folder.strip_prefix(IMPRINT) {
