@@ -59,6 +59,8 @@ jobs:
     if: ${{ !cancelled() && needs.start.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    env:
+      NIGHT_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       # Every commit, to find the merge that broke something, and the files of those it visits.
       - uses: actions/checkout@v7
@@ -97,11 +99,15 @@ jobs:
           .github/ci/history.sh list "$BRANCH" "chore: write the short list after the night of $DATE"
       # Silence means a good night, so a night that could not be judged says so.
       - if: failure()
-        env:
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          [[ -s $RUNNER_TEMP/message.json ]] \
-            || jq -n --arg text "The night ran, but nothing could judge it: $RUN" '{content: $text}' > "$RUNNER_TEMP/message.json"
+          [[ -s $RUNNER_TEMP/message.json ]] || jq -n --arg run "$NIGHT_RUN" '{
+            flags: 32768, allowed_mentions: {parse: []},
+            components: [{type: 17, accent_color: 15772995, components: [
+              {type: 10, content: "## No verdict tonight\n[Open run](\($run))"},
+              {type: 14},
+              {type: 10, content: "Check why the nightly report stopped."}
+            ]}]
+          }' > "$RUNNER_TEMP/message.json"
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/discord
         with:

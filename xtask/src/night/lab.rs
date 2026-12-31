@@ -45,7 +45,7 @@ impl<'a> Checkout<'a> {
         Ok(Self {
             ctx,
             at: ctx.at(folder),
-            log: File::create(logs.join("night-judge.log"))?,
+            log: unit_tests::log(&logs.join("night-judge.log"))?,
         })
     }
 
