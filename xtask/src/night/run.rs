@@ -133,7 +133,7 @@ fn with_a_short_list(ctx: &Context, section: Section, found: &mut Found) -> Resu
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
     let log_file = logs.join(format!("night-{}.log", part.name()));
-    let log = File::create(&log_file)?;
+    let log = unit_tests::log(&log_file)?;
     let seed = new_seed()?;
     found.seed = Some(seed.clone());
     if part == Part::Panel
