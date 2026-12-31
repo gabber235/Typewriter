@@ -320,6 +320,91 @@ void main() {
     expect({for (final place in at.values) place.$2}, hasLength(1));
   });
 
+  group("a new card is let go for good once a person moves the canvas,", () {
+    final ways =
+        <String, Future<void> Function(WidgetTester tester, PanelDriver panel)>{
+          "with a finger": (tester, panel) async {
+            final graph = tester.getRect(find.byType(Graph));
+            await tester.dragFrom(
+              graph.topLeft + const Offset(300, 60),
+              const Offset(0, 330),
+            );
+          },
+          "with a finger while the room gets smaller": (tester, panel) async {
+            final graph = tester.getRect(find.byType(Graph));
+            final finger = await tester.startGesture(
+              graph.topLeft + const Offset(300, 60),
+            );
+            for (var step = 0; step < 11; step++) {
+              await finger.moveBy(const Offset(0, 30));
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+            await finger.up();
+          },
+          "with two fingers": (tester, panel) =>
+              panel.graph.pinch(spread: 80, step: 12, steps: 20),
+          "with the wheel": (tester, panel) => tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.byType(Graph)),
+              scrollDelta: const Offset(0, -900),
+            ),
+          ),
+        };
+    for (final MapEntry(key: how, value: moves) in ways.entries) {
+      testWidgets(how, (tester) async {
+        final elements = ValueNotifier([graphNode("a")]);
+        final height = ValueNotifier(600.0);
+        addTearDown(elements.dispose);
+        addTearDown(height.dispose);
+        final panel = await tester.pumpPanel(
+          const [],
+          at: PanelLocation.component(
+            ListenableBuilder(
+              listenable: Listenable.merge([elements, height]),
+              builder: (context, _) => SizedBox(
+                width: 800,
+                height: height.value,
+                child: Graph(
+                  data: GraphData(
+                    cellSize: 50,
+                    elements: elements.value,
+                    edges: const [],
+                  ),
+                  selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+                ),
+              ),
+            ),
+          ),
+        );
+        await panel.settle();
+        elements.value = [...elements.value, graphNode("new", x: 3, y: 4)];
+        panel.container.read(selectionProvider.notifier).selectAll([
+          GraphSelectableIdentifier(id: "new"),
+        ]);
+        await panel.settle();
+
+        await moves(tester, panel);
+        await panel.settle();
+        final left = panel.graph.rectOf("new");
+        final edge = tester.getRect(find.byType(Graph)).deflate(60);
+        expect(
+          edge.contains(left.topLeft) && edge.contains(left.bottomRight),
+          isFalse,
+          reason: "$left still lies where it would be brought back to",
+        );
+
+        // What opens below takes room, such as the sheet of the inspector. The
+        // graph is in the middle of the window and keeps its own middle, so
+        // nothing moves on the screen.
+        height.value = 500;
+        await panel.settle();
+
+        final after = panel.graph.rectOf("new");
+        expect(after.center, offsetMoreOrLessEquals(left.center, epsilon: 1));
+      });
+    }
+  });
+
   group("lines", () {
     testWidgets("can only be drawn from a new card once it stands", (
       tester,

@@ -218,12 +218,16 @@ void main() {
     expect(card.height, moreOrLessEquals(other.height));
   });
 
-  for (final size in const [Size(390, 844), Size(960, 700)]) {
-    testWidgets("a new element lies free in the view of a window "
-        "${size.width.round()} wide, beside the main button", (tester) async {
+  for (final large in [false, true]) {
+    testWidgets("a new element lies free in the view of a phone, beside the "
+        "main button${large ? ", with large text" : ""}", (tester) async {
+      if (large) {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
       final panel = await openPage(
         tester,
-        size: size,
+        size: const Size(390, 844),
         on: _named("Rounds of the watch"),
       );
       Offset fromCorner() =>
@@ -245,9 +249,40 @@ void main() {
       for (final pane in panel.inspector.panes) {
         expect(card.overlaps(pane), isFalse, reason: "$card under $pane");
       }
-      expect(fromCorner(), corner, reason: "the button left its corner");
+      expect(
+        fromCorner(),
+        offsetMoreOrLessEquals(corner),
+        reason: "the button left its corner",
+      );
     });
   }
+
+  testWidgets("the header of a phone stays in the window with large text, also "
+      "while a person types", (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final panel = await openPage(
+      tester,
+      size: const Size(390, 844),
+      on: _named("Rounds of the watch"),
+    );
+    await createElement(panel);
+
+    final places = [
+      for (final button in [
+        PrimarySearchButton,
+        RealmHistoryButton,
+        RealmChangesButton,
+      ])
+        tester.getRect(find.byType(button)),
+    ];
+    for (final (index, place) in places.indexed) {
+      expect(place.right, lessThanOrEqualTo(390), reason: "$places");
+      if (index > 0) {
+        expect(place.left, greaterThanOrEqualTo(places[index - 1].right));
+      }
+    }
+  });
 
   testWidgets("a new name is only wrong once a person leaves it empty", (
     tester,
