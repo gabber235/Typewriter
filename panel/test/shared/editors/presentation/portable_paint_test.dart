@@ -308,11 +308,8 @@ void main() {
     await tester.showInteractiveNode(root, scope: scope);
     // A shadow has no semantics; the painted decoration is what the user
     // sees.
-    final shadow = tester
-        .widget<SurfaceContainer>(_surface)
-        .decoration
-        .boxShadow!
-        .single;
+    final decoration = tester.widget<SurfaceContainer>(_surface).decoration;
+    final shadow = (decoration as BoxDecoration).boxShadow!.single;
     expect(shadow.color, const Color(0x66000000));
     expect(
       [shadow.blurRadius, shadow.spreadRadius, shadow.offset.dy],

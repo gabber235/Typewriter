@@ -20,12 +20,15 @@ import "package:typewriter_testkit/src/shared/portable/values.dart";
 /// expect(gate.document.usesOf(gate.book), hasLength(2));
 /// ```
 final class ReusedBookFixture {
-  ReusedBookFixture(this.uses, {this.required = false});
+  ReusedBookFixture(this.uses, {this.required = false, this.asked = true});
 
   final Map<String, String?> uses;
 
   /// Whether each use has to fill in `width`.
   final bool required;
+
+  /// Whether `Gate` lets each use fill in `width` already.
+  final bool asked;
 
   final book = skir.ResourceId(value: "book:gate");
   final page = skir.ResourceId(value: "page:gate");
@@ -58,6 +61,9 @@ final class ReusedBookFixture {
     ),
   );
 
+  /// The item by which the book lets each use fill in `width`.
+  late final asks = skir.ListItem(id: fill, value: _fill());
+
   /// What the book stores for `width` in [filled].
   skir.DataValue _fill() => namedRecordOf(typeUse("Fill"), {
     "entry": _link("FillRef", "fill.entry", width),
@@ -71,9 +77,7 @@ final class ReusedBookFixture {
       _book(book, "Gate", "Reusable", {
         "filled": typedValue(
           "Fills",
-          skir.DataValue.createListValue(
-            items: [skir.ListItem(id: fill, value: _fill())],
-          ),
+          skir.DataValue.createListValue(items: [if (asked) asks]),
         ),
       }),
       _book(town, "Town", "Once", const {}),

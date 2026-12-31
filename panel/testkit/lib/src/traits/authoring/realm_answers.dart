@@ -135,3 +135,32 @@ final class _HeldPreparations extends Trait {
     };
   });
 }
+
+/// The Realm gives [answer] when asked what the types mean that the content of
+/// resources decides, also for the first ask.
+Trait contentTypes(
+  Future<skir.ResolveContentTypesResponse> Function(
+    skir.ResolveContentTypesRequest request,
+  )
+  answer,
+) => _ContentTypes(answer);
+
+final class _ContentTypes extends Trait {
+  const _ContentTypes(this.answer);
+
+  final Future<skir.ResolveContentTypesResponse> Function(
+    skir.ResolveContentTypesRequest request,
+  )
+  answer;
+
+  @override
+  Slot get slot => const Slot("contentTypes");
+
+  @override
+  String get description => "contentTypes";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart(
+    (started) => started.requireRealm.answerContentTypes = answer,
+  );
+}

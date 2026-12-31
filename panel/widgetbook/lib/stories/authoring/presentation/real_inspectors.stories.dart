@@ -273,6 +273,82 @@ Widget oneOfSeveralKindsUseCase(BuildContext context) => _inspecting(
   },
 );
 
+/// Fields whose type follows from something else, such as the variable an event
+/// is about or the book that is used: once that is known, before it is, while
+/// the Realm looks, and where it cannot tell.
+@widgetbook.UseCase(
+  name: "Types that follow from something else",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
+  context,
+  options: {
+    "An event about a number": "Variable Event: visits_changed",
+    "A book and its uses": "Book: Toll gate",
+    "A use with a value of its own": "Use Book: north_gate",
+    "A use that leaves it to the book": "Use Book: south_gate",
+  },
+  traits: context.knobs.traits("The Realm", {
+    "Knows the types": const [],
+    "Waits for a variable": [
+      contentTypes(
+        (request) async => _meaning(
+          request,
+          skir.ContentTypeMeaning.wrapWaitsFor(
+            authoredFieldLocation(
+              _named(ExampleRealm.document, "Variable Event: visits_changed"),
+              ["variable"],
+            ),
+          ),
+        ),
+      ),
+    ],
+    "Is still looking": [
+      contentTypes((_) => Completer<skir.ResolveContentTypesResponse>().future),
+    ],
+    "Cannot tell": [
+      contentTypes(
+        (request) async => _meaning(
+          request,
+          skir.ContentTypeMeaning.createUnavailable(
+            code: "gone",
+            message: "This follows from Visits, which has a problem.",
+            at: request.resources.first,
+          ),
+        ),
+      ),
+    ],
+    "Now says text": [contentTypes((request) async => _meaningText(request))],
+  }),
+);
+
+/// The Realm's answer in which every type means [meaning].
+skir.ResolveContentTypesResponse _meaning(
+  skir.ResolveContentTypesRequest request,
+  skir.ContentTypeMeaning meaning,
+) => contentTypesAre({
+  for (final id in ExampleRealm.answers.contentTypes(request.resources).keys)
+    id: meaning,
+});
+
+/// The Realm's answer in which every whole number is a text, as after someone
+/// changed the type of the variable or of what a use fills in.
+skir.ResolveContentTypesResponse _meaningText(
+  skir.ResolveContentTypesRequest request,
+) => contentTypesAre(
+  ExampleRealm.answers.contentTypesWith(
+    request.resources,
+    ExampleRealm.document
+        .resource(_named(ExampleRealm.document, "Definition: gate_price"))!
+        .configuration
+        .arguments
+        .single
+        .type,
+    skir.TypeUse.wrapScalar(skir.ScalarKind.text),
+  ),
+);
+
 /// Elements the Realm found problems in: each stands at its field, and the
 /// header counts them.
 @widgetbook.UseCase(

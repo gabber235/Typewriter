@@ -514,6 +514,7 @@ authoredLinkCollection({
       presentations: adaptiveAppearance
           ? [
               skir.PresentationDescriptor(
+                pieces: false,
                 id: appearanceId,
                 owner: skir.DeclarationOwner.defaultInstance,
                 target: appearanceTarget,

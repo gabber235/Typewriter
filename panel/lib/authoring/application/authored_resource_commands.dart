@@ -39,7 +39,10 @@ AuthoredResourceCommands authoredResourceCommands(
       explain: session.explainFormula,
       prepareFixes: session.prepareInputFixes,
     ),
-    offerTypes: session.offerTypes,
+    types: AuthoredTypes(
+      offer: session.offerTypes,
+      resolve: session.resolveContentTypes,
+    ),
     reload: () => ref.read(realmEditingProvider(scope)).refreshConfirmed(),
   );
 }
@@ -55,7 +58,7 @@ final class AuthoredResourceCommands {
     required this.watchSearch,
     required this.readCollection,
     required this.formulas,
-    required this.offerTypes,
+    required this.types,
     required this.reload,
     required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
@@ -104,10 +107,8 @@ final class AuthoredResourceCommands {
   )
   readCollection;
 
-  /// Asks which types that creators made can be chosen at a place, as the sent
-  /// working context holds them.
-  final Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)
-  offerTypes;
+  /// Answers about types as the sent working context holds them.
+  final AuthoredTypes types;
 
   /// Answers for formulas as the sent working context holds them.
   final AuthoredFormulas formulas;
@@ -142,4 +143,19 @@ final class AuthoredResourceCommands {
   static Future<skir.AuthoringActionResult> _preparationUnavailable(
     skir.PrepareAuthoringActionRequest request,
   ) async => throw StateError("Authoring preparation is unavailable");
+}
+
+/// Who answers about the types that the content of a realm makes.
+final class AuthoredTypes {
+  const AuthoredTypes({required this.offer, required this.resolve});
+
+  /// Asks which types that creators made can be chosen at a place.
+  final Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)
+  offer;
+
+  /// Asks what the types mean that the content of resources decides.
+  final Future<skir.ResolveContentTypesResponse> Function(
+    skir.ResolveContentTypesRequest request,
+  )
+  resolve;
 }

@@ -100,6 +100,7 @@ skir.PresentationDescriptor inspectorDescriptor(
   String namespace = "test",
   int priority = 0,
 }) => skir.PresentationDescriptor(
+  pieces: false,
   id: skir.PresentationId(namespace: namespace, name: name),
   owner: skir.DeclarationOwner.defaultInstance,
   target: skir.PresentationTarget.createNamed(
@@ -171,6 +172,7 @@ skir.PresentationDescriptor typePresentation(
   skir.TypeDefinitionId definition,
   List<skir.PresentationRole> roles,
 ) => skir.PresentationDescriptor(
+  pieces: false,
   id: id,
   owner: skir.DeclarationOwner.defaultInstance,
   target: skir.PresentationTarget.createNamed(

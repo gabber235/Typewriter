@@ -116,6 +116,14 @@ abstract class EditorPartDeclaration with _$EditorPartDeclaration {
   }) = _EditorPartDeclaration;
 }
 
+/// The value the nearest type gives a part, with the material that says it, or
+/// the problem with it. All are null when no type gives one.
+typedef EditorPartValue = ({
+  skir.PresentationPartValue? value,
+  skir.PresentationMaterial? material,
+  String? problem,
+});
+
 @freezed
 sealed class EditorPartPresentationSelection
     with _$EditorPartPresentationSelection {
@@ -495,6 +503,8 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
     final matching = snapshot.presentations
         .where(
           (descriptor) =>
+              // Pieces belong to the layout of a wider type.
+              !descriptor.pieces &&
               descriptor.roles.contains(role) &&
               _presentationTargetMatches(descriptor.target, actual),
         )

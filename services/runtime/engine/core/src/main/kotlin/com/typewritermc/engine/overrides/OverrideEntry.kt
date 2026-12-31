@@ -4,6 +4,7 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.orNull
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.audiences.AudienceChild
 import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.events.InteractionContext
@@ -12,6 +13,7 @@ import com.typewritermc.events.OverridableFields
 import com.typewritermc.events.OverrideContext
 import com.typewritermc.events.VariableOverride
 import com.typewritermc.events.VariableOverrides
+import com.typewritermc.events.fields
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.FilledInput
@@ -21,6 +23,9 @@ import com.typewritermc.formula.heldFieldType
 import com.typewritermc.formula.heldValueType
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.DecidesLive
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.resource
+import com.typewritermc.presentation.summary
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
@@ -66,4 +71,8 @@ object OverrideDynamic : DynamicProvider {
             answer((if (field.isEmpty()) heldValueType(holds) else heldFieldType(holds, field)) ?: return@bind)
         }
     }
+}
+
+object OverrideEntryAbout : Authoring {
+    val about = OverrideEntryDefinition.about { summary(expressions.variable.resource.fields.name) }
 }

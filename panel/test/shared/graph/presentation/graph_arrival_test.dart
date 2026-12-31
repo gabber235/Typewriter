@@ -343,6 +343,57 @@ void main() {
     }
   });
 
+  testWidgets("the outline and the note of what happened come with its card", (
+    tester,
+  ) async {
+    const id = GraphIdentifier("card");
+    final film = await tester.filmArrival(
+      SizedBox(
+        width: 800,
+        height: 600,
+        child: Graph(
+          framing: GraphFraming.overview,
+          data: GraphData(
+            cellSize: _cell,
+            elements: [
+              graphElement("first", width: 2),
+              graphElement("card", x: 12, y: 9, width: 2),
+            ],
+            edges: const [],
+          ),
+          trail: GraphTrail.of(
+            ways: const [
+              GraphWay(
+                id: "run",
+                steps: [GraphStep(id: "1", element: id)],
+              ),
+            ],
+          ),
+          noteOf: (_, element) => element == id
+              ? const ColoredBox(
+                  color: Colors.white,
+                  child: SizedBox(width: 60, height: 20),
+                )
+              : null,
+        ),
+      ),
+    );
+    final place = _placeOf(tester, "card");
+    // The film is dark. It stands there before they come, as it does where the
+    // card will be.
+    for (final (what, at) in [
+      ("outline", place.topCenter - const Offset(0, 4)),
+      ("note", place.bottomLeft + const Offset(24, 17)),
+    ]) {
+      final lights = [
+        for (var frame = 0; frame < film.length; frame++)
+          film.lightAt(frame, at),
+      ];
+      expect(lights.last, greaterThan(120), reason: what);
+      expect(lights.min, lessThan(30), reason: what);
+    }
+  });
+
   testWidgets("what stands in another element lands as one with it", (
     tester,
   ) async {

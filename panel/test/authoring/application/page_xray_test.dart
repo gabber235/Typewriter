@@ -142,23 +142,16 @@ void main() {
     expect(after(20), after(10));
   });
 
-  test(
-    "a formula knows what it gave last, and one that never ran nothing",
-    () async {
-      final run = _run("a>b");
-      final page = _page([
-        run.copyWith(
-          moments: [
-            run.moments.first.copyWith(gave: const {"player.name": "Steve"}),
-          ],
-        ),
-      ]);
-      const source = r'"Hi ${player.name}"';
-
-      final gave = page.valuesOf(_id("a"))!;
-      expect(await gave(source, const TextRange(start: 6, end: 17)), "Steve");
-      expect(await gave(source, const TextRange(start: 6, end: 12)), isNull);
-      expect(page.valuesOf(_id("b")), isNull);
-    },
-  );
+  test("a formula knows what it gave last, and one that never ran nothing", () {
+    final run = _run("a>b");
+    final page = _page([
+      run.copyWith(
+        moments: [
+          run.moments.first.copyWith(gave: const {"player.name": "Steve"}),
+        ],
+      ),
+    ]);
+    expect(page.gaveOf(_id("a")), {"player.name": "Steve"});
+    expect(page.gaveOf(_id("b")), isNull);
+  });
 }

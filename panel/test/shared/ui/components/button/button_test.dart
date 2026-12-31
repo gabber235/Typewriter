@@ -358,6 +358,37 @@ void main() {
     );
   });
 
+  testWidgets("a value that is too long goes on below, and one that fits "
+      "leaves the button as high as any", (tester) async {
+    Future<Size> sizeOf(String label, {Widget? trailing}) async {
+      await show(
+        tester,
+        SizedBox(
+          width: 180,
+          child: Button(label: label, trailing: trailing, onPressed: () {}),
+        ),
+      );
+      return tester.getSize(find.byType(ButtonLabel));
+    }
+
+    double button() => tester.getSize(find.byType(Button)).height;
+    const arrow = Icon(Icons.arrow_drop_down);
+    const long = "A list of numbers by the name of a player";
+
+    final plain = await sizeOf("Number");
+    final high = button();
+    expect((await sizeOf("Number", trailing: arrow)).height, plain.height);
+    expect(button(), high);
+
+    expect((await sizeOf(long)).height, plain.height);
+    expect(button(), high);
+    expect(
+      (await sizeOf(long, trailing: arrow)).height,
+      greaterThan(plain.height * 1.5),
+    );
+    expect(button(), greaterThan(high));
+  });
+
   testWidgets("a button on a phone shows no key", (tester) async {
     final panel = await tester.pumpPanel(
       [window(const Size(390, 844))],

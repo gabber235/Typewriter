@@ -377,7 +377,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         canvas.transform(landing.onto(_carrierOf(placed)).storage);
       }
       final glow = _glowOf(placed.id);
-      final (low, high) = GraphFilm.of(glow);
+      final (low, high) = GraphFilm.of(glow, written: sketch.written);
       final ground = Color.lerp(sketch.ground, low, film)!;
       final ink = Color.lerp(sketch.ink, high, film)!;
       if (light.selected.contains(placed.id)) {
@@ -462,12 +462,16 @@ extension _GraphSurfacePainting on RenderGraphSurface {
           final (low, high) = GraphFilm.of(_glowOf(parentData.placed!.id));
           context.pushColorFilter(
             at,
-            GraphFilm.filter(
-              low,
-              high,
-              film,
-              card: parentData.placed!.element.sketch?.ground,
-            ),
+            switch (parentData.placed!.element.sketch) {
+              GraphSketch(written: true, :final ground, :final ink) =>
+                GraphFilm.words(ground, ink, film),
+              final sketch => GraphFilm.filter(
+                low,
+                high,
+                film,
+                card: sketch?.ground,
+              ),
+            },
             (context, at) => context.paintChild(shown, at),
           );
         } else if (openness == 1) {

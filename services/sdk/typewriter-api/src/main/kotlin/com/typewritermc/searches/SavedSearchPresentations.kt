@@ -5,7 +5,7 @@ import com.typewritermc.authoring.defaultIcon
 import com.typewritermc.authoring.defaultLabel
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
-import com.typewritermc.expression.label
+import com.typewritermc.expression.name
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.shortcuts.trim
@@ -34,7 +34,7 @@ object SavedSearchInspector : Authoring {
     val searchView =
         SavedSearchDefinition.presentation {
             inspectorLayout {
-                resourceHeading(title = appearance.label, color = appearance.accent)
+                resourceHeading(title = appearance.name, color = appearance.accent)
                 inspectorSection("name", "Name", input = name.input) {
                     name { textInput { onComplete { value.trim() } } }
                 }

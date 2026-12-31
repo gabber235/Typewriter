@@ -16,6 +16,36 @@ final presentationSubjectAppearanceBindingId = skir.ExpressionBindingId(
   value: "presentation.subject.appearance",
 );
 
+/// What the X-ray knows of a resource at one moment, for the words its type
+/// says with it.
+final xraySightBindingId = skir.ExpressionBindingId(
+  value: "presentation.xray.sight",
+);
+
+/// All that the X-ray tells about a resource, for the card that a person gets
+/// by pointing at it.
+final xrayStoryBindingId = skir.ExpressionBindingId(
+  value: "presentation.xray.story",
+);
+
+/// `Resource`, which every resource type names as its parent, though no catalog
+/// publishes it. What any type can tell about itself belongs to it.
+final anyResourceTypeRef = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createQualified(
+    namespace: "kotlin",
+    name: "com.typewritermc.types.Resource",
+  ),
+  revision: 1,
+);
+
+/// Mirrors `About.summary` in
+/// services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/presentation:
+/// the one line that tells what a resource does.
+final aboutSummaryId = skir.PresentationPartId(
+  owner: anyResourceTypeRef,
+  name: "summary",
+);
+
 /// The host selection count, as presentations built in the panel declare it.
 /// The binding name is local to those presentations; hosts fill it through
 /// the declared source.

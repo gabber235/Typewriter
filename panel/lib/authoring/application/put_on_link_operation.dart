@@ -24,12 +24,15 @@ final class PutOnLinkOperation extends SelectionOperation {
       ref.context,
       searchHint: "Search entries to put on this link",
       candidates: [
-        for (final id in document.resources.keys)
+        for (final MapEntry(key: id, value: record)
+            in document.resources.entries)
           if (document.leadsFrom(id))
             ReferencePickerCandidate(
               id: id.value,
               value: AuthoringResourceIdentifier.inScope(link.scope, id),
               label: document.nameOf(id),
+              // Creators also know it by its exact name.
+              searchText: document.catalog.appearanceOf(record).label,
               disabledReason: document.whyNotOnLink(id, link.location),
             ),
       ],

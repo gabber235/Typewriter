@@ -5,10 +5,9 @@ Widget _row({
   required List<Widget> children,
   double spacing = 0,
 }) {
-  final row = Row(
-    mainAxisSize: MainAxisSize.min,
-    mainAxisAlignment: _mainAxis(layout.mainAxisAlignment),
-    crossAxisAlignment: _crossAxis(layout.crossAxisAlignment),
+  final row = _flex(
+    layout: layout,
+    vertical: false,
     spacing: spacing,
     children: children,
   );
@@ -20,6 +19,21 @@ Widget _row({
     child: row,
   );
 }
+
+Flex _flex({
+  required skir.AxisChildrenLayout layout,
+  required bool vertical,
+  required List<Widget> children,
+  MainAxisSize mainAxisSize = MainAxisSize.min,
+  double spacing = 0,
+}) => RoomFlex(
+  direction: vertical ? Axis.vertical : Axis.horizontal,
+  mainAxisSize: mainAxisSize,
+  mainAxisAlignment: _mainAxis(layout.mainAxisAlignment),
+  crossAxisAlignment: _crossAxis(layout.crossAxisAlignment),
+  spacing: spacing,
+  children: children,
+);
 
 Widget _wrap(skir.WrapChildrenLayout layout, List<Widget> children) =>
     layout.folds
@@ -184,12 +198,12 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
         );
       }
       if (vertical) {
-        return Column(
+        return _flex(
+          layout: element.layout,
+          vertical: true,
           mainAxisSize: fillAvailableSpace
               ? MainAxisSize.max
               : MainAxisSize.min,
-          mainAxisAlignment: _mainAxis(element.layout.mainAxisAlignment),
-          crossAxisAlignment: _crossAxis(element.layout.crossAxisAlignment),
           children: children,
         );
       }
@@ -346,10 +360,9 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     List<Widget> children,
     skir.ChildrenLayout layout,
   ) => switch (layout) {
-    skir.ChildrenLayout_columnWrapper(:final value) => Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: _mainAxis(value.mainAxisAlignment),
-      crossAxisAlignment: _crossAxis(value.crossAxisAlignment),
+    skir.ChildrenLayout_columnWrapper(:final value) => _flex(
+      layout: value,
+      vertical: true,
       spacing: value.spacing,
       children: children,
     ),
@@ -396,6 +409,8 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
         compactPadding: _presentationInsets(element.compactPadding),
         gap: element.gap,
         minCenterWidth: element.minimumCenterWidth,
+        alignment:
+            ResourceRoom.maybeOf(context)?.beside ?? CrossAxisAlignment.center,
       );
     },
   );

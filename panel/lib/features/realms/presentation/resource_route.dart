@@ -42,11 +42,18 @@ class ResourcePage extends ConsumerWidget {
       (before, after) => _leaveWhenDeleted(context, ref, scope, before, after),
     );
     // Going to another resource keeps the route, and only changes what it opens.
-    return PageSwitch(
-      page: resourceId,
-      child: ResourceSurface(
-        scope: scope,
-        resource: skir.ResourceId(value: resourceId),
+    return XRayReplayDock(
+      scope: scope,
+      child: PageSwitch(
+        page: resourceId,
+        // The film stays dark while the page changes under it.
+        covers: ref.watch(
+          xRayReplayingProvider(scope).select((it) => it != null),
+        ),
+        child: ResourceSurface(
+          scope: scope,
+          resource: skir.ResourceId(value: resourceId),
+        ),
       ),
     );
   }
@@ -104,7 +111,7 @@ class ResourceSurface extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final layout = ref.watch(resourceSurfaceLayoutProvider(scope, resource));
     final routed = ref.watch(routedResourceProvider(scope)) == resource;
-    final active = routed && layout != null;
+    final active = routed && layout != null && !PageSwitch.leaves(context);
     final owner = ref.watch(followPaneProvider(scope).notifier);
     final pane = useMemoized(() => const Uuid().v4(), [
       scope,
@@ -166,6 +173,8 @@ class ResourceSurface extends HookConsumerWidget {
         pick,
       ) {
         if (pick == null ||
+            // Who looks back at a run is not taken away from it.
+            ref.read(xRayReplayingProvider(scope)) != null ||
             ref.read(chosenTargetProvider(scope))?.session != pick.player ||
             ref.read(followPaneProvider(scope)) != pane ||
             ref.read(routedResourceProvider(scope)) != resource) {
@@ -199,6 +208,10 @@ class ResourceSurface extends HookConsumerWidget {
     final creation = ref
         .watch(resourceCreationFieldsProvider(scope, resource))
         .firstOrNull;
+    // Nobody adds to what already happened.
+    final replays = ref.watch(
+      xRayReplayingProvider(scope).select((it) => it != null),
+    );
     final shelf = ref.watch(shelfOfProvider(scope, resource));
     final firstDay = workspace
         ? ref.watch(firstDayOfProvider(scope, resource))
@@ -255,7 +268,7 @@ class ResourceSurface extends HookConsumerWidget {
           child: _Carries(
             child: ManagedActionSet(
               shortcuts: [
-                if (creation != null)
+                if (creation != null && !replays)
                   ActionShortcut(
                     command: ItemCommands.create,
                     label: creation.label,
@@ -281,16 +294,19 @@ class ResourceSurface extends HookConsumerWidget {
                           children: [
                             Positioned.fill(child: content),
                             PageAction(
-                              child: Button(
-                                label: creation.label,
-                                busyLabel: "Creating",
-                                icon: const Icon(Icons.add_rounded),
-                                strength: ButtonStrength.solid,
-                                size: ButtonSize.large,
-                                command: ItemCommands.create,
-                                onPressed: () => ref.createSelectedResource(
-                                  context: context,
-                                  aim: creation.aim,
+                              child: _Away(
+                                away: replays,
+                                child: Button(
+                                  label: creation.label,
+                                  busyLabel: "Creating",
+                                  icon: const Icon(Icons.add_rounded),
+                                  strength: ButtonStrength.solid,
+                                  size: ButtonSize.large,
+                                  command: ItemCommands.create,
+                                  onPressed: () => ref.createSelectedResource(
+                                    context: context,
+                                    aim: creation.aim,
+                                  ),
                                 ),
                               ),
                             ),
@@ -308,6 +324,26 @@ class ResourceSurface extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Takes [child] out of the way for as long as it is of no use.
+class _Away extends StatelessWidget {
+  const _Away({required this.away, required this.child});
+
+  final bool away;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeInteraction(
+    excluding: away,
+    child: AnimatedOpacity(
+      opacity: away ? 0 : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      child: child,
+    ),
+  );
 }
 
 /// Tells the page when a person carries a resource, wherever they took it.
@@ -367,24 +403,26 @@ class _AbovePath extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: StepsAside(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.45],
-                  colors: [ground.withValues(alpha: 0), ground],
+          child: StaysAbove(
+            child: StepsAside(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.45],
+                    colors: [ground.withValues(alpha: 0), ground],
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  room.left,
-                  context.spacing.space2,
-                  room.right,
-                  room.bottom / 2,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    room.left,
+                    context.spacing.space2,
+                    room.right,
+                    room.bottom / 2,
+                  ),
+                  child: path,
                 ),
-                child: path,
               ),
             ),
           ),

@@ -49,6 +49,9 @@ class _GraphView extends HookConsumerWidget {
     final overview = graph.framing == GraphFraming.overview;
     // What floats over the graph comes in from the edge of the page.
     final edge = PageRoom.of(context);
+    // What lies over the bottom of the page hides what is there.
+    final covered = PageCover.heightOf(context);
+    final clear = Size(size.width, max(1, size.height - covered));
     final routes = useMemoized(GraphRoutes.new);
     final baseLayout = useMemoized(
       () => const GraphLayoutEngine().build(data: data, routes: routes),
@@ -58,12 +61,12 @@ class _GraphView extends HookConsumerWidget {
       null => Matrix4.translationValues(size.width / 2, size.height / 2, 0),
       final bounds when overview => GraphViewportController.framing(
         bounds,
-        size,
+        clear,
         smallest: Graph.kGraphReadableScale,
       ),
       _ => GraphViewportController.opening(
         [for (final placed in baseLayout.placementsById.values) placed.bounds],
-        size,
+        clear,
         edge: edge,
       ),
     };
@@ -82,7 +85,7 @@ class _GraphView extends HookConsumerWidget {
     });
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
-      initialTransform: useMemoized(() => left?.over(size) ?? opening()),
+      initialTransform: useMemoized(() => left?.over(clear) ?? opening()),
     )..still = MediaQuery.disableAnimationsOf(context);
     final interaction = useGraphInteractionController();
     final mode = ref.watch(currentInteractionModeProvider);
@@ -183,7 +186,7 @@ class _GraphView extends HookConsumerWidget {
     );
 
     void showAll() {
-      if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
+      if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, clear);
     }
 
     Rect? focusedBounds() {
@@ -207,15 +210,17 @@ class _GraphView extends HookConsumerWidget {
 
     final latestFocused = useRef(focusedBounds)..value = focusedBounds;
     final latestSize = useRef(size);
-    // Where a pointer is down.
-    final held = useRef<Offset?>(null);
+    final latestClear = useRef(clear)..value = clear;
+    // Where each hand presses the canvas now, which one on a trackpad does
+    // nowhere. Nothing is pulled away below a hand.
+    final hands = useRef(<int, Offset?>{});
     void followFocused() => WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       final focused = latestFocused.value();
       if (focused == null) return;
       overview
-          ? viewport.reveal(focused, latestSize.value)
-          : viewport.lookAt(focused.center, latestSize.value, animate: true);
+          ? viewport.reveal(focused, latestClear.value)
+          : viewport.lookAt(focused.center, latestClear.value, animate: true);
     });
 
     List<Rect> floating() => switch (boxOf(viewerKey)) {
@@ -230,11 +235,31 @@ class _GraphView extends HookConsumerWidget {
       ref,
       viewport,
       baseLayout,
-      latestSize,
+      latestClear,
       left,
       floating,
-      held,
+      hands,
     );
+    // The light of a replay never goes out of sight. When a hand was on the
+    // canvas, the next event comes into view again.
+    final here = graph.trail?.here;
+    useEffect(() {
+      if (here == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final bounds = baseLayout.placementsById[here]?.bounds;
+        if (!context.mounted || bounds == null || hands.value.isNotEmpty) {
+          return;
+        }
+        viewport
+          ..kept = null
+          ..reveal(
+            bounds,
+            latestClear.value,
+            animate: !MediaQuery.disableAnimationsOf(context),
+          );
+      });
+      return null;
+    }, [here, covered]);
     // Over the graph it shows by itself, as long as it is still there.
     bool showsDragged(Offset global) =>
         data.keyedElements.containsKey(
@@ -614,8 +639,8 @@ class _GraphView extends HookConsumerWidget {
       transformationController: viewport.transformation,
       onInteractionStart: (_) {
         viewport.hold();
-        pressed.value = held.value;
-        if (held.value case final at? when draws()) {
+        final at = pressed.value = hands.value.values.lastOrNull;
+        if (at != null && draws()) {
           boxStart.value = toScene(at);
         }
       },
@@ -725,7 +750,11 @@ class _GraphView extends HookConsumerWidget {
     void uses(PointerEvent event) =>
         byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
-      onPointerPanZoomStart: uses,
+      onPointerPanZoomStart: (start) {
+        uses(start);
+        hands.value[start.pointer] = null;
+      },
+      onPointerPanZoomEnd: (end) => hands.value.remove(end.pointer),
       onPointerHover: (hover) {
         uses(hover);
         pointAtLine(
@@ -735,7 +764,7 @@ class _GraphView extends HookConsumerWidget {
       },
       onPointerDown: (down) {
         uses(down);
-        held.value = down.position;
+        hands.value[down.pointer] = down.position;
         // What a press on the map just started goes on.
         if (viewport.kept != null) viewport.hold();
       },
@@ -752,9 +781,11 @@ class _GraphView extends HookConsumerWidget {
           box.value = Rect.fromPoints(start, at);
         }
       },
-      onPointerUp: (_) => held.value = null,
-      onPointerCancel: (_) =>
-          held.value = pressed.value = boxStart.value = box.value = null,
+      onPointerUp: (up) => hands.value.remove(up.pointer),
+      onPointerCancel: (cancel) {
+        hands.value.remove(cancel.pointer);
+        pressed.value = boxStart.value = box.value = null;
+      },
       child: canvas,
     );
     canvas = MovesByHand(
@@ -786,9 +817,20 @@ class _GraphView extends HookConsumerWidget {
       [viewport, editable, selected.length > 1, size.width],
     );
 
-    final worksWith = [
+    final noteSizes = useValueNotifier(const <GraphIdentifier, Size>{});
+    final noted = [
+      if (graph.noteOf case final noteOf? when !holds)
+        for (final id
+            in graph.trail?.elements.keys ?? const <GraphIdentifier>[])
+          if (layout.placementsById[id] case final placed?)
+            if (noteOf(context, id) != null) placed,
+    ];
+    List<Rect> worksWith() => [
       for (final id in holds ? interaction.movingIds : selected)
         ?baseLayout.placementsById[id]?.bounds,
+      for (final placed in noted)
+        if (noteSizes.value[placed.id] case final size?)
+          GraphTrailNotes.placeOf(placed, size),
     ];
     // What stands on the film is as dark as the film.
     final plain = Theme.of(context);
@@ -808,13 +850,16 @@ class _GraphView extends HookConsumerWidget {
     };
     Widget corner(Size area, Widget child) => GraphCorner(
       viewport: viewport,
-      size: size,
+      size: clear,
       area: Size(area.width + edge.left, area.height + edge.bottom),
       cards: worksWith,
       hand: holds ? interaction.hand : null,
+      sizes: noteSizes,
       child: Padding(
         padding: EdgeInsets.only(left: edge.left, bottom: edge.bottom),
-        child: Theme(data: onFilm, child: child),
+        child: StaysAbove(
+          child: Theme(data: onFilm, child: child),
+        ),
       ),
     );
 
@@ -846,7 +891,7 @@ class _GraphView extends HookConsumerWidget {
           if (chosen.isEmpty) return showAll();
           viewport.showAll(
             chosen.reduce((all, one) => all.expandToInclude(one)),
-            size,
+            clear,
           );
         },
         tidyUp: editable ? tidy : null,
@@ -887,6 +932,7 @@ class _GraphView extends HookConsumerWidget {
               layout: layout,
               viewport: viewport,
               noteOf: noteOf,
+              sizes: noteSizes,
             ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(
@@ -925,7 +971,7 @@ class _GraphView extends HookConsumerWidget {
             GraphMinimap(
               layout: layout,
               viewport: viewport,
-              size: size,
+              size: clear,
               hold: hold,
               above: overview ? 0 : GraphToolbar.height,
               trail: trail,
@@ -1202,7 +1248,7 @@ class _GraphView extends HookConsumerWidget {
     ObjectRef<Size> size,
     GraphCamera? left,
     List<Rect> Function() floating,
-    ObjectRef<Offset?> held,
+    ObjectRef<Map<int, Offset?>> hands,
   ) {
     // An element that somebody just made can be selected before it is here, but
     // comes shortly after. What comes later was made by somebody else.
@@ -1223,8 +1269,8 @@ class _GraphView extends HookConsumerWidget {
       // after this callback.
       final before = size.value;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        // A finger on the canvas has it for itself.
-        if (!context.mounted || held.value != null) return;
+        // A hand on the canvas has it for itself.
+        if (!context.mounted || hands.value.isNotEmpty) return;
         final id = chosen();
         if (id == null) return;
         final placed = latest.value.placementsById[id];

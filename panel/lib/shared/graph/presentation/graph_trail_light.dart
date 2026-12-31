@@ -34,18 +34,19 @@ class GraphTrailLight extends HookWidget {
     final provider = useSingleTickerProvider();
     final motion = useMemoized(() => GraphTrailMotion(provider), [provider]);
     useEffect(() => motion.dispose, [motion]);
-    useMemoized(() => motion.follow(trail, still: still), [
+    // What was replayed is no news once that is over.
+    final own = trail?.light == null ? trail : null;
+    useMemoized(() => motion.follow(own, still: still), [
       motion,
-      trail?.ways,
+      own?.ways,
       still,
     ]);
     if (trail == null || film == 0) return const SizedBox.expand();
     return IgnorePointer(
       child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _TrailPainter(
-            motion: motion,
+        child: _TrailLight(
+          _TrailPainter(
+            motion: trail.light ?? motion,
             moves: viewport.transformation,
             trail: trail,
             film: film,
@@ -57,16 +58,75 @@ class GraphTrailLight extends HookWidget {
   }
 }
 
-class _TrailPainter extends CustomPainter {
+/// Lets a [_TrailPainter] know how far the page is drawn while it arrives.
+class _TrailLight extends LeafRenderObjectWidget {
+  const _TrailLight(this.painter);
+
+  final _TrailPainter painter;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTrailLight(painter)..pageLight = .of(context);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderTrailLight)
+        ..painter = painter
+        ..pageLight = .of(context);
+}
+
+class _RenderTrailLight extends RenderBox with DrawsGround {
+  _RenderTrailLight(this._painter);
+
+  _TrailPainter _painter;
+  _TrailPainter get painter => _painter;
+  set painter(_TrailPainter value) {
+    final before = _painter;
+    if (attached) before.repaints.removeListener(markNeedsPaint);
+    _painter = value;
+    if (attached) value.repaints.addListener(markNeedsPaint);
+    if (value.differsFrom(before)) markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _painter.repaints.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _painter.repaints.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+    _painter.paint(context.canvas, size, drawing);
+    context.canvas.restore();
+  }
+}
+
+class _TrailPainter {
   _TrailPainter({
     required this.motion,
     required this.moves,
     required this.trail,
     required this.film,
     required this.layout,
-  }) : super(repaint: Listenable.merge([motion, moves]));
+  }) : repaints = Listenable.merge([motion, moves]);
 
-  final GraphTrailMotion motion;
+  final Listenable repaints;
+  final GraphTrailMoves motion;
   final ValueListenable<Matrix4> moves;
   final GraphTrail trail;
   final double film;
@@ -80,8 +140,7 @@ class _TrailPainter extends CustomPainter {
 
   double get _pixel => 1 / moves.value.getMaxScaleOnAxis();
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size, PageDrawing? drawing) {
     final seen = MatrixUtils.inverseTransformRect(
       moves.value,
       Offset.zero & size,
@@ -92,8 +151,22 @@ class _TrailPainter extends CustomPainter {
     for (final MapEntry(key: id, value: glow) in trail.elements.entries) {
       final placed = layout.placementsById[id];
       if (placed == null || !placed.bounds.overlaps(seen)) continue;
-      if (glow.steady > 0) _paintSteady(canvas, placed, glow);
-      if (glow.fresh > 0) _paintHappened(canvas, placed, glow);
+      // It lands as one with its element.
+      final whole = layout.carrierOf(placed)?.bounds ?? placed.bounds;
+      final landing = drawing == null
+          ? null
+          : Landing.at(
+              drawing.risenAt(
+                MatrixUtils.transformPoint(moves.value, whole.topLeft),
+              ),
+            );
+      final there = film * placed.presence * (landing?.shown ?? 1);
+      if (there == 0) continue;
+      canvas.save();
+      if (landing != null) canvas.transform(landing.onto(whole).storage);
+      if (glow.steady > 0) _paintSteady(canvas, placed, glow, there);
+      if (glow.fresh > 0) _paintHappened(canvas, placed, glow, there);
+      canvas.restore();
     }
     if (motion.moves) _paintTravels(canvas);
     canvas.restore();
@@ -109,9 +182,14 @@ class _TrailPainter extends CustomPainter {
 
   /// It is lit from behind for as long as it is so. The light only shines past
   /// it, so its words stay as they are.
-  void _paintSteady(Canvas canvas, GraphPlacedElement placed, GraphGlow glow) {
+  void _paintSteady(
+    Canvas canvas,
+    GraphPlacedElement placed,
+    GraphGlow glow,
+    double there,
+  ) {
     final shape = _shapeOf(placed);
-    final shows = film * placed.presence * glow.steady;
+    final shows = there * glow.steady;
     canvas
       ..save()
       ..clipPath(
@@ -146,6 +224,7 @@ class _TrailPainter extends CustomPainter {
     Canvas canvas,
     GraphPlacedElement placed,
     GraphGlow glow,
+    double there,
   ) {
     final since = motion.sinceArrival(placed.id);
     // The light has yet to get there.
@@ -157,7 +236,6 @@ class _TrailPainter extends CustomPainter {
             2.2,
           ).toDouble();
     final light = GraphFilm.lightOf(glow);
-    final there = film * placed.presence;
     if (flash > 0) {
       canvas.drawPath(
         _shapeOf(placed),
@@ -306,11 +384,7 @@ class _TrailPainter extends CustomPainter {
     );
   }
 
-  @override
-  bool? hitTest(Offset position) => false;
-
-  @override
-  bool shouldRepaint(_TrailPainter old) =>
+  bool differsFrom(_TrailPainter old) =>
       old.trail != trail ||
       old.film != film ||
       old.motion != motion ||

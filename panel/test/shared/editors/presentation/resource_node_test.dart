@@ -12,7 +12,7 @@ void main() {
     List<String> problems = const [],
     double height = 50,
     double width = 200,
-    String? fact = "You carry 25 coins",
+    String? summary = "You carry 25 coins",
     bool named = true,
     String icon = "material-symbols:category",
   }) => tester.pumpPanel(
@@ -26,14 +26,14 @@ void main() {
             width: width,
             height: height,
             child: ResourceNode(
-              appearance: skir.ResourceAppearance(
+              appearance: appearanceCalled(
                 label: name,
                 accent: const Color(0xff607d8b).toSkirColor(),
                 icon: skir.Icon.wrapIconify(icon),
+                kind: "Message",
               ),
-              kind: "Message",
               named: named,
-              fact: fact,
+              summary: summary,
               problems: [
                 for (final problem in problems)
                   PortablePresentationDiagnostic(
@@ -55,17 +55,16 @@ void main() {
     expect(panel.shows("You carry 25 coins"), isTrue);
   });
 
-  testWidgets("a card without a name shows its kind once, softer than a name", (
-    tester,
-  ) async {
+  testWidgets("a card never says one thing twice, and shows its kind softer "
+      "while it has no name", (tester) async {
     Color? colorOf(String words) =>
         tester.widget<Text>(find.text(words)).style?.color;
-    await show(tester, "message", fact: null);
-    expect(find.text("Message"), findsExactly(2));
+    await show(tester, "message", summary: "Message");
+    expect(find.text("Message"), findsOne);
 
-    await show(tester, "Quay", fact: null);
+    await show(tester, "Quay", summary: "Message");
     final name = colorOf("Quay");
-    await show(tester, "Message", named: false, fact: null);
+    await show(tester, "Message", named: false, summary: "Message");
 
     expect(find.text("Message"), findsOne);
     expect(colorOf("Message"), isNot(name));
@@ -127,7 +126,7 @@ void main() {
     await show(
       tester,
       name,
-      fact: "Nobody has lit that lamp since the storm took the last boat",
+      summary: "Nobody has lit that lamp since the storm took the last boat",
       width: 400,
       height: 150,
     );

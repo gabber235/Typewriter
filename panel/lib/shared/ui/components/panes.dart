@@ -265,24 +265,98 @@ class PagePane extends StatelessWidget {
       EdgeInsets.all(context.spacing.space2 + Pane.ringSize);
 
   @override
-  Widget build(BuildContext context) => Pane(
-    id: id,
-    primary: true,
-    borderRadius: context.shapes.largeBorderRadius,
-    margin: EdgeInsets.all(context.spacing.space2),
-    fills: fills,
-    // A page lies inside of the ring, so it turns the corner along with it.
-    child: ClipRRect(
-      clipBehavior: fills ? Clip.none : Clip.antiAlias,
-      borderRadius: BorderRadius.all(
-        context.shapes.largeRadius - const Radius.circular(Pane.ringSize),
+  Widget build(BuildContext context) {
+    final margin = context.spacing.space2;
+    final pane = Pane(
+      id: id,
+      primary: true,
+      borderRadius: context.shapes.largeBorderRadius,
+      margin: EdgeInsets.all(margin),
+      fills: fills,
+      // A page lies inside of the ring, so it turns the corner along with it.
+      child: ClipRRect(
+        clipBehavior: fills ? Clip.none : Clip.antiAlias,
+        borderRadius: BorderRadius.all(
+          context.shapes.largeRadius - const Radius.circular(Pane.ringSize),
+        ),
+        child: PageRoom(
+          room: fills ? roomOf(context) : EdgeInsets.zero,
+          child: child,
+        ),
       ),
-      child: PageRoom(
-        room: fills ? roomOf(context) : EdgeInsets.zero,
+    );
+    final cover = PageCover.maybeOf(context);
+    if (cover == null) return pane;
+    // Only a page that runs on to the edge can run on under the cover. Of any
+    // other the end would be out of reach.
+    return fills
+        ? PageCover(
+            height: max(0, cover.height - margin),
+            comes: cover.comes,
+            child: pane,
+          )
+        : AnimatedBuilder(
+            animation: cover.comes,
+            child: PageCover(
+              height: 0,
+              comes: kAlwaysCompleteAnimation,
+              child: pane,
+            ),
+            builder: (context, child) => Padding(
+              padding: EdgeInsets.only(
+                bottom: cover.height * cover.comes.value,
+              ),
+              child: child,
+            ),
+          );
+  }
+}
+
+/// What comes over the bottom of a page for a while, such as the bar of a
+/// replay. The page keeps its place and its size, so nothing a person reads
+/// moves. What floats at the bottom [StaysAbove] it.
+class PageCover extends InheritedWidget {
+  const PageCover({
+    required this.height,
+    required this.comes,
+    required super.child,
+    super.key,
+  });
+
+  /// How much of the page it covers once it is there.
+  final double height;
+
+  /// How much of it is there, from 0 to 1.
+  final Animation<double> comes;
+
+  static PageCover? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageCover>();
+
+  static double heightOf(BuildContext context) => maybeOf(context)?.height ?? 0;
+
+  @override
+  bool updateShouldNotify(PageCover oldWidget) =>
+      height != oldWidget.height || comes != oldWidget.comes;
+}
+
+/// Moves what floats at the bottom of a page out of the way of a [PageCover].
+class StaysAbove extends StatelessWidget {
+  const StaysAbove({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (PageCover.maybeOf(context)) {
+    PageCover(:final height, :final comes) => AnimatedBuilder(
+      animation: comes,
+      child: child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, -height * comes.value),
         child: child,
       ),
     ),
-  );
+    null => child,
+  };
 }
 
 /// How far what floats on a page, such as its main action, has to come in from

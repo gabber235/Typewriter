@@ -8,6 +8,7 @@ import com.typewritermc.engine.values.protagonist
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Emitter
+import com.typewritermc.events.Event
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Output
 import com.typewritermc.events.RecordScope
@@ -370,7 +371,9 @@ internal class GoingOn(
     private fun Context.seeded(): Context {
         if (get(ChainSeed::class) != null) return this
         val occurrence = checkNotNull(get(OccurrenceId::class)) { "A chain begins with something that happened." }
-        return with(ChainSeed.of(occurrence, step.resource, step.subject))
+        val seeded = with(ChainSeed.of(occurrence, step.resource, step.subject))
+        val event = all.firstNotNullOfOrNull { it as? Event } ?: return seeded
+        return seeded.with(event.beginsAt(step.resource))
     }
 
     /** This way out as the entry gives it to [player], with chances of their own when the chain ran for somebody else. */

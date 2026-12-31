@@ -180,7 +180,8 @@ internal class FormulaRoutes(
         }
 }
 
-private fun IllegalArgumentException.diagnostic(code: String) =
+/** What a caller reads about a request this refuses. */
+internal fun IllegalArgumentException.diagnostic(code: String) =
     AuthoringDiagnostic(code = code, message = message ?: "The request is invalid.", resource = null, path = null)
 
 private fun com.typewritermc.formula.check.FormulaCompletion.toSkir() =

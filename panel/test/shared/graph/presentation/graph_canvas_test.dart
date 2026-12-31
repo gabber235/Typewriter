@@ -479,6 +479,26 @@ void main() {
       await panel.settle();
     });
 
+    testWidgets("leaves the canvas to a hand on a trackpad, which presses "
+        "nothing", (tester) async {
+      final panel = await pumpRoom(tester, [graphNode("a")]);
+      await panel.graph.bring("a", const Offset(-30, 200));
+      final at = room(tester).topLeft + const Offset(400, 60);
+      final hand = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+      await hand.panZoomStart(at);
+      await hand.panZoomUpdate(at, pan: const Offset(0, 60));
+      await tester.pump(const Duration(milliseconds: 16));
+      final resting = panel.graph.rectOf("a");
+      expect(resting.left, lessThan(room(tester).left));
+
+      await select(panel, "a");
+      expect(panel.graph.rectOf("a"), resting);
+
+      await hand.panZoomEnd();
+      await panel.settle();
+      expect(selected(panel), {"a"});
+    });
+
     testWidgets("that is larger than the room shows where its name is", (
       tester,
     ) async {

@@ -11,6 +11,7 @@ part "authoring_link_staging.dart";
 part "authoring_expectations.dart";
 part "resource_counterpart_catalog.dart";
 part "authoring_defaults.dart";
+part "closed_values.dart";
 
 /// An atomic pair of saved facts and the working overlay sent for preparation.
 @freezed
@@ -68,6 +69,15 @@ final class RealmEditModel
       );
     }
     final conflicts = onto.facts.conflicts(edit.request.expectations);
+    if (edit.withoutClosedValues(conflicts, onto) case final left?) {
+      return left.request.intents.isEmpty
+          ? EditReplay(
+              kind: EditReplayKind.satisfied,
+              observation: onto,
+              edit: left,
+            )
+          : replay(onto, left);
+    }
     try {
       for (final intent in edit.request.intents) {
         if (branch._replay(intent) case final failure?) {

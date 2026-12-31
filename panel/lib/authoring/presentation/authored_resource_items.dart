@@ -273,8 +273,9 @@ class _AuthoredResourcesLayoutState
     final onCanvas = widget.view.layout == PortableResourcesLayoutKind.graph;
     final onTimeline =
         widget.view.layout == PortableResourcesLayoutKind.timeline;
+    // It changes with every step of a player, so only what shows it listens.
     final xray = page != null && (onCanvas || onTimeline)
-        ? ref.watch(pageXRayProvider(widget.authoringScope, page))
+        ? pageXRayProvider(widget.authoringScope, page)
         : null;
     final problems = onCanvas
         ? ref.watch(realmProblemsProvider(widget.authoringScope))
@@ -298,10 +299,19 @@ class _AuthoredResourcesLayoutState
           ),
           _ => null,
         },
-        trail: xray?.trail(edges),
-        noteOf: xray == null
+        lights: xray == null
             ? null
-            : (context, member) => _noteOf(xray, member),
+            : (graph) => Consumer(
+                builder: (context, ref, _) {
+                  final seen = ref.watch(xray);
+                  return graph(
+                    seen?.trail(edges),
+                    seen == null
+                        ? null
+                        : (context, member) => _noteOf(seen, member),
+                  );
+                },
+              ),
         problems: problems.of,
       ),
       child: ResourceOperationSurface(
@@ -317,14 +327,25 @@ class _AuthoredResourcesLayoutState
               ),
           ],
           child: SelectionOperationShortcuts(
-            child: XRayKeyed(
-              xray: onCanvas ? xray : null,
-              onClear: () => clearPageXRay(ref, widget.authoringScope, page!),
-              child: TimelinePlays(
-                playhead: xray?.playhead,
+            child: switch (xray) {
+              final xray? => Consumer(
                 child: widget.child,
+                builder: (context, ref, child) {
+                  final seen = ref.watch(xray);
+                  return XRayKeyed(
+                    // The bar of a replay takes its place.
+                    xray: onCanvas && seen?.replay == null ? seen : null,
+                    onClear: () =>
+                        clearPageXRay(ref, widget.authoringScope, page!),
+                    child: TimelinePlays(
+                      playhead: seen?.playhead,
+                      child: child!,
+                    ),
+                  );
+                },
               ),
-            ),
+              null => widget.child,
+            },
           ),
         ),
       ),
@@ -350,15 +371,18 @@ class _AuthoredResourcesLayoutState
         .value
         ?.relations;
     return XRayNote(
-      name: _nameOf(member),
       state: state,
       visits: visits,
+      nameOf: _nameOf,
       pageOf: (entry) => switch (relations?.ownerOf(entry)) {
         final page? => _nameOf(page),
         null => null,
       },
       onGo: (entry) => _scope.openResource?.call(entry),
       onClear: _clear,
+      onReplay: (trigger) => ref
+          .read(xRayReplayingProvider(widget.authoringScope).notifier)
+          .open(trigger, still: MediaQuery.disableAnimationsOf(context)),
     );
   }
 
@@ -386,7 +410,7 @@ class _AuthoredResourcesScope extends InheritedWidget {
   final String? Function(skir.ResourceId resource) nameOf;
   final RealmProblems problems;
   final PortableGraphCompanion Function(List<PortableResourceEdge> edges) graph;
-  final PageXRay? xray;
+  final PageXRayProvider? xray;
 
   static AuthoredResourcesContext? of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
@@ -405,12 +429,20 @@ class _AuthoredResourcesScope extends InheritedWidget {
   }) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>();
-    return XRayLayer(
-      xray: scope?.xray,
-      entry: id,
-      nameOf: scope?.nameOf ?? (_) => null,
-      problems: scope?.problems.of[id] ?? const [],
+    if (scope == null) return child;
+    return Consumer(
       child: child,
+      builder: (context, ref, child) => XRayLayer(
+        scope: scope.resources.authoringScope,
+        xray: switch (scope.xray) {
+          final xray? => ref.watch(xray),
+          null => null,
+        },
+        entry: id,
+        nameOf: scope.nameOf,
+        problems: scope.problems.of[id] ?? const [],
+        child: child!,
+      ),
     );
   }
 

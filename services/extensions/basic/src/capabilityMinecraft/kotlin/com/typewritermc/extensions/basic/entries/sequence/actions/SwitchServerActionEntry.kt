@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.complete
@@ -8,6 +9,7 @@ import com.typewritermc.engine.events.refuse
 import com.typewritermc.engine.minecraft.player.CanSwitchServer
 import com.typewritermc.engine.minecraft.player.ServerName
 import com.typewritermc.engine.minecraft.player.SwitchResult
+import com.typewritermc.engine.minecraft.player.text
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
@@ -15,6 +17,9 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -53,3 +58,7 @@ suspend fun Triggered<SwitchServerActionEntry>.switch(player: CanSwitchServer) =
         SwitchResult.Requested -> complete()
         is SwitchResult.Refused -> refuse(result.message)
     }
+
+object SwitchServerActionEntryAbout : Authoring {
+    val about = SwitchServerActionEntryDefinition.about { summary(server.input.written { it.text }) }
+}
