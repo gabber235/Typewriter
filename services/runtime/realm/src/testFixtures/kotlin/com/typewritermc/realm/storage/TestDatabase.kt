@@ -1,11 +1,12 @@
 package com.typewritermc.realm.storage
 
 import com.surrealdb.Surreal
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.EndStarts
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WaitingStart
-import com.typewritermc.stored.WaitingStarts
-import com.typewritermc.stored.waitingStarts
-import skirout.editor.v1.type_catalog.DataValue
+import com.typewritermc.stored.WriteRun
+import io.kotest.matchers.shouldBe
 import java.time.Clock
 import java.time.InstantSource
 import java.time.ZoneOffset
@@ -44,8 +45,11 @@ internal suspend fun storedDatabase(
     }
 }
 
-/** The links of events of nobody that wait until a server starts them. */
-internal fun StoredRepository.waiting(codec: StoredCodec): List<WaitingStart> {
-    val row = get(codec.wire(waitingStarts().place).address()) ?: return emptyList()
-    return (codec.record(DataValue.serializer.fromJson(row)) as WaitingStarts).starts
+/** Starts the links of all [waiting] events, as a server that is on does, and gives which those were. */
+internal suspend fun StoredRepository.startLinks(codec: StoredCodec): List<WaitingStart> {
+    val starts = waiting(codec)
+    val call = codec.encode(EndStarts(starts.map { it.id }))
+    val submission = StoredSubmission("server", prefix("server") + 1)
+    StoredWriter(this).submit(submission, publication(), emptyMap()) { execute(codec, call, WriteRun.first()) } shouldBe Committed
+    return starts
 }

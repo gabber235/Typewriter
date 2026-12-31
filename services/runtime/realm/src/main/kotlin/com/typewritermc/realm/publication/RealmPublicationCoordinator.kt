@@ -64,6 +64,7 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.PublicationId
 import java.time.Clock
 import java.util.UUID
+import java.util.logging.Logger
 
 sealed interface PublicationResult {
     data object Publishing : PublicationResult
@@ -103,7 +104,8 @@ interface PublicationAttemptStore {
 
     /**
      * Selects [result], storing the record each of its [roots] was compiled from. Only the [deadlines] subscriptions wait
-     * for stored values or follow a schedule from then on, so it fails while any other one still has to finish.
+     * for stored values or follow a schedule from then on. It fails while any other one still waits for a value. What
+     * another one runs for its schedule goes with it, and whoever is still working on that can no longer complete it.
      */
     suspend fun install(
         result: PublishedContent,
@@ -331,7 +333,7 @@ internal class RealmPublicationCoordinator(
                             }
                         }
                     }
-                val next = Prepared(captured, inputs, baseline, successful, status, revision, waiting.kept)
+                val next = Prepared(captured, inputs, baseline, successful, status, revision, waiting)
                 synchronized(lock) {
                     acceptance.withCurrent { current ->
                         if (!closed && current === captured.root && engine.compatible(inputs) && invalidationRevision == revision) {
@@ -414,19 +416,25 @@ internal class RealmPublicationCoordinator(
             announce(PublicationState.COMPILING)
             val content = artifacts.store(id, catalog, inputs.token.value, frozen.candidate.artifacts)
             attempts.phase(id, PublicationState.ACTIVATING)
-            synchronized(lock) {
-                releasing = frozen.copy(phase = PublicationActivationPhase.ACTIVATING)
-                prepared?.let(::updateForPrepared)
-            }
-            announce(PublicationState.ACTIVATING)
-            installed =
-                engine.activate(inputs) {
-                    attempts.install(content, frozen.candidate.publishedRoots(), frozen.candidate.deadlines)
-                    true
+            val kept = frozen.candidate.deadlines.kept
+            val findings =
+                deadlines.holding(kept) {
+                    synchronized(lock) {
+                        releasing = frozen.copy(phase = PublicationActivationPhase.ACTIVATING)
+                        prepared?.let(::updateForPrepared)
+                    }
+                    announce(PublicationState.ACTIVATING)
+                    deadlines.awaitMoments(frozen.candidate.deadlines)
+                    frozen.candidate.deadlines.stillWaiting().ifEmpty {
+                        installed =
+                            engine.activate(inputs) {
+                                attempts.install(content, frozen.candidate.publishedRoots(), kept)
+                                true
+                            }
+                        if (installed) emptyList() else listOf(ENGINE_INPUTS_CHANGED)
+                    }
                 }
             if (!installed) {
-                val findings =
-                    listOf(publicationDiagnostic("engine_inputs_changed", "Engine requirements changed. Review saved content again."))
                 attempts.blocked(id, findings)
                 announce(PublicationState.BlockedWrapper(findings))
                 return PublicationResult.Blocked(findings.map { it.blocker(evidence = null) }.blockers())
@@ -536,7 +544,7 @@ internal class RealmPublicationCoordinator(
         val artifacts: List<CompiledArtifact>,
         val status: PublicationStatus,
         val revision: Long,
-        val deadlines: Set<String>,
+        val deadlines: DeadlineAssessment,
     ) {
         /** Each compiled root with the saved record it was compiled from. */
         fun publishedRoots() = artifacts.map { PublishedRoot(root = it.root, record = lease.root.resources.getValue(it.root.resource)) }
@@ -557,6 +565,11 @@ private fun List<PublishedRoot>.records(): (CompilationRoot) -> AuthoringRecord 
     val records = associate { it.root to it.record }
     return { root -> checkNotNull(records[root]) { "The selected publication holds no record for ${root.resource.value}" } }
 }
+
+private val ENGINE_INPUTS_CHANGED =
+    publicationDiagnostic("engine_inputs_changed", "Engine requirements changed. Review saved content again.")
+
+private val log: Logger = Logger.getLogger(RealmPublicationCoordinator::class.java.name)
 
 private fun nextViewId() = PublicationViewId(value = UUID.randomUUID().toString())
 
@@ -618,29 +631,34 @@ internal class SurrealPublicationAttemptStore(
         deadlines: Set<String>,
     ) {
         require(roots.map { it.root } == result.outputs.map { it.reference.root }) { "Each published root needs its record." }
-        database.inTransaction { transaction ->
-            transaction.query("UPDATE publication_attempt SET selected = false WHERE selected = true;").take(0)
-            val installed =
-                transaction
-                    .query(
-                        "UPDATE ONLY \$attempt SET state = 'complete', selected = true, result = \$result, roots = \$roots, " +
-                            "updated_at = time::now() " +
-                            "WHERE state = 'activating' RETURN VALUE id;",
-                        mapOf(
-                            "attempt" to RecordId("publication_attempt", result.publication.value),
-                            "result" to encodeSkir(PublishedContent.serializer, result),
-                            "roots" to encodeSkir(Serializers.list(PublishedRoot.serializer), roots),
-                        ),
-                    ).take(0)
-            check(!installed.isNone && !installed.isNull) { "Publication was not ready for installation" }
-            val waiting = transaction.waiting(DeadlineSubscription.PREFIX).keys - deadlines
-            check(waiting.isEmpty()) { "Stored values started waiting for an event this publication no longer has" }
-            val running = transaction.running(CalendarSubscription.PREFIX).keys - deadlines
-            check(running.isEmpty()) { "An event that this publication no longer has started running" }
-            for (prefix in listOf(DeadlineSubscription.PREFIX, CalendarSubscription.PREFIX)) {
-                transaction.forgetDeadlines(prefix, kept = deadlines)
+        val unfinished =
+            database.inTransaction { transaction ->
+                transaction.query("UPDATE publication_attempt SET selected = false WHERE selected = true;").take(0)
+                val installed =
+                    transaction
+                        .query(
+                            "UPDATE ONLY \$attempt SET state = 'complete', selected = true, result = \$result, roots = \$roots, " +
+                                "updated_at = time::now() " +
+                                "WHERE state = 'activating' RETURN VALUE id;",
+                            mapOf(
+                                "attempt" to RecordId("publication_attempt", result.publication.value),
+                                "result" to encodeSkir(PublishedContent.serializer, result),
+                                "roots" to encodeSkir(Serializers.list(PublishedRoot.serializer), roots),
+                            ),
+                        ).take(0)
+                check(!installed.isNone && !installed.isNull) { "Publication was not ready for installation" }
+                val waiting = transaction.waiting(DeadlineSubscription.PREFIX).keys - deadlines
+                check(waiting.isEmpty()) { "Stored values started waiting for an event this publication no longer has" }
+                val running = transaction.running(CalendarSubscription.PREFIX).keys - deadlines
+                for (prefix in listOf(DeadlineSubscription.PREFIX, CalendarSubscription.PREFIX)) {
+                    transaction.forgetDeadlines(prefix, kept = deadlines)
+                }
+                transaction.selectStoredPublication(result.publication.value, clock.instant())
+                running
             }
-            transaction.selectStoredPublication(result.publication.value, clock.instant())
+        for (subscription in unfinished) {
+            val event = CalendarSubscription.decode(subscription).entry.resource
+            log.warning("The event ${event.value} was removed before a moment that it ran was done, so that moment changed nothing")
         }
     }
 

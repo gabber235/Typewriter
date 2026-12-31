@@ -209,7 +209,7 @@ pub fn run(ctx: &Context) -> Result<()> {
     // Asked again after letting go, for a wish whose runner found this one still there.
     while next(&folder)?.is_some() && lock::try_lock(&one, &path)? {
         while let Some(wish) = next(&folder)? {
-            let log = File::create(folder.join("spare.log"))?;
+            let log = unit_tests::log(&folder.join("spare.log"))?;
             if let Err(error) = checkout(ctx, &folder)
                 .and_then(|at| serve(&at, &wish, &mut OnMachine::new(&at, &folder, &wish, &log)))
             {

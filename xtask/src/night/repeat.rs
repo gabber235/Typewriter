@@ -1,7 +1,7 @@
 //! `cargo xtask test --night <date>/<n>`: what a night found broken, on the files as they are here.
 
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs;
 
 use anyhow::{Context as _, Result, bail};
 
@@ -69,7 +69,7 @@ fn units(ctx: &Context, part: Part, incident: &Incident) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
     let path = logs.join("test.log");
-    let report = unit_tests::run(ctx, &request, &File::create(&path)?, &|command| {
+    let report = unit_tests::run(ctx, &request, &unit_tests::log(&path)?, &|command| {
         Group::spawn(command)?.wait(None)
     })?;
     turn.record_outcome(report.trouble.is_none());
