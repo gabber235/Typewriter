@@ -417,6 +417,80 @@ void main() {
     }
   });
 
+  testWidgets("a card that arrives while a finger moves the canvas leaves the "
+      "canvas to the finger", (tester) async {
+    final elements = ValueNotifier([graphNode("a")]);
+    final height = ValueNotifier(600.0);
+    addTearDown(elements.dispose);
+    addTearDown(height.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        ListenableBuilder(
+          listenable: Listenable.merge([elements, height]),
+          builder: (context, _) => SizedBox(
+            width: 800,
+            height: height.value,
+            child: Graph(
+              data: GraphData(
+                cellSize: 50,
+                elements: elements.value,
+                edges: const [],
+              ),
+              selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.settle();
+    final graph = tester.getRect(find.byType(Graph));
+    var at = graph.topLeft + const Offset(300, 60);
+    final finger = await tester.startGesture(at);
+    Future<void> move(Offset by) async {
+      at += by;
+      await finger.moveBy(by);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    await move(const Offset(60, 0));
+    await move(const Offset(6, 0));
+    Offset grip() => panel.graph.rectOf("a").center - at;
+    final held = grip();
+
+    // It sticks out below, so it would be brought into view.
+    final row = (graph.bottom - panel.graph.rectOf("a").top) ~/ 50;
+    elements.value = [...elements.value, graphNode("new", y: row)];
+    panel.container.read(selectionProvider.notifier).selectAll([
+      GraphSelectableIdentifier(id: "new"),
+    ]);
+    await tester.pump();
+    expect(
+      panel.graph.rectOf("new").bottom,
+      greaterThan(graph.bottom),
+      reason: "it has to stick out for this test to say anything",
+    );
+
+    final slipped = <double>[];
+    for (var step = 0; step < 20; step++) {
+      await move(const Offset(6, 0));
+      slipped.add((grip() - held).distance);
+    }
+
+    // What opens below takes room. The graph keeps its own middle in the middle
+    // of the window, so nothing moves on the screen.
+    height.value = 500;
+    await panel.settle();
+    slipped.add((grip() - held).distance);
+    await finger.up();
+
+    expect(
+      slipped,
+      everyElement(lessThan(1)),
+      reason: "$slipped: each step of the finger, then the smaller room",
+    );
+  });
+
   group("lines", () {
     testWidgets("can only be drawn from a new card once it stands", (
       tester,
