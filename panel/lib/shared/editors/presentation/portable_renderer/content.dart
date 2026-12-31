@@ -770,7 +770,8 @@ extension _PortableParagraphRendering on TextSpan {
 }
 
 /// Ends a text in a short space after the last line that fits completely,
-/// instead of cutting through the next one. Large text sizes come here first.
+/// instead of cutting through the next one, and leaves it out where not even
+/// one line fits. Large text sizes come here first.
 class _WholeLines extends SingleChildRenderObjectWidget {
   const _WholeLines({required this.most, required super.child});
 
@@ -792,6 +793,7 @@ class _RenderWholeLines extends RenderProxyBox {
   _RenderWholeLines(this._most);
 
   int? _most;
+  bool _leftOut = false;
 
   void allow(int? most) {
     if (most == _most) return;
@@ -820,15 +822,24 @@ class _RenderWholeLines extends RenderProxyBox {
   @override
   void performLayout() {
     if (child == null) return super.performLayout();
+    _leftOut = false;
     _layOutWith(_textIn(child), _most);
     final text = _textIn(child);
-    if (text == null || !text.softWrap) return;
+    if (text == null) return;
     final room = text.constraints.maxHeight + 0.5;
     if (!room.isFinite || text.textSize.height <= room) return;
     _layOutWith(text, 1);
     final line = text.textSize.height;
     if (line <= 0) return;
     _layOutWith(text, max(1, room ~/ line));
+    if (room >= line) return;
+    _leftOut = true;
+    size = constraints.constrain(Size(size.width, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_leftOut) super.paint(context, offset);
   }
 }
 

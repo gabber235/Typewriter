@@ -29,7 +29,7 @@ abstract class AuthoringSearchResultPayload
 
   /// The resource's name from its declared display.
   String get title =>
-      document.catalog.appearanceOf(document.resource(id)!).label;
+      document.catalog.appearanceOf(document.resource(id)!).name;
 
   /// Leaves out [document], which every row of a list holds. A failure report
   /// writes out all rows, so with it one report took gigabytes.

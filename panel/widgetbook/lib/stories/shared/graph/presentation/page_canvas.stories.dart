@@ -142,6 +142,32 @@ Widget entriesWithProblemsUseCase(BuildContext context) {
   );
 }
 
+/// The panel has nothing for these types: the shape, the price and the sign
+/// post all come from the extension.
+@widgetbook.UseCase(
+  name: "Cards an extension makes",
+  type: ResourceCardFrame,
+  path: _path,
+)
+Widget cardsOfAnExtensionUseCase(BuildContext context) {
+  final content = ExampleRealm.conformance.content;
+  final page = content.named
+      .firstWhere((it) => it.$1.endsWith(": Everything the extension adds"))
+      .$2;
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(definitions: ExampleRealm.conformance),
+    ],
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        content.document.open(page),
+      ),
+    ),
+  );
+}
+
 /// Everything a player can do on this page happens with a button below it, and
 /// the time runs on. What is so now is lit. What happened keeps an outline.
 @widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)

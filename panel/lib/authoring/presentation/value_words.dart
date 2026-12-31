@@ -88,6 +88,6 @@ extension FieldTypeIn on AuthoringDocument {
 
 extension ResourceWords on skir.ResourceId {
   String label(AuthoringDocument document) =>
-      resourceAppearanceIn(document.catalog, document, this)?.label ??
+      resourceAppearanceIn(document.catalog, document, this)?.name ??
       "Removed resource";
 }

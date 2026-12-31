@@ -308,6 +308,21 @@ final class CheckedEditorCatalog {
           material: _checkInheritableLayout(material),
       };
 
+  /// Every card of a page asks for its pieces each time it is built, and the
+  /// answer only depends on this catalog.
+  final Map<
+    (skir.TypeSelection, skir.PresentationPartId, skir.PresentationRole),
+    EditorPartValue
+  >
+  _partValues = {};
+  final Map<
+    (skir.TypeSelection, skir.PresentationPartId, skir.PresentationRole),
+    EditorPartPresentationSelection
+  >
+  _parts = {};
+  final Map<(skir.TypeSelection, skir.PresentationId), bool> _piecesChanged =
+      {};
+
   late final Map<skir.PresentationMaterial, List<_CheckedFieldPresentation>>
   _fieldPresentationIndex =
       _base?._fieldPresentationIndex ??

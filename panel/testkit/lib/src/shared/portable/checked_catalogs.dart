@@ -48,6 +48,7 @@ repeatedParameterCatalog({required bool repeated}) {
   final second = skir.PresentationId(namespace: "test", name: "second");
   final descriptors = [
     skir.PresentationDescriptor(
+      pieces: false,
       id: first,
       owner: skir.DeclarationOwner.defaultInstance,
       target: firstTarget,
@@ -55,6 +56,7 @@ repeatedParameterCatalog({required bool repeated}) {
       priority: repeated ? 1 : 100,
     ),
     skir.PresentationDescriptor(
+      pieces: false,
       id: second,
       owner: skir.DeclarationOwner.defaultInstance,
       target: secondTarget,
@@ -231,6 +233,7 @@ inheritedPresentationCatalog() {
     types: [rootType, baseType, markerType],
     presentations: [
       skir.PresentationDescriptor(
+        pieces: false,
         id: rootPresentation,
         owner: skir.DeclarationOwner.defaultInstance,
         target: rootTarget,
@@ -238,6 +241,7 @@ inheritedPresentationCatalog() {
         priority: 1,
       ),
       skir.PresentationDescriptor(
+        pieces: false,
         id: basePresentation,
         owner: skir.DeclarationOwner.defaultInstance,
         target: baseTarget,
@@ -245,6 +249,7 @@ inheritedPresentationCatalog() {
         priority: 100,
       ),
       skir.PresentationDescriptor(
+        pieces: false,
         id: recordPresentation,
         owner: skir.DeclarationOwner.defaultInstance,
         target: recordTarget,

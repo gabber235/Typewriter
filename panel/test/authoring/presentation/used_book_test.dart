@@ -41,7 +41,7 @@ void main() {
     final panel = await show(tester, gate.book, openResource: opened.add);
 
     expect(find.text("Uses (2)"), findsOneWidget);
-    await panel.field("width of north").enter("12");
+    await panel.field("Width of North").enter("12");
     await panel.eventually(
       () => expect(
         panel.working.filledBy(gate.use("north"), gate.width)?.authoredString,
@@ -50,7 +50,7 @@ void main() {
     );
     expect(panel.working.filledBy(gate.use("south"), gate.width), isNull);
 
-    await panel.tapOn(find.text("south"));
+    await panel.tapOn(find.text("South"));
     expect(opened, [gate.use("south")]);
   });
 
@@ -101,7 +101,7 @@ void main() {
         .requireAccepted();
     await panel.settle();
 
-    await panel.field("width of north").enter("5");
+    await panel.field("Width of North").enter("5");
     await panel.eventually(
       () => expect(
         workspace.state.groups.values.map((group) => group.phase),
@@ -143,7 +143,7 @@ void main() {
     expect(find.text("3"), findsOneWidget);
 
     await panel.tapOn(find.text("The book itself"));
-    await panel.tapOn(find.text("north").last);
+    await panel.tapOn(find.text("North").last);
 
     expect(find.text("9"), findsOneWidget);
     expect(find.text("3"), findsNothing);

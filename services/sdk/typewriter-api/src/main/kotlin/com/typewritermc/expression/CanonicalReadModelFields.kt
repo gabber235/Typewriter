@@ -25,7 +25,11 @@ val <M : MissingPolicy> Expr<out TypeDisplay, M>.icon: Expr<Icon, M> get() = rea
 @get:JvmName("typeDisplayColor")
 val <M : MissingPolicy> Expr<out TypeDisplay, M>.color: Expr<Color, M> get() = readField("color")
 
-/** The evaluated label of a resource. */
+/** What people read as the name of a resource: "In the harbour" for `in_the_harbour`. */
+@get:JvmName("resourceAppearanceName")
+val <M : MissingPolicy> Expr<out ResourceAppearance, M>.name: Expr<String, M> get() = readField("name")
+
+/** Exactly what a resource is called, for where that is edited or compared. Show its [name] to people. */
 @get:JvmName("resourceAppearanceLabel")
 val <M : MissingPolicy> Expr<out ResourceAppearance, M>.label: Expr<String, M> get() = readField("label")
 
@@ -34,6 +38,10 @@ val <M : MissingPolicy> Expr<out ResourceAppearance, M>.accent: Expr<Color, M> g
 
 @get:JvmName("resourceAppearanceIcon")
 val <M : MissingPolicy> Expr<out ResourceAppearance, M>.icon: Expr<Icon, M> get() = readField("icon")
+
+/** What a resource is called by its type, such as the event that an entry about events is for. */
+@get:JvmName("resourceAppearanceKind")
+val <M : MissingPolicy> Expr<out ResourceAppearance, M>.kind: Expr<String, M> get() = readField("kind")
 
 @Suppress("UNCHECKED_CAST")
 private fun <V, M : MissingPolicy> Expr<*, M>.readField(key: String): Expr<V, M> = field<V>(key) as Expr<V, M>

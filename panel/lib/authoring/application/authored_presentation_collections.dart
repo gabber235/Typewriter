@@ -170,7 +170,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
         PortableCollectionRowProjection(
           resource: resource,
           configuration: record.configuration,
-          label: checked.appearanceOf(record).label,
+          label: checked.appearanceOf(record).name,
           row: row,
           key: key.value,
           canonicalKey: canonicalAuthoredValue(key.value),

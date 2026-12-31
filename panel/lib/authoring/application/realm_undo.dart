@@ -329,7 +329,7 @@ extension SavedPlaceMessaging on skir.ValueLocation {
     final record = document.resource(resource);
     final name = record == null
         ? "a removed resource"
-        : document.catalog.appearanceOf(record).label;
+        : document.catalog.appearanceOf(record).name;
     final field = path.segments
         .whereType<skir.PathSegment_fieldWrapper>()
         .lastOrNull

@@ -152,7 +152,9 @@ internal class PresentationMaterialCollector(
                             partOwnerCompatible = { key ->
                                 val owner = key.owner
                                 val actual = (subject as? TypeTemplate.NamedWrapper)?.value?.definition
-                                actual != null && definitions[owner]?.representation is RepresentationTemplate.RecordWrapper &&
+                                val named =
+                                    owner == ANY_RESOURCE || definitions[owner]?.representation is RepresentationTemplate.RecordWrapper
+                                actual != null && named &&
                                     catalog.isNominalSubtype(actual, owner)
                             },
                         ) { field ->

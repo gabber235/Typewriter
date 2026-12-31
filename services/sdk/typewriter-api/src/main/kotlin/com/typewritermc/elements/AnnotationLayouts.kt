@@ -1,10 +1,12 @@
 package com.typewritermc.elements
 
 import com.typewritermc.expression.literal
+import com.typewritermc.presentation.ColorWash
 import com.typewritermc.presentation.ContainerStyle
 import com.typewritermc.presentation.DisplayDelay
 import com.typewritermc.presentation.FontWeight
 import com.typewritermc.presentation.Layout
+import com.typewritermc.presentation.PaperSheet
 import com.typewritermc.presentation.PresentationColor
 import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.PresentationShadow
@@ -22,7 +24,6 @@ import com.typewritermc.presentation.themeColor
 import com.typewritermc.presentation.transition
 import com.typewritermc.presentation.withAlpha
 import com.typewritermc.types.Color
-import skirout.editor.v1.presentation.PresentationContainerShape
 import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationThemeColor.ON_SURFACE
@@ -41,7 +42,7 @@ fun Layout.tintedGround(
         ContainerStyle(
             background = tint,
             foreground = tint.on(),
-            shape = PresentationContainerShape.WASH,
+            shape = ColorWash,
             transition = stateTransition(transition(DisplayDelay(160))),
         ),
     ) {
@@ -58,7 +59,7 @@ fun Layout.paperSheet(
         ContainerStyle(
             background = brightnessColor(light = accent.withAlpha(0.22), dark = accent.withAlpha(0.17)).over(ambientBackground()),
             foreground = themeColor(ON_SURFACE),
-            shape = PresentationContainerShape.SHEET,
+            shape = PaperSheet,
             shadows = listOf(PresentationShadow(color = literalColor(Color(0x1a000000u)), blur = 6.0, offsetY = 1.5)),
         ),
     ) {

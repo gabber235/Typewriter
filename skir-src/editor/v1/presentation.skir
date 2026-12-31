@@ -529,7 +529,7 @@ struct ContainerLayout(84200069) {
   shape: PresentationContainerShape = 7;
 }
 
-/// The outline of a container.
+/// The outline of a container. The fill, border, shadows and content follow it.
 enum PresentationContainerShape(84200070) {
   /// Its corners follow the radius of the container.
   rounded = 1;
@@ -537,9 +537,63 @@ enum PresentationContainerShape(84200070) {
   sheet = 2;
   /// A wash of the background color that is denser at its uneven edge. The radius does not apply.
   wash = 3;
+  /// Cut out of the box. The radius rounds its corners.
+  own: PresentationShape = 4;
+  /// The shape the nearest type gives this part.
+  part: PresentationPartId = 5;
 }
 
-enum PresentationAlignment(84200071) {
+/// How much of its edge a step takes. When fixed lengths do not fit, all of them shrink alike.
+enum PresentationEdgeLength(84200071) {
+  pixels: float64 = 1;
+  /// A share of the whole edge, between zero and one.
+  share: PresentationEdgeShare = 2;
+  /// A weight in what the other steps leave over.
+  rest: float64 = 3;
+}
+
+struct PresentationEdgeShare(84200072) {
+  of: float64 = 0;
+  at_most: float64? = 1;
+}
+
+/// Runs along the edge and comes out at [depth] pixels into the box. The same depth is a straight line.
+struct PresentationEdgeRun(84200073) {
+  length: PresentationEdgeLength = 0;
+  depth: float64 = 1;
+  /// Leaves and arrives along the edge instead of with a corner.
+  smooth: bool = 2;
+}
+
+/// A half circle into the box, twice its radius long.
+struct PresentationEdgeBite(84200074) {
+  radius: float64 = 0;
+}
+
+/// As many whole copies of [steps] as fit, each about [every] pixels long.
+struct PresentationEdgeRepeat(84200075) {
+  every: float64 = 0;
+  steps: [PresentationEdgeStep] = 1;
+}
+
+enum PresentationEdgeStep(84200076) {
+  run: PresentationEdgeRun = 1;
+  bite: PresentationEdgeBite = 2;
+  repeat: PresentationEdgeRepeat = 3;
+}
+
+/// One edge of a box from its start to its end, so it turns around with the reading direction.
+struct PresentationEdge(84200077) {
+  steps: [PresentationEdgeStep] = 0;
+}
+
+/// The outline of a container. An absent edge is straight.
+struct PresentationShape(84200078) {
+  top: PresentationEdge? = 0;
+  bottom: PresentationEdge? = 1;
+}
+
+enum PresentationAlignment(84200079) {
   top_start = 1;
   top_center = 2;
   top_end = 3;
@@ -551,12 +605,12 @@ enum PresentationAlignment(84200071) {
   bottom_end = 9;
 }
 
-struct PresentationOffset(84200072) {
+struct PresentationOffset(84200080) {
   x: ExpressionNode = 0;
   y: ExpressionNode = 1;
 }
 
-struct PresentationAnchorPoint(84200073) {
+struct PresentationAnchorPoint(84200081) {
   anchor_id: string = 0;
   group_ids: [string] = 1;
   alignment: PresentationAlignment = 2;
@@ -565,65 +619,65 @@ struct PresentationAnchorPoint(84200073) {
   export_to_parent: bool = 5;
 }
 
-struct PresentationAnchorLayout(84200074) {
+struct PresentationAnchorLayout(84200082) {
   child: PresentationNode = 0;
   anchors: [PresentationAnchorPoint|anchor_id] = 1;
 }
 
-enum PresentationAnchorSelector(84200075) {
+enum PresentationAnchorSelector(84200083) {
   local: string = 1;
   exported_group: string = 2;
 }
 
-enum ConnectionExpressionScope(84200076) {
+enum ConnectionExpressionScope(84200084) {
   layer = 1;
   source = 2;
   target = 3;
 }
 
-struct ConnectorStroke(84200077) {
+struct ConnectorStroke(84200085) {
   color: PresentationColor = 0;
   width: ExpressionNode = 1;
 }
 
-struct ConnectionMarker(84200078) {
+struct ConnectionMarker(84200086) {
   node: PresentationNode = 0;
   position: ExpressionNode = 1;
   align_to_path: ExpressionNode = 2;
   scope: ConnectionExpressionScope = 3;
 }
 
-struct OrthogonalConnectionPath(84200079) {
+struct OrthogonalConnectionPath(84200087) {
   bend_position: ExpressionNode = 0;
 }
 
-struct CurvedConnectionPath(84200080) {
+struct CurvedConnectionPath(84200088) {
   source_control_offset: PresentationOffset = 0;
   target_control_offset: PresentationOffset = 1;
 }
 
-enum ConnectionPath(84200081) {
+enum ConnectionPath(84200089) {
   straight = 1;
   orthogonal: OrthogonalConnectionPath = 2;
   curved: CurvedConnectionPath = 3;
 }
 
-enum ConnectionAxis(84200082) {
+enum ConnectionAxis(84200090) {
   horizontal = 1;
   vertical = 2;
 }
 
-struct OrthogonalConnectionBundlePath(84200083) {
+struct OrthogonalConnectionBundlePath(84200091) {
   axis: ConnectionAxis = 0;
   bend_position: ExpressionNode = 1;
 }
 
-enum ConnectionBundlePath(84200084) {
+enum ConnectionBundlePath(84200092) {
   orthogonal: OrthogonalConnectionBundlePath = 1;
   fan = 2;
 }
 
-struct AnchoredConnection(84200085) {
+struct AnchoredConnection(84200093) {
   source: PresentationAnchorSelector = 0;
   target: PresentationAnchorSelector = 1;
   path: ConnectionPath = 2;
@@ -632,7 +686,7 @@ struct AnchoredConnection(84200085) {
   visible_if: ExpressionNode? = 5;
 }
 
-struct AnchoredConnectionBundle(84200086) {
+struct AnchoredConnectionBundle(84200094) {
   source: PresentationAnchorSelector = 0;
   targets: PresentationAnchorSelector = 1;
   path: ConnectionBundlePath = 2;
@@ -643,43 +697,43 @@ struct AnchoredConnectionBundle(84200086) {
   visible_if: ExpressionNode? = 7;
 }
 
-enum PresentationConnection(84200087) {
+enum PresentationConnection(84200095) {
   connection: AnchoredConnection = 1;
   bundle: AnchoredConnectionBundle = 2;
 }
 
-struct ConnectionLayerLayout(84200088) {
+struct ConnectionLayerLayout(84200096) {
   child: PresentationNode = 0;
   connections: [PresentationConnection] = 1;
 }
 
-struct ArrowConnectorMarker(84200089) {
+struct ArrowConnectorMarker(84200097) {
   size: ExpressionNode = 0;
 }
 
-struct CircleConnectorMarker(84200090) {
+struct CircleConnectorMarker(84200098) {
   diameter: ExpressionNode = 0;
 }
 
-enum ConnectorEndpointMarker(84200091) {
+enum ConnectorEndpointMarker(84200099) {
   arrow: ArrowConnectorMarker = 1;
   circle: CircleConnectorMarker = 2;
 }
 
-struct ConnectorStyle(84200092) {
+struct ConnectorStyle(84200100) {
   stroke: ConnectorStroke = 0;
   corner_radius: ExpressionNode = 1;
   start_marker: ConnectorEndpointMarker? = 2;
   end_marker: ConnectorEndpointMarker? = 3;
 }
 
-enum ConnectorAnchor(84200093) {
+enum ConnectorAnchor(84200101) {
   start = 1;
   center = 2;
   offset: ExpressionNode = 3;
 }
 
-struct HierarchySequenceLayout(84200094) {
+struct HierarchySequenceLayout(84200102) {
   unary_connector: ConnectorStyle = 0;
   trunk_connector: ConnectorStyle = 1;
   branch_connector: ConnectorStyle = 2;
@@ -691,13 +745,13 @@ struct HierarchySequenceLayout(84200094) {
   cross_axis_alignment: CrossAxisAlignment = 8;
 }
 
-enum SequenceLayout(84200095) {
+enum SequenceLayout(84200103) {
   children: ChildrenLayout = 1;
   hierarchy: HierarchySequenceLayout = 2;
 }
 
 // Shared contract for controls that edit a binding. Persistence and authorization remain with the owning editor.
-struct BoundControl(84200096) {
+struct BoundControl(84200104) {
   binding: BindingRef = 0;
   label: ExpressionNode? = 1;
   description: ExpressionNode? = 2;
@@ -705,7 +759,7 @@ struct BoundControl(84200096) {
   semantic_label: ExpressionNode? = 4;
 }
 
-struct ColorControl(84200097) {
+struct ColorControl(84200105) {
   control: BoundControl = 0;
   include_alpha: bool = 1;
   appearance: InputAppearance? = 2;
@@ -716,7 +770,7 @@ struct ColorControl(84200097) {
   options: ColorInteractionOptions? = 7;
 }
 
-struct DateTimeControl(84200098) {
+struct DateTimeControl(84200106) {
   control: BoundControl = 0;
   include_date: bool? = 1;
   include_time: bool? = 2;
@@ -728,7 +782,7 @@ struct DateTimeControl(84200098) {
   options: DateTimeInteractionOptions? = 8;
 }
 
-struct SelectOption(84200099) {
+struct SelectOption(84200107) {
   option_id: string = 0;
   label: ExpressionNode = 1;
   value: ExpressionNode = 2;
@@ -737,7 +791,7 @@ struct SelectOption(84200099) {
   disabled_reason: ExpressionNode? = 5;
 }
 
-struct SelectControl(84200100) {
+struct SelectControl(84200108) {
   control: BoundControl = 0;
   options: [SelectOption|option_id] = 1;
   allow_custom_value: bool = 2;
@@ -747,7 +801,7 @@ struct SelectControl(84200100) {
   options_config: SelectInteractionOptions? = 6;
 }
 
-struct SliderControl(84200101) {
+struct SliderControl(84200109) {
   control: BoundControl = 0;
   minimum: ExpressionNode = 1;
   maximum: ExpressionNode = 2;
@@ -757,7 +811,7 @@ struct SliderControl(84200101) {
   options: SliderInteractionOptions? = 6;
 }
 
-struct ListControl(84200102) {
+struct ListControl(84200110) {
   control: BoundControl = 0;
   item_presentation: PresentationNode? = 1;
   allow_add: bool = 2;
@@ -769,7 +823,7 @@ struct ListControl(84200102) {
   content: CollectionContent? = 8;
 }
 
-struct MapControl(84200103) {
+struct MapControl(84200111) {
   control: BoundControl = 0;
   key_presentation: PresentationNode? = 1;
   value_presentation: PresentationNode? = 2;
@@ -781,20 +835,20 @@ struct MapControl(84200103) {
   content: CollectionContent? = 8;
 }
 
-struct RecordControl(84200104) {
+struct RecordControl(84200112) {
   control: BoundControl = 0;
   field_presentation: PresentationNode? = 1;
   appearance: CollectionAppearance? = 2;
   content: CollectionContent? = 3;
 }
 
-struct ConcreteTypePresentation(84200105) {
+struct ConcreteTypePresentation(84200113) {
   concrete_type: TypeUse = 0;
   label: ExpressionNode = 1;
   presentation: PresentationNode? = 2;
 }
 
-struct PolymorphicControl(84200106) {
+struct PolymorphicControl(84200114) {
   control: BoundControl = 0;
   concrete_types: [ConcreteTypePresentation] = 1;
   appearance: CollectionAppearance? = 2;
@@ -804,45 +858,45 @@ struct PolymorphicControl(84200106) {
   search_hint: ExpressionNode? = 6;
 }
 
-struct NamedControl(84200107) {
+struct NamedControl(84200115) {
   control: BoundControl = 0;
   payload_presentation: PresentationNode? = 1;
   appearance: CollectionAppearance? = 2;
   content: CollectionContent? = 3;
 }
 
-struct PolymorphicMatchCase(84200108) {
+struct PolymorphicMatchCase(84200116) {
   concrete_type: TypeUse = 0;
   child: PresentationNode = 1;
 }
 
-struct PolymorphicMatchElement(84200109) {
+struct PolymorphicMatchElement(84200117) {
   binding: BindingRef = 0;
   scope_binding: BindingDeclaration = 1;
   cases: [PolymorphicMatchCase] = 2;
   fallback: PresentationNode? = 3;
 }
 
-enum SearchSelectionMode(84200110) {
+enum SearchSelectionMode(84200118) {
   single = 1;
   multiple = 2;
 }
 
-enum SearchSelectorMultiplicity(84200111) {
+enum SearchSelectorMultiplicity(84200119) {
   single = 1;
   multiple = 2;
 }
 
-struct SearchSelectorEnumValues(84200112) {
+struct SearchSelectorEnumValues(84200120) {
   values: [string] = 0;
 }
 
-enum SearchSelectorValues(84200113) {
+enum SearchSelectorValues(84200121) {
   free_text = 1;
   enumeration: SearchSelectorEnumValues = 2;
 }
 
-struct SearchSelectorDefinition(84200114) {
+struct SearchSelectorDefinition(84200122) {
   selector_id: string = 0;
   key: string = 1;
   value_binding: BindingDeclaration = 2;
@@ -854,7 +908,7 @@ struct SearchSelectorDefinition(84200114) {
 
 /// Maps one row to the value a choice writes and to its presentation. The source states the key;
 /// a mapping only reads it, so every use of a row agrees on its identity.
-struct SearchResultMapping(84200115) {
+struct SearchResultMapping(84200123) {
   row_binding: BindingDeclaration = 0;
   key_binding: BindingDeclaration = 1;
   selected_value: ExpressionNode = 2;
@@ -862,18 +916,18 @@ struct SearchResultMapping(84200115) {
   label: ExpressionNode? = 4;
 }
 
-struct HttpQueryParameter(84200116) {
+struct HttpQueryParameter(84200124) {
   name: string = 0;
   value: ExpressionNode = 1;
   omit_if_empty: bool = 2;
 }
 
-struct HttpJsonContextBinding(84200117) {
+struct HttpJsonContextBinding(84200125) {
   binding: BindingDeclaration = 0;
   path: string = 1;
 }
 
-struct StaticSearchProvider(84200118) {
+struct StaticSearchProvider(84200126) {
   values: ExpressionNode = 0;
   key: ExpressionNode = 1;
   result: SearchResultMapping = 2;
@@ -881,7 +935,7 @@ struct StaticSearchProvider(84200118) {
 }
 
 /// The key comes from the collection. `where` reads the bindings the collection itself declares.
-struct CollectionSearchProvider(84200119) {
+struct CollectionSearchProvider(84200127) {
   source_id: string = 0;
   result: SearchResultMapping = 1;
   where: ExpressionNode? = 2;
@@ -890,11 +944,11 @@ struct CollectionSearchProvider(84200119) {
 
 /// Every value of the code type `type` that the realm's game servers report. The Realm labels each row and says which
 /// servers have it, so there is no result mapping: a choice writes the value itself.
-struct ReportedSearchProvider(84200120) {
+struct ReportedSearchProvider(84200128) {
   type: TypeDefinitionId = 0;
 }
 
-struct HttpJsonSearchProvider(84200121) {
+struct HttpJsonSearchProvider(84200129) {
   uri: ExpressionNode = 0;
   parameters: [HttpQueryParameter|name] = 1;
   result_path: string = 2;
@@ -906,7 +960,7 @@ struct HttpJsonSearchProvider(84200121) {
   timeout_milliseconds: int64 = 8;
 }
 
-struct RealmCallbackSearchProvider(84200122) {
+struct RealmCallbackSearchProvider(84200130) {
   capability_id: CapabilityId = 0;
   payload: ExpressionNode = 1;
   key: ExpressionNode = 2;
@@ -914,60 +968,60 @@ struct RealmCallbackSearchProvider(84200122) {
   selectors: [SearchSelectorDefinition|selector_id] = 4;
 }
 
-struct GatedSearchProvider(84200123) {
+struct GatedSearchProvider(84200131) {
   condition: ExpressionNode = 0;
   guidance: ExpressionNode? = 1;
   child: SearchProvider = 2;
 }
 
-struct DebouncedSearchProvider(84200124) {
+struct DebouncedSearchProvider(84200132) {
   duration_milliseconds: int64 = 0;
   child: SearchProvider = 1;
 }
 
-struct CachedSearchProvider(84200125) {
+struct CachedSearchProvider(84200133) {
   capacity: int32 = 0;
   retain_stale_results: bool = 1;
   child: SearchProvider = 2;
 }
 
-struct SearchRankingField(84200126) {
+struct SearchRankingField(84200134) {
   expression: ExpressionNode = 0;
   weight: int32 = 1;
 }
 
-struct RankedSearchProvider(84200127) {
+struct RankedSearchProvider(84200135) {
   fields: [SearchRankingField] = 0;
   child: SearchProvider = 1;
 }
 
-struct LimitedSearchProvider(84200128) {
+struct LimitedSearchProvider(84200136) {
   maximum: ExpressionNode = 0;
   child: SearchProvider = 1;
 }
 
-struct DistinctSearchProvider(84200129) {
+struct DistinctSearchProvider(84200137) {
   child: SearchProvider = 0;
 }
 
-struct HistoricalSearchProvider(84200130) {
+struct HistoricalSearchProvider(84200138) {
   history_key: string = 0;
   label: ExpressionNode = 1;
   capacity: int32 = 2;
   child: SearchProvider = 3;
 }
 
-struct SectionSearchProvider(84200131) {
+struct SectionSearchProvider(84200139) {
   section_id: string = 0;
   label: ExpressionNode = 1;
   child: SearchProvider = 2;
 }
 
-struct MergedSearchProvider(84200132) {
+struct MergedSearchProvider(84200140) {
   children: [SearchProvider] = 0;
 }
 
-enum SearchProvider(84200133) {
+enum SearchProvider(84200141) {
   static_values: StaticSearchProvider = 1;
   http_json: HttpJsonSearchProvider = 2;
   realm_callback: RealmCallbackSearchProvider = 3;
@@ -984,7 +1038,7 @@ enum SearchProvider(84200133) {
   reported: ReportedSearchProvider = 14;
 }
 
-struct SearchControl(84200134) {
+struct SearchControl(84200142) {
   control: BoundControl = 0;
   selection_mode: SearchSelectionMode = 1;
   query_binding: BindingDeclaration = 2;
@@ -1005,18 +1059,18 @@ struct SearchControl(84200134) {
   loading: PresentationNode? = 17;
 }
 
-struct DefaultPresentationElement(84200135) {
+struct DefaultPresentationElement(84200143) {
   control: BoundControl = 0;
   presentation_id: PresentationId? = 1;
 }
 
 // Places controls for the complete edit transaction owning this binding.
 // Presentation placement does not change persistence policy or grant edit access.
-struct CommitControlsElement(84200136) {
+struct CommitControlsElement(84200144) {
   binding: BindingRef = 0;
 }
 
-struct SecondaryAction(84200137) {
+struct SecondaryAction(84200145) {
   action_id: string = 0;
   icon: ExpressionNode = 1;
   label: ExpressionNode = 2;
@@ -1024,7 +1078,7 @@ struct SecondaryAction(84200137) {
   consequence: Consequence? = 4;
 }
 
-struct ButtonElement(84200138) {
+struct ButtonElement(84200146) {
   label: ExpressionNode = 0;
   action: EditorAction = 1;
   appearance: ActionAppearance? = 2;
@@ -1035,7 +1089,7 @@ struct ButtonElement(84200138) {
   consequence: Consequence? = 5;
 }
 
-struct IconButtonElement(84200139) {
+struct IconButtonElement(84200147) {
   icon: ExpressionNode = 0;
   semantic_label: ExpressionNode = 1;
   action: EditorAction = 2;
@@ -1043,7 +1097,7 @@ struct IconButtonElement(84200139) {
   consequence: Consequence? = 4;
 }
 
-struct MenuItem(84200140) {
+struct MenuItem(84200148) {
   item_id: string = 0;
   label: ExpressionNode = 1;
   action: EditorAction? = 2;
@@ -1055,20 +1109,20 @@ struct MenuItem(84200140) {
   consequence: Consequence? = 8;
 }
 
-struct MenuElement(84200141) {
+struct MenuElement(84200149) {
   label: ExpressionNode? = 0;
   items: [MenuItem|item_id] = 1;
   appearance: ActionAppearance? = 2;
   popup: PopupAppearance? = 3;
 }
 
-struct TooltipElement(84200142) {
+struct TooltipElement(84200150) {
   message: ExpressionNode = 0;
   child: PresentationNode = 1;
   appearance: TooltipAppearance? = 2;
 }
 
-enum PresentationElement(84200143) {
+enum PresentationElement(84200151) {
   children: ChildrenElement = 1;
   section: SectionLayout = 2;
   padding: PaddingLayout = 3;
@@ -1135,11 +1189,16 @@ enum PresentationElement(84200143) {
   picks: PicksElement = 64;
   computed_text: ComputedTextElement = 65;
   type_input: TypeControl = 66;
+  part_value: PresentationPartValueElement = 67;
+  part_read: PresentationPartReadElement = 68;
+  resource_ground: ResourceGroundElement = 69;
+  resource_mark: ResourceMarkElement = 70;
+  resource_label: ResourceLabelElement = 71;
 }
 
 /// Reusable portable layout with explicit typed inputs and dependencies. A renderer supplies
 /// current binding values and owns transient interaction state; the definition carries no widget lifecycle.
-struct PresentationDefinition(84200144) {
+struct PresentationDefinition(84200152) {
   presentation_id: PresentationId = 0;
   inputs: [PresentationInput] = 1;
   root: PresentationNode = 2;
@@ -1147,7 +1206,7 @@ struct PresentationDefinition(84200144) {
   primary_input: ExpressionBindingId? = 4;
 }
 
-struct PresentationDependencies(84200145) {
+struct PresentationDependencies(84200153) {
   types: [TypeUse] = 0;
   presentations: [PresentationId] = 1;
   conversions: [ConversionId] = 2;
@@ -1156,7 +1215,7 @@ struct PresentationDependencies(84200145) {
   context_inputs: [PresentationContextInput] = 5;
 }
 
-struct PresentationCollectionRelationDefinition(84200146) {
+struct PresentationCollectionRelationDefinition(84200154) {
   relation_id: string = 0;
   targets: ExpressionNode = 1;
 }
@@ -1164,7 +1223,7 @@ struct PresentationCollectionRelationDefinition(84200146) {
 /// Authoritative typed schema for a collection referenced by presentation nodes.
 /// The row binding scopes key, selectability, and relation expressions to one row; its type
 /// is the row type.
-struct PresentationCollectionDefinition(84200147) {
+struct PresentationCollectionDefinition(84200155) {
   source_id: string = 0;
   row_binding: BindingDeclaration = 1;
   key: ExpressionNode = 2;
@@ -1173,44 +1232,44 @@ struct PresentationCollectionDefinition(84200147) {
   projection: PresentationCollectionProjection? = 5;
 }
 
-enum PresentationCollectionProjectionValue(84200148) {
+enum PresentationCollectionProjectionValue(84200156) {
   content: ValuePath = 1;
   literal: DataValue = 2;
 }
 
-struct PresentationCollectionProjectionField(84200149) {
+struct PresentationCollectionProjectionField(84200157) {
   target: ValuePath = 0;
   source: PresentationCollectionProjectionValue = 1;
 }
 
-struct PresentationCollectionProjection(84200150) {
+struct PresentationCollectionProjection(84200158) {
   root: NamedTypeTemplate = 0;
   resource_binding: BindingDeclaration = 1;
   fields: [PresentationCollectionProjectionField] = 2;
 }
 
-enum PresentationInputAccess(84200151) {
+enum PresentationInputAccess(84200159) {
   read = 1;
   edit = 2;
 }
 
-struct PresentationInput(84200152) {
+struct PresentationInput(84200160) {
   binding: BindingDeclaration = 0;
   name: string = 1;
   access: PresentationInputAccess = 2;
 }
 
-struct PresentationArgument(84200153) {
+struct PresentationArgument(84200161) {
   input: ExpressionBindingId = 0;
   binding: BindingRef = 1;
 }
 
-struct PresentationInvocation(84200154) {
+struct PresentationInvocation(84200162) {
   presentation_id: PresentationId = 0;
   arguments: [PresentationArgument] = 1;
 }
 
-struct LinkControl(84200155) {
+struct LinkControl(84200163) {
   control: BoundControl = 0;
   allow_reorder: bool = 1;
   candidate_policy: LinkCandidatePolicyId? = 2;
@@ -1223,30 +1282,30 @@ struct LinkControl(84200155) {
   popup: PopupAppearance? = 9;
 }
 
-struct LinkCandidatePolicyId(84200156) {
+struct LinkCandidatePolicyId(84200164) {
   value: string = 0;
 }
 
-enum LinkRejectionDisplay(84200157) {
+enum LinkRejectionDisplay(84200165) {
   hidden = 1;
   disabled = 2;
 }
 
 /// Composes inherited inspector members and default controls for fields not claimed explicitly.
 /// Exclusions suppress named field patterns or reusable parts without copying their source layouts.
-struct RemainingFieldsElement(84200158) {
+struct RemainingFieldsElement(84200166) {
   excluded: [RelativeFieldPattern] = 0;
   excluded_parts: [PresentationPartId] = 1;
 }
 
-struct NullableControl(84200159) {
+struct NullableControl(84200167) {
   control: BoundControl = 0;
   value_presentation: PresentationNode? = 1;
   empty_text: ExpressionNode? = 2;
   clear_label: ExpressionNode? = 3;
 }
 
-struct SetControl(84200160) {
+struct SetControl(84200168) {
   control: BoundControl = 0;
   item_presentation: PresentationNode? = 1;
   allow_add: bool = 2;
@@ -1257,7 +1316,7 @@ struct SetControl(84200160) {
 }
 
 /// The direction a graph layout flows in, from sources to targets.
-enum GraphDirection(84200161) {
+enum GraphDirection(84200169) {
   left_to_right = 1;
   right_to_left = 2;
   top_to_bottom = 3;
@@ -1270,7 +1329,7 @@ enum GraphDirection(84200161) {
 /// link and sorts the members by its result; without it members keep link order.
 /// [only_with_workspace] leaves out, in every layout, the members whose type declares no workspace
 /// presentation, itself or through a parent. They stay linked, so this never edits the link.
-struct ResourcesElement(84200162) {
+struct ResourcesElement(84200170) {
   control: BoundControl = 0;
   layout: ResourcesLayout = 1;
   order: ExpressionNode? = 2;
@@ -1279,7 +1338,7 @@ struct ResourcesElement(84200162) {
 }
 
 /// How a resources element arranges its members.
-enum ResourcesLayout(84200163) {
+enum ResourcesLayout(84200171) {
   graph: GraphResourcesLayout = 1;
   timeline: TimelineResourcesLayout = 2;
   grid: GridResourcesLayout = 3;
@@ -1288,17 +1347,17 @@ enum ResourcesLayout(84200163) {
 }
 
 // Fit bounds are positive whole logical font sizes, with minimum at most maximum.
-struct TextFit(84200164) {
+struct TextFit(84200172) {
   minimum: ExpressionNode = 0;
   maximum: ExpressionNode = 1;
 }
 
-enum TextSizing(84200165) {
+enum TextSizing(84200173) {
   exact: ExpressionNode = 1;
   fit: TextFit = 2;
 }
 
-enum PresentationInteractionState(84200166) {
+enum PresentationInteractionState(84200174) {
   hovered = 1;
   selected = 2;
   focused = 3;
@@ -1314,12 +1373,12 @@ enum PresentationInteractionState(84200166) {
   drop_rejected = 10;
 }
 
-struct PresentationStateMatch(84200167) {
+struct PresentationStateMatch(84200175) {
   required: [PresentationInteractionState] = 0;
   excluded: [PresentationInteractionState] = 1;
 }
 
-enum PresentationThemeColor(84200168) {
+enum PresentationThemeColor(84200176) {
   primary = 1;
   on_primary = 2;
   surface = 3;
@@ -1328,43 +1387,43 @@ enum PresentationThemeColor(84200168) {
   focus_outline = 6;
 }
 
-enum PresentationAmbientColor(84200169) {
+enum PresentationAmbientColor(84200177) {
   background = 1;
   foreground = 2;
   secondary_foreground = 3;
 }
 
-enum PresentationContrastMode(84200170) {
+enum PresentationContrastMode(84200178) {
   tonal = 1;
   monochrome = 2;
 }
 
-struct PresentationContrastColor(84200171) {
+struct PresentationContrastColor(84200179) {
   source: PresentationColor = 0;
   mode: PresentationContrastMode = 1;
 }
 
-struct PresentationAlphaColor(84200172) {
+struct PresentationAlphaColor(84200180) {
   source: PresentationColor = 0;
   alpha: float64 = 1;
 }
 
-struct PresentationBlendColor(84200173) {
+struct PresentationBlendColor(84200181) {
   foreground: PresentationColor = 0;
   background: PresentationColor = 1;
 }
 
-struct PresentationStateColorRule(84200174) {
+struct PresentationStateColorRule(84200182) {
   match: PresentationStateMatch = 0;
   color: PresentationColor = 1;
 }
 
-struct PresentationStateColor(84200175) {
+struct PresentationStateColor(84200183) {
   rules: [PresentationStateColorRule] = 0;
   fallback: PresentationColor = 1;
 }
 
-enum PresentationColor(84200176) {
+enum PresentationColor(84200184) {
   value: ExpressionNode = 1;
   theme: PresentationThemeColor = 2;
   ambient: PresentationAmbientColor = 3;
@@ -1376,40 +1435,40 @@ enum PresentationColor(84200176) {
   brightness: PresentationBrightnessColor = 9;
 }
 
-struct AlignmentLayout(84200177) {
+struct AlignmentLayout(84200185) {
   child: PresentationNode = 0;
   alignment: PresentationAlignment = 1;
 }
 
-enum ControlDensity(84200178) {
+enum ControlDensity(84200186) {
   comfortable = 1;
   compact = 2;
 }
 
-enum InputTextAlignment(84200179) {
+enum InputTextAlignment(84200187) {
   start = 1;
   center = 2;
   end = 3;
 }
 
-struct InputTextStyle(84200180) {
+struct InputTextStyle(84200188) {
   color: PresentationColor? = 0;
   weight: int32? = 1;
   sizing: TextSizing? = 2;
 }
 
-enum BorderOverride(84200181) {
+enum BorderOverride(84200189) {
   none = 1;
   value: PresentationBorder = 2;
 }
 
-enum InputAdornment(84200182) {
+enum InputAdornment(84200190) {
   default = 1;
   none = 2;
   content: PresentationNode = 3;
 }
 
-struct InputAppearance(84200183) {
+struct InputAppearance(84200191) {
   icon_color: PresentationColor? = 0;
   icon_size: ExpressionNode? = 1;
   value_style: InputTextStyle? = 2;
@@ -1424,7 +1483,7 @@ struct InputAppearance(84200183) {
   radius: PresentationRadius? = 11;
 }
 
-struct InputContent(84200184) {
+struct InputContent(84200192) {
   placeholder: ExpressionNode? = 0;
   leading: InputAdornment? = 1;
   suffix: PresentationNode? = 2;
@@ -1432,21 +1491,21 @@ struct InputContent(84200184) {
 
 /// Supplies inherited input appearance within its child scope. Explicit descendant properties
 /// take precedence per property; expressions retain the bindings where their layer was declared.
-struct AppearanceDefaultsElement(84200185) {
+struct AppearanceDefaultsElement(84200193) {
   appearance: InputAppearance = 0;
   child: PresentationNode = 1;
 }
 
-struct TextEntryInteractionOptions(84200186) {
+struct TextEntryInteractionOptions(84200194) {
   select_all_on_focus: bool? = 0;
 }
 
-enum NumericSteppers(84200187) {
+enum NumericSteppers(84200195) {
   hidden = 1;
   inline = 2;
 }
 
-struct NumericInteractionOptions(84200188) {
+struct NumericInteractionOptions(84200196) {
   minimum: ExpressionNode? = 0;
   maximum: ExpressionNode? = 1;
   step: ExpressionNode? = 2;
@@ -1454,53 +1513,53 @@ struct NumericInteractionOptions(84200188) {
   editing_locale: ExpressionNode? = 4;
 }
 
-struct ExpressionMapping(84200189) {
+struct ExpressionMapping(84200197) {
   input_binding: BindingDeclaration = 0;
   body: ExpressionNode = 1;
 }
 
 /// Optional display and completion transforms for an edited value. They are evaluated in
 /// an explicit input binding; applying a mapped value still goes through the owning edit scope.
-struct ValueMappings(84200190) {
+struct ValueMappings(84200198) {
   completion: ExpressionMapping? = 0;
   display: ExpressionMapping? = 1;
 }
 
-struct MultipleTextLines(84200191) {
+struct MultipleTextLines(84200199) {
   minimum: int32 = 0;
   maximum: int32? = 1;
 }
 
-enum TextLines(84200192) {
+enum TextLines(84200200) {
   single = 1;
   multiple: MultipleTextLines = 2;
 }
 
-enum TextPurpose(84200193) {
+enum TextPurpose(84200201) {
   plain = 1;
   email = 2;
   url = 3;
   password = 4;
 }
 
-enum TextCapitalization(84200194) {
+enum TextCapitalization(84200202) {
   none = 1;
   words = 2;
   sentences = 3;
   characters = 4;
 }
 
-enum CharacterFilter(84200195) {
+enum CharacterFilter(84200203) {
   allow: string = 1;
   deny: string = 2;
 }
 
-struct TextLengthPolicy(84200196) {
+struct TextLengthPolicy(84200204) {
   maximum_graphemes: int32 = 0;
   enforce_after_composition: bool = 1;
 }
 
-struct TextEditingOptions(84200197) {
+struct TextEditingOptions(84200205) {
   lines: TextLines? = 0;
   purpose: TextPurpose? = 1;
   capitalization: TextCapitalization? = 2;
@@ -1509,7 +1568,7 @@ struct TextEditingOptions(84200197) {
   character_filters: [CharacterFilter] = 5;
 }
 
-struct NumericControl(84200198) {
+struct NumericControl(84200206) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   content: InputContent? = 2;
@@ -1518,7 +1577,7 @@ struct NumericControl(84200198) {
   options: NumericInteractionOptions = 5;
 }
 
-struct TextControl(84200199) {
+struct TextControl(84200207) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   content: InputContent? = 2;
@@ -1527,7 +1586,7 @@ struct TextControl(84200199) {
   options: TextEditingOptions = 5;
 }
 
-struct PopupAppearance(84200200) {
+struct PopupAppearance(84200208) {
   minimum_width: ExpressionNode? = 0;
   maximum_width: ExpressionNode? = 1;
   maximum_extent: ExpressionNode? = 2;
@@ -1537,20 +1596,20 @@ struct PopupAppearance(84200200) {
   radius: PresentationRadius? = 6;
 }
 
-enum PopupSide(84200201) {
+enum PopupSide(84200209) {
   automatic = 1;
   above = 2;
   below = 3;
 }
 
-enum ChoicePresentation(84200202) {
+enum ChoicePresentation(84200210) {
   automatic = 1;
   dropdown = 2;
   segmented = 3;
   radio = 4;
 }
 
-struct SelectInteractionOptions(84200203) {
+struct SelectInteractionOptions(84200211) {
   presentation: ChoicePresentation? = 0;
   filtering: bool? = 1;
   maximum_menu_height: ExpressionNode? = 2;
@@ -1560,7 +1619,7 @@ struct SelectInteractionOptions(84200203) {
   option_overrides: [ChoiceOptionAppearance|option_id] = 6;
 }
 
-struct EnumControl(84200204) {
+struct EnumControl(84200212) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   content: InputContent? = 2;
@@ -1568,25 +1627,25 @@ struct EnumControl(84200204) {
   options: SelectInteractionOptions? = 4;
 }
 
-enum DateTimePickerPresentation(84200205) {
+enum DateTimePickerPresentation(84200213) {
   calendar = 1;
   text = 2;
 }
 
-struct DateTimeInteractionOptions(84200206) {
+struct DateTimeInteractionOptions(84200214) {
   minimum: ExpressionNode? = 0;
   maximum: ExpressionNode? = 1;
   time_increment: ExpressionNode? = 2;
   presentation: DateTimePickerPresentation? = 3;
 }
 
-struct DurationInteractionOptions(84200207) {
+struct DurationInteractionOptions(84200215) {
   minimum: ExpressionNode? = 0;
   maximum: ExpressionNode? = 1;
   step: ExpressionNode? = 2;
 }
 
-struct DurationControl(84200208) {
+struct DurationControl(84200216) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   content: InputContent? = 2;
@@ -1595,19 +1654,19 @@ struct DurationControl(84200208) {
   options: DurationInteractionOptions? = 5;
 }
 
-enum ColorEditingRepresentation(84200209) {
+enum ColorEditingRepresentation(84200217) {
   hex = 1;
   rgb = 2;
   hsl = 3;
 }
 
-enum ColorPickerFormat(84200210) {
+enum ColorPickerFormat(84200218) {
   hex = 1;
   rgb = 2;
   hsl = 3;
 }
 
-struct ColorInteractionOptions(84200211) {
+struct ColorInteractionOptions(84200219) {
   editing_representation: ColorEditingRepresentation? = 0;
   picker_format: ColorPickerFormat? = 1;
   show_swatch: bool? = 2;
@@ -1616,18 +1675,18 @@ struct ColorInteractionOptions(84200211) {
   offered_swatches: ExpressionNode? = 5;
 }
 
-enum BytesEditingEncoding(84200212) {
+enum BytesEditingEncoding(84200220) {
   hexadecimal = 1;
   base64 = 2;
 }
 
-struct BytesInteractionOptions(84200213) {
+struct BytesInteractionOptions(84200221) {
   editing_encoding: BytesEditingEncoding? = 0;
   group_size: int32? = 1;
   show_count: bool? = 2;
 }
 
-struct BytesControl(84200214) {
+struct BytesControl(84200222) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   content: InputContent? = 2;
@@ -1637,21 +1696,21 @@ struct BytesControl(84200214) {
 }
 
 /// Chooses a type a creator can give a value, such as that of an input.
-struct TypeControl(84200215) {
+struct TypeControl(84200223) {
   control: BoundControl = 0;
 }
 
-enum TogglePresentation(84200216) {
+enum TogglePresentation(84200224) {
   switch = 1;
   checkbox = 2;
 }
 
-enum TogglePosition(84200217) {
+enum TogglePosition(84200225) {
   leading = 1;
   trailing = 2;
 }
 
-struct ToggleInteractionOptions(84200218) {
+struct ToggleInteractionOptions(84200226) {
   presentation: TogglePresentation? = 0;
   position: TogglePosition? = 1;
   true_label: ExpressionNode? = 2;
@@ -1661,29 +1720,29 @@ struct ToggleInteractionOptions(84200218) {
   check_color: PresentationColor? = 6;
 }
 
-struct ToggleControl(84200219) {
+struct ToggleControl(84200227) {
   control: BoundControl = 0;
   appearance: InputAppearance? = 1;
   options: ToggleInteractionOptions? = 2;
 }
 
-enum SliderValueDisplay(84200220) {
+enum SliderValueDisplay(84200228) {
   hidden = 1;
   while_interacting = 2;
   always = 3;
 }
 
-enum SliderOrientation(84200221) {
+enum SliderOrientation(84200229) {
   horizontal = 1;
   vertical = 2;
 }
 
-enum SliderInteraction(84200222) {
+enum SliderInteraction(84200230) {
   tap_and_drag = 1;
   drag_only = 2;
 }
 
-struct SliderInteractionOptions(84200223) {
+struct SliderInteractionOptions(84200231) {
   show_value: SliderValueDisplay? = 0;
   show_ticks: bool? = 1;
   orientation: SliderOrientation? = 2;
@@ -1694,19 +1753,19 @@ struct SliderInteractionOptions(84200223) {
   track_height: float64? = 7;
 }
 
-enum ButtonVariant(84200224) {
+enum ButtonVariant(84200232) {
   filled = 1;
   outlined = 2;
   text = 3;
 }
 
-struct ActionAppearance(84200225) {
+struct ActionAppearance(84200233) {
   appearance: InputAppearance? = 0;
   variant: ButtonVariant? = 1;
   tooltip: ExpressionNode? = 2;
 }
 
-struct CollectionAppearance(84200226) {
+struct CollectionAppearance(84200234) {
   item_spacing: float64? = 0;
   item_padding: PresentationInsets? = 1;
   item_background: PresentationColor? = 2;
@@ -1717,7 +1776,7 @@ struct CollectionAppearance(84200226) {
   item_shadows: [PresentationShadow] = 7;
 }
 
-struct CollectionContent(84200227) {
+struct CollectionContent(84200235) {
   empty_text: ExpressionNode? = 0;
   empty: PresentationNode? = 1;
   add_label: ExpressionNode? = 2;
@@ -1735,13 +1794,13 @@ struct CollectionContent(84200227) {
   value_label: ExpressionNode? = 14;
 }
 
-struct ResourceGraphAppearance(84200228) {
+struct ResourceGraphAppearance(84200236) {
   cell_size: ExpressionNode? = 0;
   edge_color: PresentationColor? = 1;
   card_padding: PresentationInsets? = 2;
 }
 
-struct ResourceTimelineAppearance(84200229) {
+struct ResourceTimelineAppearance(84200237) {
   ruler_height: float64? = 0;
   track_padding: float64? = 1;
   lane_height: float64? = 2;
@@ -1756,14 +1815,14 @@ struct ResourceTimelineAppearance(84200229) {
   text_muted_color: PresentationColor? = 11;
 }
 
-struct ChoiceOptionAppearance(84200230) {
+struct ChoiceOptionAppearance(84200238) {
   option_id: string = 0;
   content: PresentationNode? = 1;
   enabled_if: ExpressionNode? = 2;
   disabled_reason: ExpressionNode? = 3;
 }
 
-enum ImageFit(84200231) {
+enum ImageFit(84200239) {
   contain = 1;
   cover = 2;
   fill = 3;
@@ -1773,7 +1832,7 @@ enum ImageFit(84200231) {
   scale_down = 7;
 }
 
-struct ImageOptions(84200232) {
+struct ImageOptions(84200240) {
   width: ExpressionNode? = 0;
   height: ExpressionNode? = 1;
   fit: ImageFit? = 2;
@@ -1781,26 +1840,26 @@ struct ImageOptions(84200232) {
   radius: PresentationRadius? = 4;
 }
 
-struct DisplayAppearance(84200233) {
+struct DisplayAppearance(84200241) {
   appearance: InputAppearance? = 0;
   icon: InputAdornment? = 1;
 }
 
-struct ProgressAppearance(84200234) {
+struct ProgressAppearance(84200242) {
   color: PresentationColor? = 0;
   background_color: PresentationColor? = 1;
   minimum_height: ExpressionNode? = 2;
   radius: PresentationRadius? = 3;
 }
 
-struct TooltipAppearance(84200235) {
+struct TooltipAppearance(84200243) {
   appearance: InputAppearance? = 0;
   wait_milliseconds: int32? = 1;
   show_milliseconds: int32? = 2;
   prefer_below: bool? = 3;
 }
 
-struct DividerAppearance(84200236) {
+struct DividerAppearance(84200244) {
   color: PresentationColor? = 0;
   thickness: ExpressionNode? = 1;
   space: ExpressionNode? = 2;
@@ -1809,7 +1868,7 @@ struct DividerAppearance(84200236) {
 }
 
 /// Context values every editor host supplies, declared once so presentations and hosts share no keys.
-enum HostContextInput(84200237) {
+enum HostContextInput(84200245) {
   /// The resource routed in the workspace, if any.
   active_resource = 1;
   /// Number of resources in the current selection.
@@ -1823,43 +1882,87 @@ enum HostContextInput(84200237) {
 }
 
 /// Who supplies a context value: the caller of a presentation by binding, or the editor host.
-enum PresentationContextSource(84200238) {
+enum PresentationContextSource(84200246) {
   caller = 1;
   host: HostContextInput = 2;
 }
 
 /// A value a presentation reads from its surroundings. Expressions read it through [binding];
 /// [source] says who supplies it, so a host fills its declared inputs without sharing binding names.
-struct PresentationContextInput(84200239) {
+struct PresentationContextInput(84200247) {
   binding: BindingDeclaration = 0;
   source: PresentationContextSource = 1;
 }
 
 /// An explicitly reusable inspector part, identified by its declaring contract.
-struct PresentationPartId(84200240) {
+struct PresentationPartId(84200248) {
   owner: TypeDefinitionId = 0;
   name: string = 1;
 }
 
 /// A body declares an atomic part. Without a body, this requests an inherited part.
-struct PresentationPartElement(84200241) {
+struct PresentationPartElement(84200249) {
   key: PresentationPartId = 0;
   body: PresentationNode? = 1;
 }
 
+enum PresentationPartValue(84200250) {
+  /// Nothing, also where a wider type gives a value.
+  none = 1;
+  shape: PresentationShape = 2;
+  /// Read from the resource whose type gives it.
+  expression: ExpressionNode = 3;
+}
+
+/// Declares a part that is a value instead of a layout. Where the value belongs asks for it by [key];
+/// this shows nothing itself.
+struct PresentationPartValueElement(84200251) {
+  key: PresentationPartId = 0;
+  value: PresentationPartValue = 1;
+}
+
+/// Shows [child] with the value that the nearest type gives [key] in the about role bound to [binding]. Shows nothing
+/// when that is none, or when no type gives one.
+struct PresentationPartReadElement(84200252) {
+  key: PresentationPartId = 0;
+  binding: BindingDeclaration = 1;
+  child: PresentationNode = 2;
+}
+
+/// The ground a resource lies on: its accent, and its icon once more large and faint. [child] lies on it in the
+/// middle, away from its edges, and never comes outside it.
+struct ResourceGroundElement(84200253) {
+  shape: PresentationContainerShape = 0;
+  child: PresentationNode = 1;
+}
+
+/// The icon of the presented resource.
+struct ResourceMarkElement(84200254) {
+  /// As large as its place gives it when absent.
+  size: ExpressionNode? = 0;
+}
+
+/// What the presented resource is called, with one line about it below. The name takes as many lines as there is room
+/// for before it is cut short, and whoever points at the resource then reads all of it. The line below gets what is left.
+struct ResourceLabelElement(84200255) {
+  title: ExpressionNode = 0;
+  /// The value the type tells in the about role. It is left out when it is none, or says the same as the title.
+  detail: PresentationPartId? = 1;
+}
+
 /// Places members on a graph by their placement field, with edges from the relations among them.
-struct GraphResourcesLayout(84200242) {
+struct GraphResourcesLayout(84200256) {
   direction: GraphDirection = 0;
   appearance: ResourceGraphAppearance? = 1;
 }
 
 /// Places members on a timeline by their timeline placement.
-struct TimelineResourcesLayout(84200243) {
+struct TimelineResourcesLayout(84200257) {
   appearance: ResourceTimelineAppearance? = 0;
 }
 
 /// Shows members as cards of a fixed maximum extent and aspect ratio.
-struct GridResourcesLayout(84200244) {
+struct GridResourcesLayout(84200258) {
   item_extent: ExpressionNode = 0;
   aspect_ratio: ExpressionNode = 1;
   spacing: ExpressionNode = 2;
@@ -1868,7 +1971,7 @@ struct GridResourcesLayout(84200244) {
 /// Groups members by the hierarchy path at [path], relative to each member. [group] renders
 /// each group header with [group_binding] bound to a HierarchyGroup value. Dropping a member
 /// onto a group rewrites its path field.
-struct TreeResourcesLayout(84200245) {
+struct TreeResourcesLayout(84200259) {
   path: ValuePath = 0;
   group: PresentationNode? = 1;
   group_binding: BindingDeclaration = 2;
@@ -1877,24 +1980,24 @@ struct TreeResourcesLayout(84200245) {
 }
 
 /// A number that may change with interaction state, in the unit of the field holding it.
-enum PresentationNumber(84200246) {
+enum PresentationNumber(84200260) {
   value: ExpressionNode = 1;
   states: PresentationStateNumber = 2;
 }
 
 /// The first rule matching the current interaction state wins; otherwise [fallback] applies.
-struct PresentationStateNumber(84200247) {
+struct PresentationStateNumber(84200261) {
   rules: [PresentationStateNumberRule] = 0;
   fallback: ExpressionNode = 1;
 }
 
-struct PresentationStateNumberRule(84200248) {
+struct PresentationStateNumberRule(84200262) {
   match: PresentationStateMatch = 0;
   value: ExpressionNode = 1;
 }
 
 /// How an animated change progresses over its duration.
-enum PresentationCurve(84200249) {
+enum PresentationCurve(84200263) {
   linear = 1;
   ease_in_out = 2;
   ease_out = 3;
@@ -1905,7 +2008,7 @@ enum PresentationCurve(84200249) {
   elastic_out: float64 = 5;
 }
 
-struct PresentationTransition(84200250) {
+struct PresentationTransition(84200264) {
   milliseconds: int32 = 0;
   curve: PresentationCurve = 1;
   /// Waits before the change starts. A state left again before that shows nothing.
@@ -1914,18 +2017,18 @@ struct PresentationTransition(84200250) {
 
 /// Chooses the transition for a change by the state being entered: the first rule matching
 /// the new interaction state animates the change; otherwise [fallback] does.
-struct PresentationTransitionPolicy(84200251) {
+struct PresentationTransitionPolicy(84200265) {
   rules: [PresentationStateTransitionRule] = 0;
   fallback: PresentationTransition = 1;
 }
 
-struct PresentationStateTransitionRule(84200252) {
+struct PresentationStateTransitionRule(84200266) {
   match: PresentationStateMatch = 0;
   transition: PresentationTransition = 1;
 }
 
 /// Blur, spread and offsets in logical pixels.
-struct PresentationShadow(84200253) {
+struct PresentationShadow(84200267) {
   color: PresentationColor = 0;
   blur: float64 = 1;
   spread: float64 = 2;
@@ -1935,19 +2038,19 @@ struct PresentationShadow(84200253) {
 
 /// Moves [source] in OkLch. Both adjustments range from minus one to one: negative lightness moves toward
 /// black and positive toward white; negative chroma desaturates and positive saturates.
-struct PresentationAdjustedColor(84200254) {
+struct PresentationAdjustedColor(84200268) {
   source: PresentationColor = 0;
   lightness: float64 = 1;
   chroma: float64 = 2;
 }
 
 /// Picks a color by the brightness of the editor theme.
-struct PresentationBrightnessColor(84200255) {
+struct PresentationBrightnessColor(84200269) {
   light: PresentationColor = 0;
   dark: PresentationColor = 1;
 }
 
-enum StackChild(84200256) {
+enum StackChild(84200270) {
   /// Sized and aligned by the stack.
   flow: PresentationNode = 1;
   positioned: PositionedStackChild = 2;
@@ -1955,7 +2058,7 @@ enum StackChild(84200256) {
 
 /// Insets and sizes in logical pixels relative to the stack. At most two of [start], [end]
 /// and [width] apply horizontally, and at most two of [top], [bottom] and [height] vertically.
-struct PositionedStackChild(84200257) {
+struct PositionedStackChild(84200271) {
   child: PresentationNode = 0;
   top: PresentationNumber? = 1;
   start: PresentationNumber? = 2;
@@ -1968,7 +2071,7 @@ struct PositionedStackChild(84200257) {
 }
 
 /// Constrains [child] in logical pixels. An exact width or height overrides its bounds.
-struct SizeLayout(84200258) {
+struct SizeLayout(84200272) {
   child: PresentationNode = 0;
   width: ExpressionNode? = 1;
   height: ExpressionNode? = 2;
@@ -1981,7 +2084,7 @@ struct SizeLayout(84200258) {
 /// Paints [child] transformed around [origin]. Paint only: layout and the host hit region keep
 /// the untransformed bounds. Rotations are in turns, translations in logical pixels, and
 /// [perspective] is the Matrix4 entry (3, 2); zero keeps the transform flat.
-struct TransformLayout(84200259) {
+struct TransformLayout(84200273) {
   child: PresentationNode = 0;
   origin: PresentationAlignment = 1;
   perspective: float64 = 2;
@@ -1995,13 +2098,13 @@ struct TransformLayout(84200259) {
   transition: PresentationTransitionPolicy? = 9;
 }
 
-enum LiveCardinality(84200260) {
+enum LiveCardinality(84200274) {
   one = 1;
   all = 2;
 }
 
 /// The value one key of a watched live type must have.
-struct LiveKeyExpression(84200261) {
+struct LiveKeyExpression(84200275) {
   name: string = 0;
   value: ExpressionNode = 1;
 }
@@ -2009,7 +2112,7 @@ struct LiveKeyExpression(84200261) {
 /// Shows the live values of [type] that an engine holds for every one of [keys], for as long as the
 /// pane is mounted. While a key is missing, nothing is watched and [unavailable] says so. It grants
 /// nothing: the panel engine decides whether this user may read [type].
-struct LiveElement(84200262) {
+struct LiveElement(84200276) {
   type: TypeDefinitionId = 0;
   keys: [LiveKeyExpression] = 1;
   cardinality: LiveCardinality = 2;
@@ -2026,13 +2129,13 @@ struct LiveElement(84200262) {
 
 /// What an incoming pick may do. Edits, commands and events are absent on purpose: a player who
 /// picks something changes nothing here until the user of the pane acts.
-enum PickReaction(84200263) {
+enum PickReaction(84200277) {
   navigate: ResourceNavigationAction = 1;
   /// Tells the user this text.
   notify: ExpressionNode = 2;
 }
 
-struct PickHandler(84200264) {
+struct PickHandler(84200278) {
   event: TypeDefinitionId = 0;
   /// The picked event. Only [reaction] reads it.
   event_binding: BindingDeclaration = 1;
@@ -2041,14 +2144,14 @@ struct PickHandler(84200264) {
 
 /// Lets the user follow the chosen player from this pane, and reacts to what that player picks while
 /// the pane is mounted and follows them. Each handler has another event.
-struct PicksElement(84200265) {
+struct PicksElement(84200279) {
   handlers: [PickHandler] = 0;
 }
 
 /// Shows the styled text that the Realm computation [capability] gives for [payload], and asks anew
 /// when the payload changes. The computation returns the SDK's `StyledText`. Nothing is shown while
 /// the payload is missing.
-struct ComputedTextElement(84200266) {
+struct ComputedTextElement(84200280) {
   capability: CapabilityId = 0;
   payload: ExpressionNode = 1;
 }

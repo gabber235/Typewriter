@@ -27,7 +27,7 @@ fun PresentationNode.inferInheritableNodes(dependencies: PresentationDependencie
     }
     if (header != null || properties.enabledIf != null || properties.readOnly) return emptyList()
     return when (val selected = element) {
-        is PresentationElement.PartWrapper, is PresentationElement.RemainingFieldsWrapper -> {
+        is PresentationElement.PartWrapper, is PresentationElement.PartValueWrapper, is PresentationElement.RemainingFieldsWrapper -> {
             listOf(nodeId)
         }
 
@@ -77,6 +77,12 @@ fun PresentationNode.validateInheritableNodes(
                 require(partOwnerCompatible(key)) { "Excluded presentation part ${key.name} has an incompatible declaring owner." }
             }
         }
+        (node.element as? PresentationElement.PartValueWrapper)?.value?.let { value ->
+            require(value.key.name.isNotBlank()) { "Presentation part names must not be blank." }
+            require(node.nodeId in membership) { "Presentation part declarations require neutral owner layout groups." }
+            require(partOwnerCompatible(value.key)) { "Presentation part ${value.key.name} has an incompatible declaring owner." }
+            require(declared.add(value.key)) { "Presentation part ${value.key.name} has multiple definitions in one material." }
+        }
         val part = (node.element as? PresentationElement.PartWrapper)?.value ?: return@forEach
         require(part.key.name.isNotBlank()) { "Presentation part names must not be blank." }
         if (node.nodeId in membership) {
@@ -92,6 +98,15 @@ fun PresentationNode.validateInheritableNodes(
         }
     }
 }
+
+/** Whether this layout shows nothing itself, and only says what its parts are. */
+fun PresentationNode.holdsOnlyParts(): Boolean =
+    when (val selected = element) {
+        is PresentationElement.PartWrapper -> selected.value.body != null
+        is PresentationElement.PartValueWrapper -> true
+        is PresentationElement.ChildrenWrapper -> buildList { addChildren(selected.value) }.all { it.holdsOnlyParts() }
+        else -> false
+    }
 
 private fun BindingRef.directConfiguredField(): String? {
     if (bindingId.value != "configured_value") return null
@@ -354,6 +369,10 @@ private fun PresentationNode.writesWithinOwner(
                     (scope != FieldWriteScope.Record || partOwnerCompatible(element.value.key)) && child(element.value.body)
             }
 
+            is PresentationElement.PartReadWrapper -> {
+                child(element.value.child, bindings + (element.value.binding.id.value to FieldWriteScope.Foreign))
+            }
+
             is PresentationElement.RemainingFieldsWrapper -> {
                 bindings["configured_value"] == FieldWriteScope.Field
             }
@@ -507,6 +526,14 @@ private fun PresentationNode.bodyChildren(): List<PresentationNode> =
 
             is PresentationElement.PartWrapper -> {
                 element.value.body?.let(::add)
+            }
+
+            is PresentationElement.ResourceGroundWrapper -> {
+                add(element.value.child)
+            }
+
+            is PresentationElement.PartReadWrapper -> {
+                add(element.value.child)
             }
 
             is PresentationElement.TypedFieldWrapper -> {

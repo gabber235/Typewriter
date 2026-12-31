@@ -44,9 +44,9 @@ void main() {
 
     expect(find.text("Uses (2)"), findsOneWidget);
     expect(find.textContaining(_dead), findsNothing);
-    expect(panel.field("gate_price of north_gate").value, "5");
+    expect(panel.field("Gate price of North gate").value, "5");
 
-    await panel.field("gate_price of north_gate").enter("7");
+    await panel.field("Gate price of North gate").enter("7");
     await panel.eventually(
       () => expect(
         panel.document.filledBy(north, price)?.describe(panel.document),
@@ -146,7 +146,7 @@ void main() {
     );
     final filled = _at(north, ["values", price.value]);
     final saved = panel.document.valueAt(filled);
-    expect(panel.field("gate_price of north_gate").value, "5");
+    expect(panel.field("Gate price of North gate").value, "5");
 
     type = _text;
     _touch(panel, price);
@@ -240,7 +240,7 @@ void main() {
       contentTypesAre(ExampleRealm.answers.contentTypes([north, south])),
     );
     await panel.eventually(
-      () => expect(panel.field("gate_price of north_gate").value, "5"),
+      () => expect(panel.field("Gate price of North gate").value, "5"),
     );
     expect(find.text("Looking up what fits here"), findsNothing);
   });

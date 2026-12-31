@@ -15,6 +15,9 @@ import com.typewritermc.expression.literal
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -46,6 +49,8 @@ class DropItemActionEntry(
 suspend fun Triggered<DropItemActionEntry>.drop(player: HasInventory) = conclude(player.drop(item(), at()))
 
 object DropItemActionEntryAuthoring : Authoring {
+    val about = DropItemActionEntryDefinition.about { summary(item.input.formulaSource()) }
+
     val dropItemActionEntryView =
         DropItemActionEntryDefinition.presentation {
             item { label("Item") }

@@ -5,13 +5,14 @@ import skirout.editor.v1.catalog.PresentationRole
 
 /**
  * Selects the most specific target before using priority to distinguish equivalent targets within one role.
+ * Descriptors that only give pieces are no layout, so they never take part.
  * Incomparable targets remain a conflict regardless of priority. Role fallback belongs to [PresentationRegistry.select].
  */
 fun PresentationRegistry.selectWithinRole(
     role: PresentationRole,
     actual: CheckedType,
 ): PresentationSelection {
-    val matching = compatibleCandidates(role, actual)
+    val matching = compatibleCandidates(role, actual).filterNot { it.pieces }
     val maximal =
         matching.filterNot { candidate ->
             matching.any { other -> isMoreSpecific(other.target, candidate.target, actual) }

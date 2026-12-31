@@ -5,8 +5,14 @@ import com.typewritermc.authoring.TimelineKeyframePlacement
 import com.typewritermc.authoring.TimelineSegmentPlacement
 import com.typewritermc.extensions.conformance.LiteralMessage
 import com.typewritermc.extensions.conformance.RepeatedMessage
+import com.typewritermc.extensions.conformance.bakeryEntry
+import com.typewritermc.extensions.conformance.boatRentalEntry
+import com.typewritermc.extensions.conformance.fishStallEntry
 import com.typewritermc.extensions.conformance.message
 import com.typewritermc.extensions.conformance.name
+import com.typewritermc.extensions.conformance.price
+import com.typewritermc.extensions.conformance.signPostEntry
+import com.typewritermc.extensions.conformance.stallEntry
 import com.typewritermc.extensions.conformance.syntheticEntry
 import com.typewritermc.extensions.conformance.syntheticKeyframe
 import com.typewritermc.extensions.conformance.syntheticPage
@@ -56,6 +62,27 @@ val conformanceContent: Setup<*> =
                     elements.syntheticRemark("remark") {
                         placement = GraphPlacement(x = 0, y = 5, width = 4)
                         name("Only for who writes")
+                    }
+                    elements.stallEntry("stall") {
+                        placement = GraphPlacement(x = 0, y = 7, width = 5)
+                        name("Fruit of the season")
+                    }
+                    elements.bakeryEntry("bakery") {
+                        placement = GraphPlacement(x = 6, y = 7, width = 5)
+                        name("Bread at the quay")
+                        price(4)
+                    }
+                    elements.signPostEntry("sign") {
+                        placement = GraphPlacement(x = 6, y = 9, width = 5)
+                        name("To the lighthouse")
+                    }
+                    elements.boatRentalEntry("boats") {
+                        placement = GraphPlacement(x = 0, y = 11, width = 5)
+                        name("Boats by the hour")
+                    }
+                    elements.fishStallEntry("fish") {
+                        placement = GraphPlacement(x = 0, y = 9, width = 5)
+                        name("Fish of the day")
                     }
                 }
             }

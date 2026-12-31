@@ -1,8 +1,10 @@
 package com.typewritermc.extensions.basic.entries.manifest
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.player.HasTabList
 import com.typewritermc.engine.minecraft.text.RichText
+import com.typewritermc.engine.minecraft.text.text
 import com.typewritermc.engine.overrides.ShownEntry
 import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.events.InteractionContext
@@ -11,6 +13,9 @@ import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.Shown
 import com.typewritermc.live.ShownFields
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Removed
@@ -46,3 +51,7 @@ suspend fun Changed<Shown<TabListEntry, ShownFields>>.show(player: HasTabList) =
 suspend fun Removed<Shown<TabListEntry, ShownFields>>.show(player: HasTabList) = player.showTabList(RichText(""), RichText(""))
 
 private suspend fun HasTabList.show(fields: ShownFields) = showTabList(fields[TabListEntryFields.header], fields[TabListEntryFields.footer])
+
+object TabListEntryAbout : Authoring {
+    val about = TabListEntryDefinition.about { summary(header.input.written { it.text }) }
+}

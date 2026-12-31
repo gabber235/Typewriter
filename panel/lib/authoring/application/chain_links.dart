@@ -203,7 +203,7 @@ extension StoredLinkLabel on AuthoringDocument {
 
   /// What a person reads for the resource [id].
   String nameOf(skir.ResourceId id) => switch (resource(id)) {
-    final record? => catalog.appearanceOf(record).label,
+    final record? => catalog.appearanceOf(record).name,
     null => id.value,
   };
 }

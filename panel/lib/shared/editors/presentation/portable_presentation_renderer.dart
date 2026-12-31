@@ -155,6 +155,12 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       value,
       childScope,
     ),
+    // It is there for the layout that asks for it.
+    skir.PresentationElement_partValueWrapper() => const SizedBox.shrink(),
+    skir.PresentationElement_partReadWrapper(:final value) => _renderPartRead(
+      value,
+      childScope,
+    ),
     skir.PresentationElement_conditionalWrapper(:final value) =>
       _renderConditional(value, childScope),
     skir.PresentationElement_repeatedWrapper(:final value) => _renderRepeated(
@@ -363,6 +369,12 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       value,
       childScope,
     ),
+    skir.PresentationElement_resourceGroundWrapper(:final value) =>
+      _renderResourceGround(context, value, childScope),
+    skir.PresentationElement_resourceMarkWrapper(:final value) =>
+      _renderResourceMark(value, childScope),
+    skir.PresentationElement_resourceLabelWrapper(:final value) =>
+      _renderResourceLabel(value, childScope),
     skir.PresentationElement_sizeWrapper(:final value) => _renderSize(
       value,
       childScope,

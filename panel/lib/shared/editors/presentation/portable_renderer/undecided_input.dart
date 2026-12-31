@@ -114,7 +114,7 @@ class _FieldShape extends StatelessWidget {
     label: "field",
     child: Bone(
       radius: 10,
-      child: const SizedBox(height: 40, width: double.infinity),
+      child: SizedBox(height: context.spacing.space10, width: double.infinity),
     ),
   );
 }
