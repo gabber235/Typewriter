@@ -95,12 +95,12 @@ class _Switch extends Notifier<_Switched> {
     }
   }
 
-  /// The panel opened another connection.
+  /// The panel opened another connection. One that a failed panel still opens
+  /// just after another button was pressed changes nothing.
   void attempted(FakeNats nats) {
+    if (state.shown != _Shown.failed) return;
     _answer?.cancel();
-    if (state.shown == _Shown.failed) {
-      _answer = Timer(_attempt, () => _fail(nats));
-    }
+    _answer = Timer(_attempt, () => _fail(nats));
   }
 
   void _fail(FakeNats nats) => nats

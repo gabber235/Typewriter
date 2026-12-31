@@ -89,6 +89,23 @@ void main() {
     expect(shows["Failed"], findsWidgets);
   });
 
+  testWidgets("a panel that just tried again still goes back to loading", (
+    tester,
+  ) async {
+    await openStory(tester, loading);
+    await tester.tap(state("Failed"));
+    await tester.runStory(duration: const Duration(seconds: 2));
+
+    await tester.tap(state("Loading"));
+    // The attempt that was due in this very frame.
+    unawaited(world(tester).container.read(natsProvider.notifier).retry());
+    for (var frame = 0; frame < 55; frame++) {
+      await tester.pump(_frame);
+    }
+    expect(chosen(tester, "Loading"), isTrue);
+    expect(shows["Loading"], findsWidgets);
+  });
+
   testWidgets("the connecting story goes through all of its states", (
     tester,
   ) async {
