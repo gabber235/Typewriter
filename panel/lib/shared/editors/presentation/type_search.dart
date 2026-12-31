@@ -237,21 +237,23 @@ final class _TypeSearchResultItem extends StatelessWidget {
             SearchResultDescription(description: description),
         ],
       ),
-      suffix: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space2,
-        children: [
-          if (chosen)
-            Icon(
-              Icons.check_rounded,
-              size: 18,
-              color: context.colors.contentPrimary,
-              semanticLabel: "Chosen now",
-            ),
-          if (shortcutActivator case final activator?)
-            SearchResultShortcut(activator: activator),
-        ],
-      ),
+      suffix: chosen || shortcutActivator != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: context.spacing.space2,
+              children: [
+                if (chosen)
+                  Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: context.colors.contentPrimary,
+                    semanticLabel: "Chosen now",
+                  ),
+                if (shortcutActivator case final activator?)
+                  SearchResultShortcut(activator: activator),
+              ],
+            )
+          : null,
     );
   }
 }
