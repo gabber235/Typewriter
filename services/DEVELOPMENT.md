@@ -26,13 +26,13 @@ Realm remains one deployable project.
 
 ## Verification
 
-Run complete service verification from the repository root:
+Before you hand in a change, run this from the repository root:
 
 ```shell
-cargo xtask check services
+cargo xtask ready
 ```
 
-It runs `./gradlew check` in `services/`, which includes the imprint build and every ktlint check.
+The night runs `./gradlew check` in `services/`, which includes the imprint build and every test in full.
 
 Build canonical development artifacts:
 
@@ -61,11 +61,11 @@ since the harness's client only speaks to the newest release. Nothing else runs 
 with `-Ptypewriter.oldestPaper=true`, so check a change to the module itself with:
 
 ```shell
-cargo xtask heavy -- ./services/gradlew -p services -Ptypewriter.oldestPaper=true :oldest-paper:check
+cargo xtask try "Does the oldest Paper module still build?" -- ./services/gradlew -p services -Ptypewriter.oldestPaper=true :oldest-paper:check
 ```
 
 For direct Gradle work, generate the service contracts and fixtures from the repository root.
-Git ignores the output. `cargo xtask check services` already refreshes these files when needed.
+Git ignores the output. `cargo xtask ready` and `cargo xtask test` refresh these files when needed.
 
 ```shell
 cargo xtask generate services

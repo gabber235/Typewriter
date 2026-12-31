@@ -103,6 +103,7 @@ class FunctionalFixture(
             GradleRunner
                 .create()
                 .withProjectDir(directory)
+                .withTestKitDir(File(System.getProperty("typewriter.testkit")))
                 .withArguments(task, "--stacktrace", "--no-build-cache")
                 .withPluginClasspath()
         return if (expectFailure) runner.buildAndFail() else runner.build()

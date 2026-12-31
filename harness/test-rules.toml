@@ -1,0 +1,70 @@
+# What decides which tests run before a merge. The night job makes harness/short-list.toml from this file
+# and from what it measured. Only the maintainer changes it: a core test is a promise, not a favourite.
+
+[limits]
+# Seconds of test time in one part, as if its tests ran one after another. Four run side by side.
+budget_seconds = 240
+core_seconds = 80
+earned_seconds = 60
+core_test_seconds = 5
+# The longest test of a unit that nobody named.
+automatic_test_seconds = 2
+earned_days = 60
+better_by_percent = 20
+price_nights = 7
+least_new_lines = 5
+
+# Every journey runs at night. These also run before a merge.
+[journeys]
+browser = ["REALM-1", "REALM-1.E1", "JOIN-1", "PAGE-1", "PUB-1"]
+game = ["GAME-E1", "GAME-E3", "GAME-S1", "GAME-D1", "GAME-O1"]
+
+[[core]]
+part = "kotlin"
+promise = "No edit leaves a broken realm."
+hurts = "An author, whose story no longer opens or publishes."
+tests = [
+  ":realm com.typewritermc.realm.RealmInvariantsTest > no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish",
+]
+
+[[core]]
+part = "kotlin"
+promise = "Saved work survives a restart."
+hurts = "An author and every player, who lose what was saved."
+tests = [
+  ":realm com.typewritermc.realm.storage.StoredRepositoryTest > a lost decision, derived work and the reason of a refusal survive closing and reopening SurrealKV",
+]
+
+[[core]]
+part = "panel"
+promise = "Unsaved work survives going offline."
+hurts = "An author, who types it all again."
+tests = [
+  "panel/test/app/presentation/shell/nats_connection_test.dart > an outage keeps the page and its input until reconnected",
+  "panel/test/features/realms/presentation/realm_suspension_test.dart > a suspended Realm keeps its content and resumes where it was",
+]
+
+[[core]]
+part = "kotlin"
+promise = "An outsider reads nothing."
+hurts = "A server owner, whose story and players are read by somebody without access."
+tests = [
+  ":realm com.typewritermc.realm.routes.RealmPresentationSearchDenialTest > a provider that denies permission after it found rows ends the search as denied, with its reason",
+]
+
+[[core]]
+part = "kotlin"
+promise = "A player's items and money are never lost or doubled."
+hurts = "A player, and the economy of the whole server."
+tests = [
+  ":realm com.typewritermc.realm.storage.VariableRequirementsTest > of two purchases the purse covers once, one is refused and hands out nothing",
+  ":engine-paper com.typewritermc.engine.paper.PaperInventoryTest > a gift that fits only in part is refused whole, and empty armor slots are no room for it",
+]
+
+[[core]]
+part = "kotlin"
+promise = "Broken content is never published."
+hurts = "Every player on the server, who meets it at once."
+tests = [
+  ":realm com.typewritermc.realm.publication.PublicationAcceptanceTest > a resource whose native construction fails blocks publication with native_construction_failed",
+]

@@ -40,6 +40,7 @@ use nkeys::KeyPair;
 use otel_wasi::{ResultWithSlug, WithSlug, attribute, main_attribute, wasi_error};
 use serde::{Deserialize, Serialize};
 use wasmcloud_utils::{
+    json_failure,
     skir::base::access::v1::permission::{
         EntityPermissionQualifier, GetEntityPermissionRequest, GetEntityPermissionResponse,
     },
@@ -312,16 +313,6 @@ fn parse_signing_keys(json: &str) -> Result<HashMap<String, String>, otel_wasi::
             json_failure(&error)
         )
     })
-}
-
-/// Where and how JSON failed to parse, without the value `serde_json` quotes in its own message.
-fn json_failure(error: &serde_json::Error) -> String {
-    format!(
-        "{:?} error at line {} column {}",
-        error.classify(),
-        error.line(),
-        error.column()
-    )
 }
 
 #[tracing::instrument(skip_all, fields(user_nkey = user_nkey, issuer_id = issuer.id))]

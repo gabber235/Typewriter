@@ -803,19 +803,25 @@ final class CheckedEditorCatalog {
   ) {
     final root = selected(expected)?.definition.id;
     if (root == null) return const [];
-    final selections = <skir.TypeSelection>[];
-    for (final published in snapshot.types) {
-      final representation = published.definition.representation;
-      if (published.status != skir.DeclarationStatus.ready ||
-          representation is! skir.RepresentationTemplate_recordWrapper ||
-          !representation.isInstantiable ||
-          !isNominalSubtype(published.definition.id, root)) {
-        continue;
-      }
-      selections.add(_choosingLike(published, expected));
-    }
-    return selections;
+    return [
+      for (final published in _concreteRecords[root] ??= _concreteBelow(root))
+        _choosingLike(published, expected),
+    ];
   }
+
+  /// The concrete record types that count as each type asked for so far.
+  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _concreteRecords =
+      {};
+
+  List<skir.PublishedType> _concreteBelow(skir.TypeDefinitionId root) => [
+    for (final published in snapshot.types)
+      if (published.status == skir.DeclarationStatus.ready &&
+          published.definition.representation.isInstantiable &&
+          published.definition.representation
+              is skir.RepresentationTemplate_recordWrapper &&
+          isNominalSubtype(published.definition.id, root))
+        published,
+  ];
 
   /// [published] with the arguments that make it an [expected], where its
   /// declaration passes one of its own parameters on.

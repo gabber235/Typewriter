@@ -56,6 +56,7 @@ import com.typewritermc.testkit.origin
 import com.typewritermc.testkit.ready
 import com.typewritermc.testkit.record
 import com.typewritermc.testkit.resourcesElement
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.Icon
 import com.typewritermc.types.IconIconifyDefinition
 import com.typewritermc.types.IconSvgDefinition
@@ -264,7 +265,7 @@ internal class FrameworkFixture {
     )
 }
 
-internal val framework by lazy { FrameworkFixture() }
+internal val framework by sharedBySuites { FrameworkFixture() }
 
 internal fun DefaultPresentationRegistry.selected(
     role: PresentationRole,

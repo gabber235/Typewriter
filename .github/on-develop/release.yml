@@ -1,0 +1,26 @@
+# Starts a release of features/v1 by hand. GitHub offers that only for a workflow the default branch has,
+# so this file is a copy there of .github/on-develop/release.yml on features/v1, which holds the workflow
+# itself.
+#
+# TODO: delete this once features/v1 merges into develop.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      prove:
+        description: Run every test in its full form on the newest commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  packages: write
+
+jobs:
+  release:
+    uses: gabber235/Typewriter/.github/workflows/release.yml@features/v1
+    with:
+      prove: ${{ inputs.prove }}
+    secrets: inherit

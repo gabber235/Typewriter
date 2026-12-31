@@ -83,7 +83,7 @@ use crate::{CommandExt as _, Context, generate};
 
 /// The root relative folder that holds every finished build: the artifacts of the build `name` in
 /// `name/`, at the paths they have below Cargo's target directory, and its stamp `name.stamp`
-/// beside them. CI keeps this folder between runs (`cargo-builds` in .github/actions/devenv).
+/// beside them. CI keeps this folder between runs (`builds` in .github/layers/layers.sh).
 pub const FINISHED_BUILDS: &str = ".xtask/builds";
 
 /// What one Cargo build compiles and how: `cargo build --locked` of `packages` in the workspace of
@@ -474,7 +474,7 @@ impl CargoBuild<'_> {
     /// Brings the protocol's generated sources up to date, which the backend's crates compile
     /// against and the build counts among its inputs, then runs the build ([`Self::run_with`])
     /// with Cargo's diagnostics in `log`, or on the terminal. Every Cargo build goes through here,
-    /// so none starts from stale generated sources. The caller holds the heavy lock.
+    /// so none starts from stale generated sources. The caller holds the heavy turn.
     pub fn run(&self, ctx: &Context, env: &Environment, log: Option<&File>) -> Result<Outcome> {
         // Builds of one stack run on threads at once; one brings the sources up to date, the
         // others wait for its turn and find them current.

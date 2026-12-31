@@ -1,0 +1,13 @@
+id: kotlin-suite-in-a-suite
+language: kotlin
+severity: error
+message: A suite inside a suite is reported under its own name alone, so nothing can find its file or run it again.
+note: Put its tests in the suite around it, or make it a top level `val ... by testSuite`.
+files:
+  - services/**/src/test/**
+rule:
+  kind: call_expression
+  regex: '^testSuite\s*[({]'
+  inside:
+    kind: lambda_literal
+    stopBy: end

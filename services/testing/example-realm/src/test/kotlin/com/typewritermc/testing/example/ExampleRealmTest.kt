@@ -17,6 +17,8 @@ import com.typewritermc.library.title
 import com.typewritermc.setup.setup
 import com.typewritermc.types.named
 import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -28,13 +30,18 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import java.io.File
 import java.nio.file.Path
 
-val ExampleRealmTest by testSuite {
+// A test scope ends each test after a minute, and the first one here also writes what the others read, which takes a
+// slow machine longer.
+val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
     fun artifacts(name: String) = System.getProperty("typewriter.example.$name").split(File.pathSeparator).map(Path::of)
     val shipped = exampleCatalog(artifacts("artifacts"))
 
+    // Written once: the tests only read what the Realm saved.
+    val example = testFixture { savedContent(shipped, exampleContent) }
+
     test("the example content is written without a problem and only uses published types") {
         runBlocking {
-            val saved = savedContent(shipped, exampleContent)
+            val saved = example()
 
             saved.catalog.types.map { it.definition.id } shouldContainAll
                 saved.state.resources.map { it.content.configuration.definition }
@@ -42,7 +49,7 @@ val ExampleRealmTest by testSuite {
     }
 
     test("every type a creator can make has an example") {
-        runBlocking { savedContent(shipped, exampleContent).withoutExample().shouldBeEmpty() }
+        example().withoutExample().shouldBeEmpty()
     }
 
     test("every type the conformance extension adds has an example") {

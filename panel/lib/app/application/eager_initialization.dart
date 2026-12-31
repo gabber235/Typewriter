@@ -115,6 +115,9 @@ class _StartupGround extends HookConsumerWidget {
 ///
 /// Every startup state uses it, the empty canvas of a short wait included, so
 /// moving between them keeps one background.
+///
+/// It has no navigator. One would take over the browser's history and be handed
+/// the link the user opened, which only the panel's router knows.
 class _StartupShell extends HookConsumerWidget {
   const _StartupShell({required this.child});
 
@@ -132,8 +135,11 @@ class _StartupShell extends HookConsumerWidget {
       theme: light,
       darkTheme: dark,
       themeMode: ref.watch(appearanceProvider),
-      builder: (context, child) => Responsive(child: child!),
-      home: Scaffold(body: SizedBox.expand(child: child)),
+      builder: (context, _) => Responsive(
+        child: Overlay.wrap(
+          child: Scaffold(body: SizedBox.expand(child: child)),
+        ),
+      ),
     );
   }
 }
