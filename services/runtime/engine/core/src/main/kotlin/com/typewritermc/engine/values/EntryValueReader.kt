@@ -28,6 +28,7 @@ import com.typewritermc.formula.execution.AskedOverrides
 import com.typewritermc.formula.execution.captureChanges
 import com.typewritermc.formula.execution.takenAlong
 import com.typewritermc.formula.execution.variableOfThing
+import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
@@ -128,36 +129,11 @@ class EntryValueReader(
         return reads.run { values, facts -> with(values) { scope.valueAt(path, facts, now, invocation) } }
     }
 
-    /**
-     * What [read] gives at each of [places], all at one revision, so no change comes between two of them. One that cannot
-     * be read fails alone.
-     */
-    internal suspend fun readTogether(places: List<Pair<RecordRoot, ValuePath>>): List<Result<Any?>> {
+    /** What [block] makes of reads at one revision and one time. It can run again, so it changes nothing itself. */
+    internal suspend fun <T> atOnce(block: ReadAtOnce.() -> T): T {
+        // Taken before the block, so a retry at a newer revision still reads one time.
         val now = clock.evaluationTime()
-        return reads.run { values, facts ->
-            places.map { (scope, path) ->
-                try {
-                    Result.success(with(values) { scope.valueAt(path, facts, now) })
-                } catch (failure: FormulaReadException) {
-                    Result.failure(failure)
-                }
-            }
-        }
-    }
-
-    /**
-     * What was dropped of the things that the formulas of the entry of [scope] need of its chain, by the name of its variable,
-     * or null when all of that is there. What only a link of the entry reads ends that link alone.
-     */
-    internal suspend fun droppedFor(scope: Values<*>): String? {
-        val now = clock.evaluationTime()
-        return reads.run { values, facts ->
-            val environment = SourceEvaluationEnvironment(values, time = { now }, path = scope.resource.path)
-            facts
-                .read(ThingsNeeded(scope.resource))
-                .firstNotNullOfOrNull { name -> (scope.output(name) as? Identity)?.let(environment::goneOf) }
-                ?.let(environment::resourceName)
-        }
+        return reads.run { values, facts -> ReadAtOnce(values, facts, now).block() }
     }
 
     override suspend fun has(
@@ -168,15 +144,57 @@ class EntryValueReader(
     override suspend fun items(
         scope: RecordRoot,
         path: ValuePath,
-    ): List<ItemId> =
-        reads.run { values, _ ->
-            when (val stored = with(values) { scope.stored(path) }?.unwrapped()) {
-                is DataValue.ListValueWrapper -> stored.value.items.map { it.id }
-                is DataValue.SetValueWrapper -> stored.value.items.map { it.id }
-                is DataValue.MapValueWrapper -> stored.value.rows.map { it.id }
-                else -> emptyList()
-            }
+    ): List<ItemId> = atOnce { items(scope, path) }
+}
+
+/** Reads of one revision at the time [now], so no change comes between two of them. What stays kept is read through [facts]. */
+internal class ReadAtOnce(
+    private val values: QueryReads<EngineState>,
+    private val facts: QueryReads<EngineState>,
+    private val now: Instant,
+) {
+    fun <T> at(key: GraphKey<T>): T = values.read(key)
+
+    /** As [ResourceReader.read] reads it. */
+    fun value(
+        scope: RecordRoot,
+        path: ValuePath,
+    ): Any? = with(values) { scope.valueAt(path, facts, now) }
+
+    /** The [value], or why it cannot be read. */
+    fun result(
+        scope: RecordRoot,
+        path: ValuePath,
+    ): Result<Any?> =
+        try {
+            Result.success(value(scope, path))
+        } catch (failure: FormulaReadException) {
+            Result.failure(failure)
         }
+
+    /** As [ResourceReader.items] reads them. */
+    fun items(
+        scope: RecordRoot,
+        path: ValuePath,
+    ): List<ItemId> =
+        when (val stored = with(values) { scope.stored(path) }?.unwrapped()) {
+            is DataValue.ListValueWrapper -> stored.value.items.map { it.id }
+            is DataValue.SetValueWrapper -> stored.value.items.map { it.id }
+            is DataValue.MapValueWrapper -> stored.value.rows.map { it.id }
+            else -> emptyList()
+        }
+
+    /**
+     * What was dropped of the things that the formulas of the entry of [scope] need of its chain, by the name of its variable,
+     * or null when all of that is there. What only a link of the entry reads ends that link alone.
+     */
+    fun droppedFor(scope: Values<*>): String? {
+        val environment = SourceEvaluationEnvironment(values, time = { now }, path = scope.resource.path)
+        return facts
+            .read(ThingsNeeded(scope.resource))
+            .firstNotNullOfOrNull { name -> (scope.output(name) as? Identity)?.let(environment::goneOf) }
+            ?.let(environment::resourceName)
+    }
 }
 
 context(values: QueryReads<EngineState>)

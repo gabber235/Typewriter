@@ -184,6 +184,7 @@ val TriggerableTest by testSuite {
                 { it.complete(heard, mistyped.of("three")) },
                 // Only the links it goes on through when all went well declare a note.
                 { it.refuse("The ferry is full", heard, note.of("later")) },
+                { step -> step.complete(step.triggers(), heard, undeclared.of(3)) { it } },
             )
 
         wrong.forEach { action ->
@@ -546,6 +547,14 @@ val TriggerableTest by testSuite {
             }
         } shouldContainExactly listOf("first", "chosen")
         offered shouldContainExactly listOf("passed over", "chosen")
+    }
+
+    test("a step that chooses a link it was not offered fails and starts none of its links") {
+        chain(
+            stepEntry("first", triggers = listOf(link("closed", Var.Value(false)), link("open"))),
+            stepEntry("closed"),
+            stepEntry("open"),
+        ) { step -> step.complete(step.triggers()) { step.triggers() } } shouldContainExactly listOf("first")
     }
 
     test("a step that goes on through links of another entry fails before it makes changes") {

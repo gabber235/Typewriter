@@ -10,7 +10,6 @@ import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.identity
-import com.typewritermc.formula.chain.ownField
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.OutletDefinition
 import com.typewritermc.types.NativeBinding
@@ -70,11 +69,20 @@ class PublishedChains(
         failOn(entry, problem.takeUnless { available.declared.begins(definition) })
     }
 
-    /** The copy that the link at [at] in [entry] leads to, or null when this publication has no such link. */
+    /**
+     * The copy that the link at [at] in [entry] leads to, or null when this publication does not hold its [target]. What an
+     * entry can read follows from the links of its publication, so a way to it that is none of those fails.
+     */
     internal fun lead(
         entry: ResourceIdentity<*>,
         at: ValuePath,
-    ): CopiedLink? = links[entry]?.firstOrNull { it.at == at }
+        target: ResourceIdentity<*>,
+    ): CopiedLink? {
+        val link = links[entry]?.firstOrNull { it.at == at }
+        val problem = "goes on to ${target.resource.value}, which none of its published links lead to"
+        failOn(entry, problem.takeIf { link == null && target in running })
+        return link
+    }
 
     /**
      * What the use of a book hangs behind [at], when that is an outlet in the copy it makes, or null for anything else. The
@@ -91,19 +99,6 @@ class PublishedChains(
         } else {
             null
         }
-
-    /**
-     * Fails when [entry] has none of [ways] in the field that way is stored in. What an entry can read follows from its
-     * published links, so arriving over any other could miss what a formula there always has. A target this publication
-     * does not hold is started by nothing, so it is no problem.
-     */
-    internal fun requireLinked(
-        entry: ResourceIdentity<*>,
-        ways: Collection<Way>,
-    ) = ways.filter { it.to in running }.forEach { way ->
-        val problem = "goes on to ${way.to.resource.value}, which none of its published links lead to"
-        failOn(entry, problem.takeUnless { links[entry].orEmpty().any { it.to.identity == way.to && it.at?.ownField == way.field } })
-    }
 
     /** Those of [given] the links in [field] of [entry] declare. */
     fun passedOn(
