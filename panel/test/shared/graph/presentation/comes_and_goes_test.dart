@@ -18,6 +18,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
 
     for (final next in [null, "post", "other", "post", null, "post"]) {

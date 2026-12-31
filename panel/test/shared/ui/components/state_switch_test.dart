@@ -54,6 +54,7 @@ void main() {
         ),
       ),
       settle: false,
+      motion: !reduced,
     );
     await tester.run(const Duration(seconds: 2));
     return state;
@@ -142,6 +143,7 @@ void main() {
         ),
       ),
       settle: false,
+      motion: true,
     );
     final bones = find.byWidgetPredicate(
       (widget) => "${widget.runtimeType}" == "_Bones",
@@ -267,6 +269,7 @@ void main() {
         ),
       ),
       settle: false,
+      motion: true,
     );
     await tester.run(const Duration(seconds: 1));
     expect(find.bySemanticsLabel("Loading names"), findsOne);

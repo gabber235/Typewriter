@@ -107,6 +107,7 @@ extension FilmArrival on WidgetTester {
               : page,
         ),
       ),
+      motion: !still,
     );
     await pumpAndSettle();
     return filmChange(() => there.value = true, during: during);

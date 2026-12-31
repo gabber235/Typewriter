@@ -86,6 +86,7 @@ void main() {
             ),
           ),
         ),
+        motion: true,
       );
       final place = tester.getRect(find.byType(DrillIn));
 

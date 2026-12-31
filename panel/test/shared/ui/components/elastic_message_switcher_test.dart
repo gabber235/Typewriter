@@ -10,6 +10,7 @@ void main() {
       const ElasticMessageSwitcher(
         child: Text("First", key: ValueKey("First")),
       ),
+      motion: true,
     );
     expect(panel.shows("First"), isTrue);
 
@@ -32,6 +33,7 @@ void main() {
       const ElasticMessageSwitcher(
         child: Text("Message", key: ValueKey("Message")),
       ),
+      motion: true,
     );
 
     await tester.showComponent(

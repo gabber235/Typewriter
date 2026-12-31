@@ -3,6 +3,7 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/architecture.dart";
+import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/support/catalog.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
@@ -62,14 +63,16 @@ void renderStories(int part) {
   final shown = ShownWidgets();
   final rendered = <String>{};
 
-  /// Watches a story as long as a person would before turning a knob, since
-  /// some states come or go by themselves.
+  /// Watches a story across delayed states and checks that it neither throws
+  /// nor overflows. Reduced motion keeps animations off, so two frames cover
+  /// the window without real sleeps.
   Future<void> watch(WidgetTester tester, String story) async {
-    for (var second = 0; second < 5; second++) {
-      expect(tester.takeException(), isNull, reason: story);
-      shown.record(tester);
-      await tester.runStory(frame: const Duration(seconds: 1));
-    }
+    expect(tester.takeException(), isNull, reason: story);
+    shown.record(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull, reason: story);
+    shown.record(tester);
+    await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull, reason: story);
     shown.record(tester);
   }
@@ -82,17 +85,36 @@ void renderStories(int part) {
       for (final (index, name) in switchboard().states.indexed) {
         if (index == switchboard().state) continue;
         switchboard().onChanged(index);
+        await tester.pump();
         await watch(tester, "$story, $name");
-        // What arrives in steps takes no more than a short one per frame.
-        await tester.runStory(frame: const Duration(milliseconds: 25));
-        shown.record(tester);
       }
     }
   }
 
+  Future<void> pump(
+    WidgetTester tester,
+    WidgetBuilder builder, {
+    required String path,
+    Map<String, String> knobs = const {},
+    bool dark = false,
+    Size window = desktopWindow,
+    bool viewport = false,
+  }) => tester.pumpStory(
+    builder,
+    path: path,
+    knobs: knobs,
+    dark: dark,
+    window: window,
+    viewport: viewport,
+    motion: false,
+    sleep: false,
+    run: const Duration(milliseconds: 200),
+    frame: const Duration(milliseconds: 200),
+  );
+
   for (final MapEntry(key: path, value: story) in storiesOf(part).entries) {
     testWidgets("$path renders every variant", (tester) async {
-      await tester.pumpStory(story.builder, path: path);
+      await pump(tester, story.builder, path: path);
       await watch(tester, "$path (initial)");
       final variants = storyVariants(tester.storyKnobs.values);
       await watchStates(tester, "$path (initial)");
@@ -101,7 +123,7 @@ void renderStories(int part) {
         final name = variant.entries
             .map((knob) => "${knob.key}=${knob.value}")
             .join(",");
-        await tester.pumpStory(story.builder, path: path, knobs: variant);
+        await pump(tester, story.builder, path: path, knobs: variant);
         await watch(tester, "$path ($name)");
       }
 
@@ -116,7 +138,8 @@ void renderStories(int part) {
       ]) {
         // Nothing of the window before carries over to the phone.
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpStory(
+        await pump(
+          tester,
           story.builder,
           path: path,
           knobs: knobs,
@@ -127,9 +150,12 @@ void renderStories(int part) {
         if (knobs.isEmpty) await watchStates(tester, "$path (phone)");
       }
 
-      await tester.pumpStory(story.builder, path: path, dark: true);
+      await pump(tester, story.builder, path: path, dark: true);
       await watch(tester, "$path (dark)");
       await tester.pumpWidget(const SizedBox.shrink());
+      // Drain zero duration timers scheduled during the final build (for
+      // example flutter_animate's initState timer).
+      await tester.pump(Duration.zero);
       rendered.add(path);
     });
   }

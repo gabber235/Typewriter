@@ -83,6 +83,7 @@ void main() {
                 child: around(moving(raised: raised, apart: apart)),
               ),
               settle: settle,
+              motion: true,
             );
 
         await show(raised: false, settle: true);

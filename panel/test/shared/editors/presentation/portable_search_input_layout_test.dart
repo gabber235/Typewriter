@@ -42,7 +42,7 @@ void main() {
   }, variant: desktop);
 
   testWidgets("opening and closing glide without a jump", (tester) async {
-    final panel = await SearchInputScenario().show(tester);
+    final panel = await SearchInputScenario().show(tester, motion: true);
     final closed = tester._field;
 
     await tester.tap(panel.searchInput.summaryButton);
@@ -63,7 +63,7 @@ void main() {
   testWidgets("the query takes typing at once while the field still opens", (
     tester,
   ) async {
-    final panel = await SearchInputScenario().show(tester);
+    final panel = await SearchInputScenario().show(tester, motion: true);
     await tester.tap(panel.searchInput.summaryButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -75,7 +75,7 @@ void main() {
   testWidgets("the saved value and query never paint over each other", (
     tester,
   ) async {
-    final panel = await SearchInputScenario().show(tester);
+    final panel = await SearchInputScenario().show(tester, motion: true);
     await tester.tap(panel.searchInput.summaryButton);
     await tester.pump();
 
@@ -103,7 +103,7 @@ void main() {
   testWidgets("an interrupted open turns around where it is, and reopening "
       "gives the query the keyboard again", (tester) async {
     final fixture = SearchInputScenario();
-    final panel = await fixture.show(tester);
+    final panel = await fixture.show(tester, motion: true);
     await tester.tap(panel.searchInput.summaryButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 48));
@@ -130,7 +130,7 @@ void main() {
   testWidgets("closing never outlines the query on its way out", (
     tester,
   ) async {
-    final panel = await SearchInputScenario().show(tester);
+    final panel = await SearchInputScenario().show(tester, motion: true);
     await panel.searchInput.open();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

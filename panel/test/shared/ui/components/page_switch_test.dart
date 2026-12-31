@@ -31,6 +31,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
   }
 
@@ -118,6 +119,7 @@ void main() {
             ],
           ),
         ),
+        motion: true,
       );
       unawaited(route.forward());
       await tester.pumpAndSettle();
@@ -161,6 +163,7 @@ void main() {
           at: PanelLocation.component(
             still ? ReducedMotion(child: pages) : pages,
           ),
+          motion: true,
         );
         final place = tester.getRect(find.byType(PageSwitch));
 

@@ -36,6 +36,7 @@ void main() {
           ),
         ),
       ),
+      motion: !reduced,
     );
     return chosen;
   }
@@ -76,6 +77,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
 
     chosen.value = ["a", "b"];

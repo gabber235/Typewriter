@@ -50,6 +50,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     there.value = true;
     await tester.pump();

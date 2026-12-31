@@ -15,6 +15,7 @@ void main() {
     Size size = const Size(700, 500),
     GraphCanvasBuilder? canvas,
     Widget? above,
+    bool motion = false,
   }) => tester.pumpPanel(
     const [],
     at: PanelLocation.component(
@@ -37,6 +38,7 @@ void main() {
         ],
       ),
     ),
+    motion: motion,
   );
   final map = find.descendant(
     of: find.byType(GraphMinimap),
@@ -144,7 +146,7 @@ void main() {
   testWidgets("a press on the map goes there and a drag goes along", (
     tester,
   ) async {
-    final panel = await show(tester, far);
+    final panel = await show(tester, far, motion: true);
     final area = tester.getRect(map);
     final last = area.bottomRight - const Offset(14, 14);
     final gesture = await tester.startGesture(last);
