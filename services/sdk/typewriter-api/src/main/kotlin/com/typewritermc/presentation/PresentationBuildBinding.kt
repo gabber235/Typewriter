@@ -357,6 +357,27 @@ interface Layout :
     )
 
     /**
+     * The ground the presented resource lies on, in its accent and with its icon once more large and faint. It fills its
+     * place, and keeps [body] in the middle and away from its edges.
+     */
+    fun resourceGround(
+        outline: PresentationShapeSource? = null,
+        body: Layout.() -> Unit,
+    )
+
+    /** The icon of the presented resource, as large as its place gives it without a [size]. */
+    fun resourceMark(size: Expr<Double, Handled>? = null)
+
+    /**
+     * What the presented resource is called, above the line its type tells for [detail]. Words get larger and take more
+     * lines where there is room, and whoever points at a resource reads the whole of a [title] that was cut short.
+     */
+    fun resourceLabel(
+        title: Expr<String, Handled>,
+        detail: AboutKey<*, String>? = About.summary,
+    )
+
+    /**
      * What the editor evaluated the presented resource's display declaration to, with the name of its type. Generated
      * resource presentation scopes expose it as `appearance`.
      */

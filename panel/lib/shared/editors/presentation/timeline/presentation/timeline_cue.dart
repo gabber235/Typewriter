@@ -357,7 +357,7 @@ class _Told extends StatelessWidget {
         .floor();
     final words = summary;
     final own = body;
-    final told = own != null && height >= ResourceNode.roomy
+    final told = own != null && height >= ResourceRoom.roomy
         ? Padding(
             key: const ValueKey("body"),
             padding: EdgeInsets.fromLTRB(

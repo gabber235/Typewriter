@@ -29,7 +29,11 @@ val <M : MissingPolicy> Expr<out TypeDisplay, M>.icon: Expr<Icon, M> get() = rea
 @get:JvmName("typeDisplayColor")
 val <M : MissingPolicy> Expr<out TypeDisplay, M>.color: Expr<Color, M> get() = readField("color")
 
-/** The evaluated label of a resource. */
+/** What people read as the name of a resource: "In the harbour" for `in_the_harbour`. */
+@get:JvmName("resourceAppearanceName")
+val <M : MissingPolicy> Expr<out ResourceAppearance, M>.name: Expr<String, M> get() = readField("name")
+
+/** Exactly what a resource is called, for where that is edited or compared. Show its [name] to people. */
 @get:JvmName("resourceAppearanceLabel")
 val <M : MissingPolicy> Expr<out ResourceAppearance, M>.label: Expr<String, M> get() = readField("label")
 

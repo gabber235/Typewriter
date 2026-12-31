@@ -25,7 +25,7 @@ void main() {
   );
 
   test("an appearance reads its accent as the declared color", () {
-    final value = skir.ResourceAppearance(
+    final value = appearanceCalled(
       label: "Book",
       accent: const Color(0xff336699).toSkirColor(),
       icon: skir.Icon.wrapIconify("lucide:book"),

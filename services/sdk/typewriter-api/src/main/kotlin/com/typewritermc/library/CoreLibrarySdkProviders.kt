@@ -7,7 +7,6 @@ import com.typewritermc.expression.accent
 import com.typewritermc.expression.color
 import com.typewritermc.expression.emptyListExpression
 import com.typewritermc.expression.icon
-import com.typewritermc.expression.label
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.map
 import com.typewritermc.expression.name
@@ -93,7 +92,7 @@ object TagGraphNodePresentation : Authoring {
     val tagView =
         TagDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
             tagGraphSurface {
-                librarySubjectLayout(appearance.label) { icon(appearance.icon) }
+                librarySubjectLayout(appearance.name) { icon(appearance.icon) }
             }
         }
 }

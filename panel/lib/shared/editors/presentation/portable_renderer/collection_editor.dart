@@ -93,7 +93,11 @@ abstract class _CollectionEditorContinuation
   Widget renderInCollection(
     BuildContext context,
     Widget Function(_ScopedCollectionHeader, Widget) headerBuilder,
-  ) => renderSafely(context, headerBuilder);
+  ) => Builder(
+    // The items of a collection share one node, whose key would clash beside
+    // that of another item.
+    builder: (context) => renderSafely(context, headerBuilder),
+  );
 
   Widget renderSafely(
     BuildContext context,
@@ -483,18 +487,26 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
         _ => false,
       };
 
-  Widget nodeEnvelope(Widget child, bool available) => Semantics(
-    container: true,
-    enabled: available,
-    child: IgnorePointer(
-      ignoring: !available,
-      child: AnimatedOpacity(
-        opacity: available ? 1 : 0.55,
-        duration: const Duration(milliseconds: 120),
-        child: KeyedSubtree(key: ValueKey(node.nodeId), child: child),
+  Widget nodeEnvelope(Widget child, bool available) {
+    final key = ValueKey(node.nodeId);
+    if (node.properties.enabledIf == null) {
+      return node.onlyArranges
+          ? KeyedSubtree(key: key, child: child)
+          : Semantics(key: key, container: true, enabled: true, child: child);
+    }
+    return Semantics(
+      container: true,
+      enabled: available,
+      child: IgnorePointer(
+        ignoring: !available,
+        child: AnimatedOpacity(
+          opacity: available ? 1 : 0.55,
+          duration: const Duration(milliseconds: 120),
+          child: KeyedSubtree(key: key, child: child),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget intrinsicCollectionBody(
     BuildContext context,

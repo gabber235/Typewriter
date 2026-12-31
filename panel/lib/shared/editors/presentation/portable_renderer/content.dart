@@ -771,7 +771,7 @@ extension _PortableParagraphRendering on TextSpan {
 
 /// Ends a text in a short space after the last line that fits completely,
 /// instead of cutting through the next one, and leaves it out where not even
-/// most of one line fits. Large text sizes come here first.
+/// one line fits. Large text sizes come here first.
 class _WholeLines extends SingleChildRenderObjectWidget {
   const _WholeLines({required this.most, required super.child});
 
@@ -832,7 +832,7 @@ class _RenderWholeLines extends RenderProxyBox {
     final line = text.textSize.height;
     if (line <= 0) return;
     _layOutWith(text, max(1, room ~/ line));
-    if (room > line / 2) return;
+    if (room >= line) return;
     _leftOut = true;
     size = constraints.constrain(Size(size.width, 0));
   }

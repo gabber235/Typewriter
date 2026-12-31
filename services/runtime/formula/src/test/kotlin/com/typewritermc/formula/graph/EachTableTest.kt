@@ -9,10 +9,10 @@ import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.row
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import kotlin.random.Random
@@ -174,7 +174,7 @@ val EachTableTest by testSuite {
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d", "boost/x")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
-        checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->
+        checkAll(search(seed = 4_127_660_391L, short = 10, fullLength = 1_000), Arb.long()) { seed ->
             val random = Random(seed)
             val tables = TableBench()
             val kept = tables.each("kept", CellTable) { _, value -> (value + (read(row("boost/x")) ?: 0)).takeIf { it % 3 != 0 } }

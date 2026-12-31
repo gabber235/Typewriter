@@ -119,20 +119,17 @@ void main() {
   });
 
   testWidgets("derives its height inside a column", (tester) async {
-    final panel = await tester.showComponent(
+    await tester.showComponent(
       SingleChildScrollView(
         child: SizedBox(
           width: 200,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LabeledBox(
-                "Layout",
-                child: AdaptiveLeadingLayout(
-                  padding: const EdgeInsets.all(8),
-                  leading: LabeledBox("Leading", width: 36, height: 20),
-                  center: const Text("Named tag"),
-                ),
+              AdaptiveLeadingLayout(
+                padding: const EdgeInsets.all(8),
+                leading: LabeledBox("Leading", width: 36, height: 20),
+                center: const Text("Named tag"),
               ),
             ],
           ),
@@ -142,7 +139,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(
-      panel.boundsOf("Layout").height,
+      tester.getSize(find.byType(AdaptiveLeadingLayout)).height,
       allOf(greaterThan(0), lessThan(tester.view.physicalSize.height)),
     );
     expect(find.text("Named tag"), findsOneWidget);

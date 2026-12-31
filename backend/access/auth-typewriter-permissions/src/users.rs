@@ -10,7 +10,8 @@
 
 use otel_wasi::{ResultWithSlug, main_attribute, wasi_error};
 use wasmcloud_utils::database::{
-    RecordId as DatabaseRecordId, TransactionOutcome, read_query, transaction_query,
+    QueryResultError, RecordId as DatabaseRecordId, TransactionOutcome, read_query,
+    transaction_query,
 };
 use wasmcloud_utils::skir::base::{
     access::v1::permission::{EntityPermissionQualifier, Permissions},
@@ -44,7 +45,7 @@ pub(crate) fn panel_permissions(grants: GrantSet) -> Permissions {
 /// Organization policy is conditional on a current membership edge. The returned tags describe
 /// the identity and any verified organization context; the auth callout attaches them to the
 /// signed NATS user claim.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 pub async fn handle_panel_user(
     claims: jose::jwt::Claims<AuthentikClaims>,
     qualifier: EntityPermissionQualifier,
@@ -59,6 +60,12 @@ pub async fn handle_panel_user(
         email,
         avatar_url,
     } = additional.user_profile();
+
+    main_attribute!(
+        "auth.entity.id" = user_id.clone(),
+        "auth.entity.type" = "user",
+        "auth.entity.name" = name.clone(),
+    );
 
     let user_qualifier = match qualifier {
         EntityPermissionQualifier::User(user) => user,
@@ -75,11 +82,6 @@ pub async fn handle_panel_user(
         .parse::<ConnectionSession>()?;
     let actor = user_id.parse::<SubjectToken>()?;
 
-    main_attribute!(
-        "auth.entity.id" = user_id.clone(),
-        "auth.entity.type" = "user",
-        "auth.entity.name" = name.clone(),
-    );
     if let Some(ref org_id) = organization_id {
         main_attribute!("auth.entity.organization_id" = org_id);
     }
@@ -150,7 +152,7 @@ pub async fn handle_panel_user(
 ///
 /// The user record supports later application behavior. Organization authorization remains the
 /// separate membership query below, so a successful upsert alone grants no organization scope.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 async fn upsert_user(
     user_id: &str,
     name: &str,
@@ -182,7 +184,7 @@ async fn upsert_user(
     .await
     .error_with_slug("user-db-upsert-failed")?
     .decode()
-    .error_with_slug("user-db-upsert-failed")?;
+    .map_err(|error| wasi_error!("user-db-upsert-failed", "{}", upsert_failure(&error)))?;
     if let TransactionOutcome::Rejected(error) = outcome {
         return Err(otel_wasi::Error::new(
             "user-db-upsert-failed",
@@ -192,11 +194,20 @@ async fn upsert_user(
     Ok(())
 }
 
+/// Why a profile could not be stored, without the value the database quotes in its own message.
+fn upsert_failure(error: &QueryResultError) -> &'static str {
+    if error.to_string().contains("user_email_unique") {
+        "another account has this email"
+    } else {
+        "the database refused the profile"
+    }
+}
+
 /// Verify the qualifier's organization against the user's authoritative membership edge.
 ///
 /// This check is the policy gate for organization subjects. A false result is a normal denial;
 /// database failure is an authentication failure because the route cannot safely resolve scope.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 async fn is_member_of_organization(
     user_id: &str,
     org_id: &RecordId,

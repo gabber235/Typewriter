@@ -423,11 +423,14 @@ struct TypeRecommendation(84060038) {
 /// and icon, next to the name of its type. Editors evaluate it and bind it to resource presentations as a read model; it is never
 /// stored.
 struct ResourceAppearance(84060039) {
+  /// Exactly what it is called, which people edit, search for and copy.
   label: string = 0;
   accent: Color = 1;
   icon: Icon = 2;
   /// What its type is called, such as the event that an entry about events is for.
   kind: string = 3;
+  /// The label as people read it: "In the harbour" for `in_the_harbour`.
+  name: string = 4;
 }
 
 /// What the X-ray of a player knows about one resource at one moment, for the words a type chooses

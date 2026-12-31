@@ -7,5 +7,5 @@ From the repository root:
 
 - `cargo xtask generate panel panel-app` prepares the app, test kit, Widgetbook and test fixtures.
   The checks below generate their own inputs automatically.
-- `cargo xtask check panel panel-app` analyses and tests everything here.
+- `cargo xtask test <file>` runs the tests you work on, and `cargo xtask ready` says whether a change is done.
 - `cargo xtask e2e panel-web` runs the user journeys in Chrome.

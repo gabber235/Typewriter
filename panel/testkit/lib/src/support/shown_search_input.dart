@@ -133,7 +133,7 @@ PortableResourceProjection namedResourceProjection(skir.ResourceId resource) =>
     PortableResourceProjection(
       resource: resource,
       configuration: skir.TypeSelection.defaultInstance,
-      appearance: skir.ResourceAppearance(
+      appearance: appearanceCalled(
         label: "Resource ${resource.value.split(":").last}",
         accent: const Color(0xff607d8b).toSkirColor(),
         icon: skir.Icon.wrapIconify("material-symbols:category"),

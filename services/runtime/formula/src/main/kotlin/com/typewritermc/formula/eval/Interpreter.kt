@@ -486,6 +486,9 @@ private class Interpreter(
      * The failure rule. A provider calling a lambda re-enters the interpreter through this boundary, so inner failures
      * and graph control flow pass through unchanged; only what the provider itself threw becomes its failure. A
      * collection it returns costs one step per item.
+     *
+     * A provider that takes a lambda runs on a large stack itself, since each call of the lambda needs one: otherwise
+     * every item of a list would cost a switch to another thread and back.
      */
     private fun call(
         function: FormulaFunction,
@@ -494,7 +497,14 @@ private class Interpreter(
     ): Any? {
         step()
         val provider = ProviderCall(function, solved)
-        val result = boundary { provider.run(arguments) }
+        val result =
+            boundary {
+                if (DeepStacks.isCurrent() || arguments.none { it is FunctionValue }) {
+                    provider.run(arguments)
+                } else {
+                    DeepStacks.run { provider.run(arguments) }
+                }
+            }
         when (result) {
             is Collection<*> -> charge(result.size)
             is Map<*, *> -> charge(result.size)

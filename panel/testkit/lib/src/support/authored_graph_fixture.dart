@@ -785,7 +785,7 @@ extension AuthoredGraphViews on AuthoredGraphFixture {
         resourceProjection: PortableResourceProjection(
           resource: member.key,
           configuration: workspace.document.resource(member.key)!.configuration,
-          appearance: skir.ResourceAppearance(
+          appearance: appearanceCalled(
             label: member.key.value,
             accent: const Color(0xff607d8b).toSkirColor(),
             icon: skir.Icon.wrapIconify("material-symbols:category"),
@@ -837,7 +837,7 @@ extension AuthoredGraphViews on AuthoredGraphFixture {
             configuration: workspace.document
                 .resource(member.key)!
                 .configuration,
-            appearance: skir.ResourceAppearance(
+            appearance: appearanceCalled(
               label: "Source",
               accent: const Color(0xff607d8b).toSkirColor(),
               icon: skir.Icon.wrapIconify("material-symbols:category"),

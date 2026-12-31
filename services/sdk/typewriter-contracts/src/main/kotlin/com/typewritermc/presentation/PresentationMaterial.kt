@@ -528,6 +528,10 @@ private fun PresentationNode.bodyChildren(): List<PresentationNode> =
                 element.value.body?.let(::add)
             }
 
+            is PresentationElement.ResourceGroundWrapper -> {
+                add(element.value.child)
+            }
+
             is PresentationElement.PartReadWrapper -> {
                 add(element.value.child)
             }

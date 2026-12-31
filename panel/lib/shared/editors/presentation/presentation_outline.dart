@@ -48,10 +48,10 @@ class PresentationOutline extends OutlinedBorder {
     final start = flow == ResourceFlow.begins
         ? min(_roundest, min(width, height) / 2)
         : corner;
-    final point = flow == ResourceFlow.chooses ? min(14.0, width / 6) : 0.0;
+    final point = flow == ResourceFlow.chooses ? pointedOn(rect.size) : 0.0;
     // Rounds the point, less so where there is little room for it.
     final soft = min(point / 14, height / 24).clamp(0.0, 1.0);
-    final end = point > 0 ? point + 4 * soft : corner;
+    final end = point > 0 ? point + 5 * soft : corner;
     final above = _EdgeLine.of(shape?.top, width, height * _deepest)
       ..keep(start, width - end);
     final below = _EdgeLine.of(shape?.bottom, width, height * _deepest)
@@ -67,19 +67,21 @@ class PresentationOutline extends OutlinedBorder {
     final (high, low) = (top + above.last, bottom - below.last);
     path.lineTo(right - end, high);
     if (point > 0) {
-      final middle = (high + low) / 2;
-      final tip = right - point;
-      path
-        ..quadraticBezierTo(tip + soft, high, tip + 3 * soft, high + 5 * soft)
-        ..lineTo(right - 1.5 * soft, middle - 3 * soft)
-        ..quadraticBezierTo(
-          right + 0.5 * soft,
-          middle,
-          right - 1.5 * soft,
-          middle + 3 * soft,
-        )
-        ..lineTo(tip + 3 * soft, low - 5 * soft)
-        ..quadraticBezierTo(tip + soft, low, right - end, low);
+      final reach = 5 * soft;
+      final upper = Offset(right - point, high + above.slopeOut * reach);
+      final lower = Offset(right - point, low - below.slopeOut * reach);
+      final tip = Offset(right, (upper.dy + lower.dy) / 2);
+      Offset toward(Offset from, Offset to, double far) =>
+          from + Offset.fromDirection((to - from).direction, far);
+      void around(Offset turn, Offset to) =>
+          path.quadraticBezierTo(turn.dx, turn.dy, to.dx, to.dy);
+      around(upper, toward(upper, tip, reach));
+      final before = toward(tip, upper, 3.4 * soft);
+      path.lineTo(before.dx, before.dy);
+      around(tip, toward(tip, lower, 3.4 * soft));
+      final after = toward(lower, tip, reach);
+      path.lineTo(after.dx, after.dy);
+      around(lower, Offset(right - end, low));
     } else {
       final middle = (high + low) / 2;
       final upper = _Corner(
@@ -138,6 +140,19 @@ class PresentationOutline extends OutlinedBorder {
     return path..close();
   }
 
+  /// How much of the end of a box of [size] narrows to a point: because it
+  /// chooses between ways, because its edges slant there, or both. What is
+  /// slanted anyway becomes the point as a whole.
+  double pointedOn(Size size) {
+    final slanted = max(
+      _EdgeLine.slantOf(shape?.top, size.width),
+      _EdgeLine.slantOf(shape?.bottom, size.width),
+    );
+    return flow == ResourceFlow.chooses
+        ? max(min(14, size.width / 6), min(slanted, size.width / 3))
+        : slanted;
+  }
+
   @override
   Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
       _path(rect, textDirection);
@@ -146,13 +161,30 @@ class PresentationOutline extends OutlinedBorder {
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
       _path(rect.deflate(side.strokeInset), textDirection);
 
+  /// Draws [side] along the outline itself. The outline of a larger or smaller
+  /// box has its steps at another place.
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (side.style == BorderStyle.none || side.color.a == 0) return;
-    canvas.drawPath(
-      _path(rect.inflate(side.strokeOffset / 2), textDirection),
-      side.toPaint(),
-    );
+    final path = _path(rect, textDirection);
+    final stroke = side.toPaint()..strokeJoin = StrokeJoin.round;
+    if (side.strokeAlign == BorderSide.strokeAlignCenter) {
+      canvas.drawPath(path, stroke);
+      return;
+    }
+    // One side of a line twice as wide.
+    final kept = side.strokeAlign < BorderSide.strokeAlignCenter
+        ? path
+        : Path.combine(
+            PathOperation.difference,
+            Path()..addRect(rect.inflate(side.width * 2)),
+            path,
+          );
+    canvas
+      ..save()
+      ..clipPath(kept)
+      ..drawPath(path, stroke..strokeWidth = side.width * 2)
+      ..restore();
   }
 
   bool _isLike(PresentationOutline other) =>
@@ -258,6 +290,12 @@ class _EdgeLine {
         };
         return max(deepest, depth);
       });
+
+  /// How long the last step of [edge] slants into a box of [width], if it does.
+  static double slantOf(skir.PresentationEdge? edge, double width) {
+    final last = _EdgeLine.of(edge, width, double.infinity).pieces.lastOrNull;
+    return last is _Line && last.slope > 0 ? last.to.dx - last.from.dx : 0;
+  }
 
   /// Lays [steps] out over [room]. Steps with a length of their own come
   /// first, the others share what is left.

@@ -11,8 +11,8 @@ import com.typewritermc.expression.Handled
 import com.typewritermc.expression.accent
 import com.typewritermc.expression.icon
 import com.typewritermc.expression.kind
-import com.typewritermc.expression.label
 import com.typewritermc.expression.literal
+import com.typewritermc.expression.name
 import com.typewritermc.expression.shortcuts.neq
 import com.typewritermc.presentation.About
 import com.typewritermc.presentation.ContainerStyle
@@ -59,7 +59,7 @@ import skirout.editor.v1.presentation.PresentationTextOverflow
 object CanvasCard {
     val outline = presentationShape<Element>("card.outline")
     val icon = presentationPart<Element>("card.icon")
-    val title = presentationPart<Element>("card.title")
+    val label = presentationPart<Element>("card.label")
     val content = presentationPart<Element>("card.content")
 }
 
@@ -90,52 +90,25 @@ fun outline(shape: PresentationShape) = CanvasCard.outline(shape)
 context(_: CanvasCardScope, _: Layout)
 fun icon(body: Layout.() -> Unit) = CanvasCard.icon(body)
 
-/** What it is called. */
+/** What it is called, above its summary. */
 context(_: CanvasCardScope, _: Layout)
-fun title(words: Expr<String, Handled>) = CanvasCard.title { cardTitle(words) }
+fun title(words: Expr<String, Handled>) = CanvasCard.label { resourceLabel(words) }
 
 /** All that lies on its ground, in the middle of it. */
 context(_: CanvasCardScope, _: Layout)
-fun content(body: Layout.() -> Unit) = CanvasCard.content { cardMiddle(body) }
+fun content(body: Layout.() -> Unit) = CanvasCard.content(body)
 
-/** The [icon], and the [title] above the summary. [end] comes behind them. */
+/** The [icon], and the [label] beside it. [end] comes behind them, and is the first to go where there is little room. */
 fun Layout.cardWords(
     icon: Layout.() -> Unit = { CanvasCard.icon() },
-    title: Layout.() -> Unit = { CanvasCard.title() },
+    label: Layout.() -> Unit = { CanvasCard.label() },
     end: (Layout.() -> Unit)? = null,
 ) = adaptiveLeading {
-    gap(Spacing(13.0))
+    gap(Spacing(12.5))
     leading(icon)
-    center {
-        // It starts at one place on every card, and gives up its summary first when words are large.
-        row {
-            flexible(fit = FlexFit.TIGHT) {
-                column(cross = CrossAxisAlignment.START) {
-                    fixed(title)
-                    flexible { cardSummary() }
-                }
-            }
-        }
-    }
+    center(label)
     end?.let { suffix(it) }
 }
-
-/** The icon of a resource as its card has it. */
-fun Layout.cardIcon() = icon(resourceAppearance().icon, IconOptions(size = 25.0))
-
-/** The summary, unless the title already says it. */
-fun Layout.cardSummary() =
-    About.summary { words ->
-        showIf(words neq resourceAppearance().label) { cardDetail(words) }
-    }
-
-/** Words as the title of a card has them. */
-fun Layout.cardTitle(words: Expr<String, Handled>) =
-    text(
-        words,
-        TextStyle(weight = FontWeight(650), sizing = TextSizing.Exact(literal(13.0)), lineHeight = 1.25),
-        textParagraph(maxLines = 1, overflow = PresentationTextOverflow.ELLIPSIS),
-    )
 
 /** Words as the summary on a card has them. */
 fun Layout.cardDetail(words: Expr<String, Handled>) =
@@ -145,53 +118,18 @@ fun Layout.cardDetail(words: Expr<String, Handled>) =
         textParagraph(maxLines = 1, overflow = PresentationTextOverflow.ELLIPSIS),
     )
 
-/**
- * The ground of a card in the accent of its resource, with its icon once more large and faint behind [body]. It fills the
- * place it gets.
- */
-fun Layout.cardGround(
-    outline: PresentationShapeSource? = null,
-    body: Layout.() -> Unit,
-) {
-    val appearance = resourceAppearance()
-    val black = literalColor(Color(0xff000000u))
-    container(
-        ContainerStyle(
-            background = appearance.accent.asPresentationColor().behindWhite(),
-            foreground = literalColor(Color(0xffffffffu)),
-            radius = PresentationRadius.Custom(literal(10.0)),
-            shape = outline,
-        ),
-    ) {
-        stack {
-            positioned(end = number(-8.0), bottom = number(-16.0)) {
-                transform(TransformStyle(rotateZ = number(-0.032))) {
-                    icon(appearance.icon, IconOptions(size = 75.0, color = black.withAlpha(0.13)))
-                }
-            }
-            fill(body)
-        }
-    }
-}
-
-/** Puts [body] in the middle of a card, away from its edges. */
-fun Layout.cardMiddle(body: Layout.() -> Unit) =
-    padding(PresentationInsets(Spacing(10.0), Spacing(5.0), Spacing(12.0), Spacing(5.0))) {
-        align(PresentationAlignment.CENTER, body)
-    }
-
 /** The card of every element. */
 object ElementCard : Authoring {
     val card =
         ElementDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            cardGround(CanvasCard.outline) { CanvasCard.content() }
+            resourceGround(CanvasCard.outline) { CanvasCard.content() }
         }
 
     val parts =
         ElementDefinition.canvasCard {
             outline(PresentationShape())
-            icon { cardIcon() }
-            title(appearance.label)
+            icon { resourceMark() }
+            title(appearance.name)
             content { cardWords() }
         }
 }

@@ -3,13 +3,8 @@ package com.typewritermc.library
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.authoring.defaultLabel
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.elements.cardGround
-import com.typewritermc.elements.cardIcon
-import com.typewritermc.elements.cardMiddle
-import com.typewritermc.elements.cardTitle
 import com.typewritermc.elements.cardWords
 import com.typewritermc.expression.kind
-import com.typewritermc.expression.label
 import com.typewritermc.expression.name
 import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.shortcuts.trim
@@ -26,8 +21,8 @@ object PointNaming : PointDisplay {
 object PointGraphNodePresentation : Authoring {
     val pointView =
         PointDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            cardGround {
-                cardMiddle { cardWords(icon = { cardIcon() }, title = { cardTitle(appearance.label) }) }
+            resourceGround {
+                cardWords(icon = { resourceMark() }, label = { resourceLabel(appearance.name) })
             }
         }
 }

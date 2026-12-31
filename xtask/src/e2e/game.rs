@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::{E2eArgs, take_turn};
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::process::{self, Group};
 use crate::results::{self, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -137,7 +137,7 @@ fn suite_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
     }
 }
 
-/// Builds and runs what was `asked` under the heavy lock, writing into `evidence`, each Gradle
+/// Builds and runs what was `asked` in a heavy turn, writing into `evidence`, each Gradle
 /// through `gradle`, and returns how it ran.
 fn in_turn(
     ctx: &Context,
@@ -185,15 +185,15 @@ fn in_turn(
     })
 }
 
-/// A game run's turn under the heavy lock, its results folder cleared of the last run's: where its
+/// A game run's turn in a heavy turn, its results folder cleared of the last run's: where its
 /// run file goes and the folder of its logs.
 pub(super) struct Turn {
-    lock: HeavyLock,
+    lock: HeavyTurn,
     pub(super) file: PathBuf,
     pub(super) logs: PathBuf,
 }
 
-/// Takes the heavy lock at `lock` for `holder`, clears the last run's results in `evidence` and
+/// Takes the heavy turn at `lock` for `holder`, clears the last run's results in `evidence` and
 /// lays out this run's: a new folder for its logs.
 pub(super) fn begin_turn(lock: &Path, holder: &str, evidence: &Path) -> Result<Turn> {
     // The folders of the last runs' logs outlive the clear; `next_run_folder` keeps the newest.

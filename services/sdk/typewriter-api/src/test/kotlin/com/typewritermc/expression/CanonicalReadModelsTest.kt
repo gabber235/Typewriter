@@ -56,6 +56,7 @@ val CanonicalReadModelsTest by testSuite {
                     accent = Color(argb = 0xFF336699u.toInt()),
                     icon = Icon.IconifyWrapper("lucide:book"),
                     kind = "Book",
+                    name = "Book",
                 ),
             )
         val payload = ((appearance as DataValue.NamedWrapper).value.payload as DataValue.RecordWrapper).value.fields

@@ -19,6 +19,7 @@ import com.typewritermc.formula.testing.onThread
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
 import com.typewritermc.formula.testing.row
+import com.typewritermc.testkit.cases
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -741,7 +742,7 @@ val TrackedGraphTest by testSuite {
 
     test("a graph keeps every result it computed, however many, so reading them again computes none") {
         val bench = QueryBench()
-        val results = List(250_000) { index -> bench.query("result-$index") { (read(Cell("a")) ?: 0) + index } }
+        val results = List(cases(20_000, 250_000)) { index -> bench.query("result-$index") { (read(Cell("a")) ?: 0) + index } }
         val graph = TrackedGraph(cells("a" to 1))
         results.forEach { graph.read(it) }
         val again = GraphWork()

@@ -5,7 +5,6 @@ import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.CanvasCard
 import com.typewritermc.elements.canvasCard
 import com.typewritermc.elements.cardDetail
-import com.typewritermc.elements.cardSummary
 import com.typewritermc.elements.cardWords
 import com.typewritermc.elements.content
 import com.typewritermc.elements.outline
@@ -122,18 +121,32 @@ object BakeryAbout : Authoring {
     val about = BakeryEntryDefinition.about { summary(expressions.price.toText() + " coins") }
 }
 
+/** A shop that says nothing about itself. Its card is the ticket of every shop, and its summary the kind it is. */
+@TypewriterType(id = "019d3a87000770008000000000000007")
+@TypewriterDisplay(name = "Boat Rental", description = "Lends boats", icon = "material-symbols:sailing", color = "#00838F")
+data class BoatRentalEntry(
+    override val page: Ref<PageElements.Element, SyntheticPage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+) : ShopEntry
+
 /** A shop that only changes the sign, with something it tells about itself. */
 @TypewriterType(id = "019d3a87000670008000000000000006")
-@TypewriterDisplay(name = "Fish Stall", description = "Sells what was caught", icon = "mdi:gift", color = "#0277BD")
+@TypewriterDisplay(name = "Fish Stall", description = "Sells what was caught", icon = "mdi:fish", color = "#0277BD")
 data class FishStallEntry(
     override val page: Ref<PageElements.Element, SyntheticPage>,
     override val name: String,
     override val placement: GraphPlacement,
+    val catch: String = "Cod and herring",
     val daysFresh: Int = 2,
 ) : ShopEntry
 
 object FishStallCard : Authoring {
-    val about = FishStallEntryDefinition.about { Shops.fresh(expressions.daysFresh) }
+    val about =
+        FishStallEntryDefinition.about {
+            summary(expressions.catch)
+            Shops.fresh(expressions.daysFresh)
+        }
 
     val card =
         FishStallEntryDefinition.canvasCard {
@@ -164,14 +177,9 @@ object SignPostCard : Authoring {
         SignPostEntryDefinition.canvasCard {
             outline(PresentationShape(top = pointing, bottom = pointing))
             content {
-                row(spacing = Spacing(13.0)) {
+                row(spacing = Spacing(12.5)) {
                     fixed { CanvasCard.icon() }
-                    flexible(fit = FlexFit.TIGHT) {
-                        column(cross = CrossAxisAlignment.START) {
-                            fixed { CanvasCard.title() }
-                            flexible { cardSummary() }
-                        }
-                    }
+                    flexible(fit = FlexFit.TIGHT) { CanvasCard.label() }
                 }
             }
         }

@@ -1,0 +1,94 @@
+# Every test in its full form on one commit, for the night (night.yml) and as the proof of a release
+# (release.yml). Green only when every part ran to its end and nothing in it failed.
+name: Every test
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to test.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # Packs the tools again after a change to the toolchain, before the parts would each build them.
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/pack
+        with:
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
+  part:
+    name: ${{ matrix.part }}
+    needs: tools
+    # Slower without packed tools, never impossible.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # `keeps`: what later jobs start from, packed by the part that makes all of it.
+        include:
+          - { part: kotlin, keeps: xtask gradle gradle-outputs sources }
+          - { part: panel, keeps: pub sources panel-builders }
+          - { part: rust, keeps: sources sccache }
+          - { part: journeys-browser, keeps: sources builds }
+          - { part: journeys-game, keeps: sources }
+          - { part: desktop, keeps: sources }
+          - { part: scale, keeps: sources }
+          - { part: full, keeps: sources }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/start
+        timeout-minutes: 15
+        with:
+          kind: ${{ matrix.part }}
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+      # Only the full deployment reads secrets, those of the `ci` profile.
+      - run: in-shell cargo xtask night run --part ${{ matrix.part }} --out .xtask/night/${{ matrix.part }}
+        timeout-minutes: 180
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ matrix.part == 'full' && secrets.OP_SERVICE_ACCOUNT_TOKEN || '' }}
+      # The facts, also of a part that failed: the judge starts from them.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: night-${{ matrix.part }}
+          path: .xtask/night/${{ matrix.part }}
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: warn
+      # Anyone can download an artifact of this public repository, so results go through their public
+      # projection. The token is here only so that staging refuses text that holds it.
+      - if: ${{ !cancelled() && !contains(fromJSON('["kotlin", "panel", "rust", "scale"]'), matrix.part) }}
+        run: in-shell cargo xtask evidence stage
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ matrix.part == 'full' && secrets.OP_SERVICE_ACCOUNT_TOKEN || '' }}
+      # The full deployment's own logs stay on the runner: they come from a cluster with real secrets.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ matrix.part }}
+          path: |
+            .xtask/public/
+            ${{ matrix.part != 'full' && '.xtask/logs/' || '' }}
+          retention-days: 14
+          if-no-files-found: ignore
+      - if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        uses: ./.github/actions/keep
+        with:
+          layers: ${{ matrix.keeps }}
+          night: "true"

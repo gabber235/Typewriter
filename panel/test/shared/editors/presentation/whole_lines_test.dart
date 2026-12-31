@@ -57,4 +57,15 @@ void main() {
     final again = await pump(tester, 400);
     expect(again.textSize.height, all);
   });
+
+  testWidgets("a text that has no room for one whole line is left out", (
+    tester,
+  ) async {
+    final line = (await pump(tester, 400)).textSize.height / 4;
+    final text = find.byType(PortablePresentationNodeRenderer).first;
+    expect(text, paints..paragraph());
+
+    await pump(tester, line * 0.8);
+    expect(text, isNot(paints..paragraph()));
+  });
 }
