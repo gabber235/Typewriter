@@ -236,20 +236,25 @@ impl Selection {
     }
 
     fn since(ctx: &Context, part: Part, base: Option<&str>) -> Result<Self> {
-        let change = Change::load(ctx, base)?;
-        let mut edited = BTreeSet::new();
-        for file in change
-            .files
-            .iter()
-            .filter(|it| it.status != Status::Deleted)
-        {
-            edited.extend(units_in(ctx, part, &file.path)?);
-        }
+        let mut edited = edited_units(ctx, part, base)?;
         let mut listed = listed(ctx, part)?;
         listed.retain(|unit| !edited.contains(unit));
         edited.extend(open_failures::units(ctx, part)?);
         Ok(Self { edited, listed })
     }
+}
+
+/// The units of `part` in the files the change since `base` adds or edits.
+fn edited_units(ctx: &Context, part: Part, base: Option<&str>) -> Result<BTreeSet<String>> {
+    let mut edited = BTreeSet::new();
+    for file in Change::load(ctx, base)?
+        .files
+        .iter()
+        .filter(|it| it.status != Status::Deleted)
+    {
+        edited.extend(units_in(ctx, part, &file.path)?);
+    }
+    Ok(edited)
 }
 
 /// Every unit of `part` that `ready` runs for the change since `base`.
@@ -333,6 +338,21 @@ fn listed_step(part: Part) -> &'static str {
         Part::Kotlin => "kotlin:short-list",
         Part::Panel => "panel:short-list",
     }
+}
+
+/// The units `step` runs because of the change as it is now, none when it is no step that picks its
+/// tests. Those it repeats because they failed here are left out: that is no part of what its result
+/// is kept for, and changes while it runs.
+pub fn units_of(ctx: &Context, step: &str) -> Result<BTreeSet<String>> {
+    for part in Part::ALL {
+        if edited_step(part) == step {
+            return edited_units(ctx, part, None);
+        }
+        if listed_step(part) == step {
+            return Ok(Selection::of(ctx, part)?.listed);
+        }
+    }
+    Ok(BTreeSet::new())
 }
 
 /// Whether `step` runs tests that failed in this worktree and have not passed since.

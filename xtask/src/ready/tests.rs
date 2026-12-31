@@ -87,6 +87,45 @@ fn a_listed_test_that_failed_here_stays_in_the_list() {
     assert!(selection.edited.contains(&unit) && selection.listed.contains(&unit));
 }
 
+#[test]
+fn the_kotlin_steps_bring_the_panels_fixtures_up_to_date_only_for_the_test_that_reads_them() {
+    let root = change();
+    root.write(
+        "services/settings.gradle.kts",
+        "includeProject(\"realm\", \"runtime/realm\")\n",
+    );
+    let edit = |suite: &str| {
+        root.write(
+            &format!("services/runtime/realm/src/test/kotlin/{suite}.kt"),
+            &format!("package com.typewritermc.realm.edit\n\nval {suite} by testSuite {{}}\n"),
+        );
+    };
+    let readers = || -> Vec<&str> {
+        graph::before(&[Area::Services])
+            .into_iter()
+            .filter(|step| {
+                let sources = step.sources(&root.ctx).unwrap();
+                sources.contains(&"creation-fixtures")
+            })
+            .map(|step| step.name)
+            .collect()
+    };
+    edit("FieldEditTest");
+    assert!(readers().is_empty());
+    // It runs again because it failed here, which is no part of what a result is kept for: its pass
+    // would otherwise change what the step reads while it runs.
+    let failed = TestId {
+        unit: ":realm com.typewritermc.realm.edit.PanelCreationCommitTest".to_owned(),
+        name: "commits".to_owned(),
+    };
+    open_failures::open(&root.ctx, Part::Kotlin, &BTreeSet::from([failed.clone()])).unwrap();
+    let selection = Selection::of(&root.ctx, Part::Kotlin).unwrap();
+    assert!(selection.edited.contains(&failed.unit));
+    assert!(readers().is_empty());
+    edit("PanelCreationCommitTest");
+    assert_eq!(readers(), ["kotlin:edited"]);
+}
+
 /// The list runs at least what a person named, also before the first night wrote one.
 #[test]
 fn core_tests_run_whether_or_not_a_night_listed_them() {
