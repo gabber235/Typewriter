@@ -1,15 +1,21 @@
-# The pull request workflow, on GitHub's hosted runners (4 vCPU, 16 GB).
+# What a change goes through on GitHub's hosted runners (4 vCPU, 16 GB).
 #
-# A draft runs only the plan and the title check: whoever works on it finds mistakes locally with
-# `cargo xtask ready`. Marking it ready, and every push while it is ready, runs the parts of that same
-# command the change can touch, side by side. `gate` is the one check to read.
+# A draft runs only the plan and the title check. Marking it ready, and every push while it is ready, adds
+# the quick part of `cargo xtask ready`, which whoever made the change ran in full. `gate` is the one check
+# to read.
 #
-# Nothing runs on a merge. The night (night.yml) runs every test in its full form on what is merged.
+# After a merge every part runs on the newest commit, with the key journeys, and a message says when
+# something broke. Merges that come meanwhile share the next run. The night (night.yml) runs every test in
+# its full form.
 name: CI
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # TODO: the default branch, once features/v1 merges into develop.
+  push:
+    branches: [features/v1]
+    paths-ignore: ["**/*.md", "documentation/**"]
   # The Flutter bump dispatches this on its branch: a pull request opened with the workflow token
   # starts no workflows.
   workflow_dispatch:
@@ -21,7 +27,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Needs no tools, so the parts start seconds after it does.
@@ -44,7 +50,7 @@ jobs:
       - id: plan
         env:
           DRAFT: ${{ github.event.pull_request.draft == true }}
-          EVERY: ${{ github.event_name == 'workflow_dispatch' }}
+          EVERY: ${{ github.event_name != 'pull_request' }}
         run: |
           if [[ $EVERY == true ]]; then changes=''; else changes=$(git diff --name-status --no-renames HEAD^1 HEAD); fi
           .github/ci/plan.sh <<< "$changes" | tee -a "$GITHUB_OUTPUT"
@@ -126,12 +132,13 @@ jobs:
           # TODO: the default branch, once features/v1 merges into develop.
           BRANCH: features/v1
         run: |
-          if [[ $EVENT != pull_request ]]; then
+          if [[ $EVENT == workflow_dispatch ]]; then
             git fetch --quiet --unshallow --filter=blob:none origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
             echo "commit=$(git merge-base HEAD "origin/$BRANCH")" >> "$GITHUB_OUTPUT"
             exit
           fi
           echo "commit=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          [[ $EVENT == pull_request ]] || exit 0
           for file in harness/short-list.toml harness/quarantine.toml; do
             if git cat-file -e "HEAD^1:$file" 2> /dev/null; then git checkout --quiet HEAD^1 -- "$file"; fi
           done
@@ -203,3 +210,29 @@ jobs:
           PARTS: ${{ needs.plan.outputs.parts }}
           EDITS_LIST: ${{ needs.plan.outputs.edits-list }}
         run: .github/ci/gate.sh
+
+  # Nobody waits for the run after a merge, so it speaks up when it fails.
+  tell:
+    needs: gate
+    if: ${{ failure() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          TITLE: ${{ github.event.head_commit.message }}
+        run: |
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "failure" and .name != "gate") | .name] | join(", ")')
+          jq -n --arg text "features/v1 is broken at ${COMMIT:0:10} (${TITLE%%$'\n'*}): $failed. $RUN" \
+            '{content: $text, allowed_mentions: {parse: []}}' > "$RUNNER_TEMP/broken.json"
+      - uses: ./.github/actions/discord
+        with:
+          message: ${{ runner.temp }}/broken.json
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}

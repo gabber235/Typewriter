@@ -108,11 +108,12 @@ impl Area {
                 "services/",
                 "backend/",
                 "panel/",
+                "xtask/",
                 "rules/",
                 "rule-tests/",
                 "sgconfig.yml",
             ],
-            Self::Xtask => &["commit-scopes.json"],
+            Self::Xtask => &["xtask/", "harness/", ".github/", "commit-scopes.json"],
             // Its inputs are all in EVERY_AREA.
             Self::Protocol => &[],
         }
@@ -136,14 +137,18 @@ impl Area {
 /// The documentation site, whose Markdown is its source rather than documentation of the code.
 const DOCS_SITE: &str = "documentation/";
 
-/// Path prefixes whose changes affect every area: the harness, the toolchain, CI, and the
-/// protocol and generator whose output every area compiles.
+/// What every step reads although a change there selects only the harness's own checks: the lists of
+/// tests that run and that gate.
+const LISTS: &str = "harness/";
+
+/// Path prefixes whose changes affect every area: the toolchain, and the protocol and generator whose
+/// output every area compiles.
+///
+/// Not the harness or CI. Their own tests prove them, and every part runs with them right after the
+/// merge. Every result of every area went stale with each edit to them, which made a fix of the harness
+/// the slowest change of all.
 const EVERY_AREA: &[&str] = &[
-    "xtask/",
-    // Quarantine decides what gates in every area.
-    "harness/",
     ".cargo/",
-    ".github/",
     "devenv.",
     "nix/",
     "skir-src/",
@@ -275,8 +280,8 @@ impl Step {
         // The project rules scan every source, Markdown too.
         self.area == Area::Quality
             || (!documents(path)
-                && EVERY_AREA
-                    .iter()
+                && std::iter::once(&LISTS)
+                    .chain(EVERY_AREA)
                     .chain(self.area.paths())
                     .chain(self.area.also_reads())
                     .any(|prefix| path.starts_with(prefix)))
@@ -1215,25 +1220,27 @@ mod tests {
     }
 
     #[test]
-    fn a_quarantine_change_runs_every_area() {
+    fn a_harness_change_runs_its_own_checks_and_a_toolchain_change_every_area() {
+        let areas = |path: &str| area_names(&affected(select(&[]), &[PathBuf::from(path)]));
         assert_eq!(
-            area_names(&affected(
-                select(&[]),
-                &[PathBuf::from("harness/quarantine.toml")]
-            )),
-            area_names(&select(&[]))
+            areas("xtask/src/graph.rs"),
+            BTreeSet::from(["quality", "xtask"].map(String::from))
         );
+        assert_eq!(
+            areas(".github/workflows/ci.yml"),
+            BTreeSet::from(["xtask"].map(String::from))
+        );
+        assert_eq!(areas("devenv.lock"), area_names(&select(&[])));
     }
 
     #[test]
-    fn a_harness_change_runs_every_area() {
-        assert_eq!(
-            area_names(&affected(
-                select(&[]),
-                &[PathBuf::from("xtask/src/graph.rs")]
-            )),
-            area_names(&select(&[]))
-        );
+    fn a_result_outlives_an_edit_to_the_harness_but_not_another_list() {
+        let step = Step {
+            area: Area::Panel,
+            ..shell("panel:short-list", "true")
+        };
+        assert!(!step.reads_file("xtask/src/graph.rs"));
+        assert!(step.reads_file("harness/short-list.toml"));
     }
 
     #[test]
