@@ -2,11 +2,17 @@ import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_testkit/architecture.dart";
+import "package:typewriter_testkit/testing.dart";
 
 /// Widgets that wait for the place they were made for, and which place that is.
 const _comingUp = <String, String>{};
 
+const _nightOnly = "runs at night with TYPEWRITER_CASES=full";
+
 void main() {
+  final full = Cases.now == Cases.full;
+  final nightSkip = full ? null : _nightOnly;
+
   const routeUse = """
 import "package:typewriter_panel/typewriter_panel.dart";
 
@@ -96,6 +102,7 @@ class Passes extends InheritedWidget {
 """,
   };
 
+  late final parseScanner = ParseModuleScanner(fixtures: fixtures);
   // The panel and the fixtures share one analysis; analyzing the panel is slow.
   late final scanner = ModuleScanner(fixtures: fixtures);
 
@@ -124,42 +131,60 @@ class Passes extends InheritedWidget {
     expect(tryModuleOf("helpers.dart"), isNull);
   });
 
-  late final panel = scanner.scanPanel();
-
   test("modules depend only on modules below them", () async {
-    final scan = await panel;
+    final scan = await parseScanner.scanPanel();
     expect(scan.unresolved, isEmpty);
-    // Positive control: if resolution silently failed, no edge would be seen at all.
+    // Positive control: if parsing silently failed, no edge would be seen.
     expect(scan.observed, contains(("shared/ui", "shared/theme")));
     expect(scan.violations.map((violation) => "$violation"), isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  });
 
-  test("the panel uses every widget it declares", () async {
-    final scan = await panel;
-    final unused = scan.uses.unusedWidgets().map((widget) => "$widget");
-    bool planned(String widget) =>
-        _comingUp.keys.any((name) => widget.startsWith("$name in "));
-    expect(
-      _comingUp.keys.where(
-        (name) => !unused.any((widget) => widget.startsWith("$name in ")),
-      ),
-      isEmpty,
-      reason: "the panel uses these now, so remove them from _comingUp",
-    );
-    expect(
-      // One text, since a failure cuts a long list off.
-      unused.where((widget) => !planned(widget)).join("\n"),
-      isEmpty,
-      reason:
-          "nothing reachable from main.dart builds these widgets. Delete them "
-          "with their tests and stories; tests, the test kit and stories do "
-          "not count as use",
-    );
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  late final panel = scanner.scanPanel();
+
+  test(
+    "modules depend only on modules below them with types",
+    () async {
+      final scan = await panel;
+      expect(scan.unresolved, isEmpty);
+      // Positive control: if resolution silently failed, no edge would be seen at all.
+      expect(scan.observed, contains(("shared/ui", "shared/theme")));
+      expect(scan.violations.map((violation) => "$violation"), isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+    skip: nightSkip,
+  );
+
+  test(
+    "the panel uses every widget it declares",
+    () async {
+      final scan = await panel;
+      final unused = scan.uses.unusedWidgets().map((widget) => "$widget");
+      bool planned(String widget) =>
+          _comingUp.keys.any((name) => widget.startsWith("$name in "));
+      expect(
+        _comingUp.keys.where(
+          (name) => !unused.any((widget) => widget.startsWith("$name in ")),
+        ),
+        isEmpty,
+        reason: "the panel uses these now, so remove them from _comingUp",
+      );
+      expect(
+        // One text, since a failure cuts a long list off.
+        unused.where((widget) => !planned(widget)).join("\n"),
+        isEmpty,
+        reason:
+            "nothing reachable from main.dart builds these widgets. Delete them "
+            "with their tests and stories; tests, the test kit and stories do "
+            "not count as use",
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+    skip: nightSkip,
+  );
 
   test("a fixture may not hide a panel library", () {
     expect(
-      () => ModuleScanner(fixtures: {"main.dart": ""}),
+      () => ParseModuleScanner(fixtures: {"main.dart": ""}),
       throwsA(
         isA<ArgumentError>().having(
           (error) => error.message,
@@ -168,6 +193,18 @@ class Passes extends InheritedWidget {
         ),
       ),
     );
+    if (full) {
+      expect(
+        () => ModuleScanner(fixtures: {"main.dart": ""}),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            "message",
+            "The fixture main.dart would hide a panel library",
+          ),
+        ),
+      );
+    }
   });
 
   test("a fixture the analysis excludes is not skipped silently", () {
@@ -184,11 +221,61 @@ class Passes extends InheritedWidget {
         ),
       ),
     );
-  });
+  }, skip: nightSkip);
 
-  group("the reference rule", () {
+  void layeringRules(
+    String label,
+    Future<ModuleScan> Function() scanFixtures, {
+    String? skip,
+  }) {
+    group("the layering rule ($label)", () {
+      late final ModuleScan scan;
+      setUpAll(() async => scan = await scanFixtures());
+
+      test("parses or resolves its fixtures", () {
+        expect(scan.unresolved, isEmpty);
+      });
+
+      test("shared code may not build a feature route", () {
+        expect(
+          scan.symbolsIn("shared/navigation/application/route_fixture.dart"),
+          contains("OrganizationRoute"),
+        );
+      });
+
+      test("authoring may not build a feature route", () {
+        expect(
+          scan.symbolsIn("authoring/application/route_fixture.dart"),
+          contains("OrganizationRoute"),
+        );
+      });
+
+      test("features may build routes", () {
+        expect(
+          scan.symbolsIn("features/realms/application/route_fixture.dart"),
+          isEmpty,
+        );
+      });
+
+      test("shared editors may not read the selection", () {
+        expect(
+          scan.symbolsIn("shared/editors/application/selection_fixture.dart"),
+          contains("selectionProvider"),
+        );
+      });
+    }, skip: skip);
+  }
+
+  layeringRules("parse", parseScanner.scanFixtures);
+
+  // At night, run the exact same rule fixtures against the typed scanner too
+  // so both scanners stay aligned.
+  late final typedFixtures = scanner.scanFixtures();
+  layeringRules("typed", () => typedFixtures, skip: nightSkip);
+
+  group("the typed reference rule", () {
     late final ModuleScan scan;
-    setUpAll(() async => scan = await scanner.scanFixtures());
+    setUpAll(() async => scan = await typedFixtures);
 
     test("a widget only documentation or an unused widget names is unused", () {
       expect(
@@ -202,41 +289,11 @@ class Passes extends InheritedWidget {
       );
     });
 
-    test("resolves its fixtures", () => expect(scan.unresolved, isEmpty));
-
-    test("shared code may not build a feature route", () {
-      expect(
-        scan.symbolsIn("shared/navigation/application/route_fixture.dart"),
-        contains("OrganizationRoute"),
-      );
-    });
-
-    test("authoring may not build a feature route", () {
-      expect(
-        scan.symbolsIn("authoring/application/route_fixture.dart"),
-        contains("OrganizationRoute"),
-      );
-    });
-
-    test("features may build routes", () {
-      expect(
-        scan.symbolsIn("features/realms/application/route_fixture.dart"),
-        isEmpty,
-      );
-    });
-
-    test("shared editors may not read the selection", () {
-      expect(
-        scan.symbolsIn("shared/editors/application/selection_fixture.dart"),
-        contains("selectionProvider"),
-      );
-    });
-
     test("operators, indexes, pattern fields and implicit calls count", () {
       expect(
         scan.symbolsIn("shared/utilities/application/amount_fixture.dart"),
         containsAll(["+", "unary-", "[]", "[]=", "value", "call"]),
       );
     });
-  });
+  }, skip: nightSkip);
 }
