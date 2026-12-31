@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Runs a command with the tools this job started from: `in-shell cargo xtask ...`. The layers hold what
+# `devenv shell` gives (tools.sh); a job that found none for its toolchain built the shell itself, and
+# this enters that one.
+#
+# Never the job's own environment: the desktop's library path would reach the runner's programs too.
+set -euo pipefail
+
+if [[ -n ${DEVENV_SHELL_BUILT:-} ]]; then
+  exec devenv ${DEVENV_SHELL_PROFILE:+--profile "$DEVENV_SHELL_PROFILE"} shell -- "$@"
+fi
+
+settings=${TOOLS_SETTINGS:-/opt/typewriter}
+name=base
+[[ ! -e $settings/e2e.env ]] || name=e2e
+# shellcheck disable=SC1090
+source "$settings/$name.env"
+folders=
+while read -r folder; do
+  # A folder of a tool this kind of job does not start from is not there.
+  [[ ! -d $folder ]] || folders+=$folder:
+done < "$settings/$name.path"
+export PATH=${FLUTTER_ROOT:+$FLUTTER_ROOT/bin:}$folders$PATH
+exec "$@"

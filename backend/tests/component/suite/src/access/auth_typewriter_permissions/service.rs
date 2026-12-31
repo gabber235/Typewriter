@@ -46,6 +46,22 @@ async fn a_service_may_answer_every_frame_of_its_largest_reply(
 }
 
 #[component_test(AuthTypewriterPermissions)]
+async fn a_service_login_records_which_service_but_not_its_groups(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    service_grants(context, "engine_one", Realm::Attached("quests")).await?;
+
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    assert!(telemetry.contains("auth.entity.id=engine_one"));
+    assert!(telemetry.contains("auth.entity.name=Fixture Service"));
+    assert!(!telemetry.contains("fixture-service-group"));
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
 async fn a_service_listens_at_any_depth_below_its_own_reply_inbox_only(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {

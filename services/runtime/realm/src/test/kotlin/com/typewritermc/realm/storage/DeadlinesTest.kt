@@ -26,6 +26,7 @@ import com.typewritermc.testing.routes.fixtureGlow
 import com.typewritermc.testing.routes.fixtureJob
 import com.typewritermc.testing.routes.fixtureWage
 import com.typewritermc.testing.routes.fixtureWallet
+import com.typewritermc.testkit.cases
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -316,7 +317,7 @@ val DeadlinesTest by testSuite {
     }
 
     test("two workers that find a long backlog pay every job once") {
-        val players = List(300) { Protagonist(PrincipalId("minecraft", "worker$it")) }
+        val players = List(cases(40, 300)) { Protagonist(PrincipalId("minecraft", "worker$it")) }
         workshop {
             players.forEach { commit(StartJob(FixtureJob(it, pay = 1, at = inside(1.minutes)))) }
             time += 1.minutes

@@ -160,7 +160,7 @@ tasks.check {
 }
 
 // The realm measurements check the realm's scale gates on realms of thousands of resources and take minutes, so they run
-// on their own (`cargo xtask check realm-scale`) instead of in every test run.
+// on their own (the `scale` part of the night) instead of in every test run.
 val realmMeasurements =
     listOf(
         "com.typewritermc.realm.formula.SeededRealmMeasurement*",

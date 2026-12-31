@@ -164,6 +164,7 @@ The [build graph](build-graph.md#estimated) lists provisional dependencies for n
 ## Open
 
 - Revisit dynamic servers during beta or later. Operators should be able to add and remove servers on demand without manually configuring each one. This is outside the scope of alpha and closed beta.
+- Releases and updates (after): hosts on Modrinth that download the latest parts from Typewriter's own infrastructure, a desktop app that updates itself, and an own version and release pipeline for each part. The direction, what exists and the open questions are in [distribution](../vision/distribution.md#how-each-part-reaches-the-user). Until then, never assume one version for the whole repository.
 - Candidates to leave out of alpha: Bedrock (Floodgate) rendering, resource packs, localization.
 - Rough designs still needed include world rules, path finding, the extension platform, debug and inspect, NPCs and entities, assets and artifacts, and the importer.
 - Layer 10 (2026-11-05): a shared parts shape for items and entities is dropped for now, and layer 21 can extract it. The layer is merged (#684) after [node-10.md](node-10.md), which replaces the sketches in domains.md, capture.md and generated-types.md.

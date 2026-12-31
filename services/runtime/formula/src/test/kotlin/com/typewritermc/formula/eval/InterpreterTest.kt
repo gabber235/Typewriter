@@ -206,6 +206,10 @@ val InterpreterTest by testSuite {
         onSmallStack { run("let down(n: Int): Int = n == 0 ? 0 : 1 + down(n - 1)\ndown(250)", int) } shouldBe Evaluation.Value(250)
     }
 
+    test("a provider calls its lambda on its own thread, so no item of a list costs a switch to another one") {
+        run("runsHere { threadName() }", boolean) shouldBe Evaluation.Value(true)
+    }
+
     test("a Deferred sibling of a converted field is never resolved") {
         val nothingDeferred = EvaluationWorld(deferred = emptyMap())
         run("wrap(smith.name).x", string, nothingDeferred) shouldBe Evaluation.Value("Old Smith")

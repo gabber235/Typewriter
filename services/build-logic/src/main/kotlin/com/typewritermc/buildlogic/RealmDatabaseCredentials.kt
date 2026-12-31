@@ -27,21 +27,10 @@ private val realmDatabaseCredentialsCommand =
 /**
  * Reads the Realm database credentials from the `typewriter/surrealdb-credentials-realm-runtime` Kubernetes Secret.
  *
- * `kubectl` runs only when the provider is queried. Querying fails with an actionable message when `kubectl` cannot
- * start, the Secret is unavailable, or the Secret lacks a username and password.
+ * `kubectl` runs only when [load] queries the provider. It stays free of a `provider { }` around it, which the
+ * configuration cache would query while it stores a build, and write the password with it.
  */
 fun ProviderFactory.realmDatabaseCredentials(): Provider<RealmDatabaseCredentials> {
-    val credentials = kubernetesRealmDatabaseCredentials()
-    return provider {
-        try {
-            credentials.get()
-        } catch (failure: ProcessExecutionException) {
-            throw failure.withRealmDatabaseCredentialsContext()
-        }
-    }
-}
-
-private fun ProviderFactory.kubernetesRealmDatabaseCredentials(): Provider<RealmDatabaseCredentials> {
     val kubectl =
         exec {
             isIgnoreExitValue = true
@@ -79,6 +68,14 @@ private fun ProviderFactory.kubernetesRealmDatabaseCredentials(): Provider<Realm
         )
     }
 }
+
+/** The login. Fails with an actionable message when `kubectl` cannot start, or the Secret is unavailable or incomplete. */
+fun Provider<RealmDatabaseCredentials>.load(): RealmDatabaseCredentials =
+    try {
+        get()
+    } catch (failure: ProcessExecutionException) {
+        throw failure.withRealmDatabaseCredentialsContext()
+    }
 
 private fun String.decodeBase64(): String = Base64.getDecoder().decode(this).decodeToString()
 

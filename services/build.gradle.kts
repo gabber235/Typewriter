@@ -1,3 +1,4 @@
+import com.typewritermc.buildlogic.publishInto
 import org.gradle.api.tasks.bundling.Jar
 
 plugins {
@@ -39,10 +40,11 @@ tasks.register("lint") {
     dependsOn(gradle.includedBuild("imprint").task(":lint"))
 }
 
-// One `./gradlew check` covers the imprint build too, including its ktlint checks.
+// One `./gradlew check` covers the imprint build too, including its ktlint checks, and the tests of the build itself.
 tasks.named("check") {
     dependsOn(subprojects.map { "${it.path}:check" })
     dependsOn(gradle.includedBuild("imprint").task(":check"))
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
 }
 
 tasks.register("ktlintCheck") {
@@ -52,10 +54,11 @@ tasks.register("ktlintCheck") {
 }
 
 val artifactInboxRoot =
-    providers.gradleProperty("typewriterArtifactInbox").map(::file).orElse(
-        layout.buildDirectory.dir("development/artifacts/inbox").map { it.asFile },
-    )
-val manualArtifactTarget = artifactInboxRoot.map { it.resolve("manual") }
+    layout.projectDirectory
+        .dir(providers.gradleProperty("typewriterArtifactInbox"))
+        .orElse(layout.buildDirectory.dir("development/artifacts/inbox"))
+// The tasks below keep a local name for it: the configuration cache restores their actions without this script.
+val manualArtifactTarget = artifactInboxRoot.map { it.dir("manual").asFile }
 
 tasks.register("assembleDevelopmentArtifacts") {
     val developmentArtifactTasks =
@@ -77,7 +80,8 @@ tasks.register("assembleDevelopmentArtifacts") {
     dependsOn(developmentArtifactTasks)
     inputs.files(developmentArtifactFiles)
     outputs.files(publishedArtifactFiles)
-    doLast { publishInto(manualArtifactTarget.get(), developmentArtifactFiles.map { it.get().asFile }) }
+    val target = manualArtifactTarget
+    doLast { publishInto(target.get(), developmentArtifactFiles.map { it.get().asFile }) }
 }
 
 // The test only extensions only the game stack's Realm host deploys: `cargo xtask e2e game` runs this into that host's
@@ -90,7 +94,8 @@ tasks.register("installGameExtensions") {
     description = "Publishes the test only extensions of the game stack into an artifact inbox."
     dependsOn(gameExtensionTasks)
     inputs.files(gameExtensionFiles)
-    doLast { publishInto(manualArtifactTarget.get(), gameExtensionFiles.map { it.get().asFile }) }
+    val target = manualArtifactTarget
+    doLast { publishInto(target.get(), gameExtensionFiles.map { it.get().asFile }) }
 }
 
 // The test only extension of `cargo xtask e2e oldest-paper`, whose module is in the build only when that suite asks for it.
@@ -103,24 +108,7 @@ if (findProject(":oldest-paper") != null) {
         description = "Publishes the test only extension of the oldest Paper's stack into an artifact inbox."
         dependsOn(extensionJar)
         inputs.files(extensionFile)
-        doLast { publishInto(manualArtifactTarget.get(), listOf(extensionFile.get().asFile)) }
-    }
-}
-
-/** Copies each of [sources] into [target], each replacing its earlier copy at once, so a reader never sees half a JAR. */
-fun publishInto(
-    target: File,
-    sources: List<File>,
-) {
-    target.mkdirs()
-    sources.forEach { source ->
-        val temporary = target.resolve(".${source.name}.partial")
-        source.copyTo(temporary, overwrite = true)
-        java.nio.file.Files.move(
-            temporary.toPath(),
-            target.resolve(source.name).toPath(),
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
+        val target = manualArtifactTarget
+        doLast { publishInto(target.get(), listOf(extensionFile.get().asFile)) }
     }
 }

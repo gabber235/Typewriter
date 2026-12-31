@@ -6,6 +6,7 @@ import com.typewritermc.testkit.complete
 import com.typewritermc.testkit.generatedProviders
 import com.typewritermc.testkit.generatedTypeCatalog
 import com.typewritermc.testkit.ready
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.NativeBinding
@@ -34,10 +35,10 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /** The standard types plus every type typewriter-api declares, Formula and Var among them. */
-val formulaCatalog: DefaultCheckedCatalog by lazy { generatedTypeCatalog("formula test") }
+val formulaCatalog: DefaultCheckedCatalog by sharedBySuites { generatedTypeCatalog("formula test") }
 
 /** The native bindings of every type typewriter-api declares, over [formulaCatalog]. */
-val formulaBindings: FactoryNativeBindingRegistry by lazy {
+val formulaBindings: FactoryNativeBindingRegistry by sharedBySuites {
     FactoryNativeBindingRegistry(
         formulaCatalog,
         generatedProviders<NativeBindingFactory>(GeneratedProviderKind.NativeBinding).distinctBy(NativeBindingFactory::provider),
@@ -111,7 +112,7 @@ fun formulaValue(source: String): DataValue =
     )
 
 /** Every formula function the generated provider indexes on the test class path list, the standard library among them. */
-val formulaFunctions: List<FormulaFunction> by lazy {
+val formulaFunctions: List<FormulaFunction> by sharedBySuites {
     generatedProviders<GeneratedFormulaProvider>(GeneratedProviderKind.Formula).flatMap(GeneratedFormulaProvider::functions)
 }
 

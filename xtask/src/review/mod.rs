@@ -20,8 +20,6 @@ use self::investigate::InvestigateCommand;
 use self::rules::Severity;
 use crate::{CommandExt as _, Context};
 
-pub const DESCRIBE: &str = "cargo xtask review gate: project rules on changed lines";
-
 #[derive(Args)]
 pub struct ReviewArgs {
     /// The ref the working tree is compared with, through its merge base with HEAD. Defaults to
@@ -58,7 +56,7 @@ pub fn run(ctx: &Context, args: ReviewArgs) -> Result<()> {
 }
 
 /// Every path the change from `base` touches, both ends of a move, legacy references and generated
-/// output left out: what `check --list --base` selects areas from.
+/// output left out: what `ready` selects steps from.
 pub fn changed_paths(ctx: &Context, base: Option<&str>) -> Result<Vec<PathBuf>> {
     let change = Change::load(ctx, base)?;
     Ok(change

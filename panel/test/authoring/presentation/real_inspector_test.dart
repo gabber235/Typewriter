@@ -518,11 +518,12 @@ void main() {
 
   testWidgets("every published value shows its fields", (tester) async {
     final content = ExampleRealm.values;
-    final values = [
+    final published = [
       for (final it in content.named)
         if (it.$1.startsWith("Definition: ")) it,
     ];
-    expect(values.length, greaterThan(500));
+    expect(published.length, greaterThan(500));
+    final values = Cases.now.of(published, short: 40);
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       exampleRealm(content: content.document),

@@ -788,13 +788,21 @@ final class CheckedEditorCatalog {
     final root = selected(expected)?.definition.id;
     if (root == null) return const [];
     return [
-      for (final published in snapshot.types)
-        if (published.status == skir.DeclarationStatus.ready &&
-            published.definition.representation.isInstantiable &&
-            isNominalSubtype(published.definition.id, root))
-          _choosingLike(published, expected),
+      for (final published in _kinds[root] ??= _kindsBelow(root))
+        _choosingLike(published, expected),
     ];
   }
+
+  /// The kinds of each type asked for so far.
+  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _kinds = {};
+
+  List<skir.PublishedType> _kindsBelow(skir.TypeDefinitionId root) => [
+    for (final published in snapshot.types)
+      if (published.status == skir.DeclarationStatus.ready &&
+          published.definition.representation.isInstantiable &&
+          isNominalSubtype(published.definition.id, root))
+        published,
+  ];
 
   /// The kinds a creator chooses from for a value declared as [declared]. A type
   /// without kinds is its own only one, also in the presentation of its open
