@@ -1,15 +1,31 @@
+# A builder that does not say which files it wants resolves every library to find out, which took most of
+# the time. `triggers` names the annotations that make one run, and only parses the other files.
+# `cargo xtask generate` fails on an annotation no trigger names (xtask/src/dart_inputs.rs).
 targets:
   $default:
+    # Nothing is generated for the tests and tools.
+    sources:
+      - $package$
+      - lib/$lib$
+      - lib/**
+      - pubspec.yaml
     builders:
+      freezed:
+        options:
+          run_only_if_triggered: true
+      riverpod_generator:
+        options:
+          run_only_if_triggered: true
       json_serializable:
         options:
           explicit_to_json: true
+          run_only_if_triggered: true
       auto_route_generator:auto_route_generator:
-        generate_for:
-          - lib/features/**/presentation/**.dart
+        options:
+          run_only_if_triggered: true
       auto_route_generator:auto_router_generator:
-        generate_for:
-          - lib/app/application/router/app_router.dart
+        options:
+          run_only_if_triggered: true
 global_options:
   freezed:
     runs_before:
@@ -17,3 +33,19 @@ global_options:
   json_serializable:
     runs_before:
       - riverpod_generator
+triggers:
+  freezed:freezed:
+    - annotation freezed
+    - annotation Freezed
+    - annotation unfreezed
+  riverpod_generator:riverpod_generator:
+    - annotation riverpod
+    - annotation Riverpod
+  json_serializable:json_serializable:
+    - annotation JsonSerializable
+    - annotation JsonEnum
+    - annotation JsonLiteral
+  auto_route_generator:auto_route_generator:
+    - annotation RoutePage
+  auto_route_generator:auto_router_generator:
+    - annotation AutoRouterConfig

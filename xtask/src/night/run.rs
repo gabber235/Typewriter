@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::history::{self, FACTS, Facts, LINES, Lines, Sections};
-use super::incident::{Section, step_test};
+use super::incident::{KEPT_SOURCES, Section, step_test};
 use crate::e2e::{self, E2eArgs, Stage, Suite};
 use crate::graph::{self, Area, Reuse};
 use crate::lock::HeavyTurn;
@@ -139,12 +139,15 @@ fn with_a_short_list(ctx: &Context, section: Section, found: &mut Found) -> Resu
     let log = unit_tests::log(&log_file)?;
     let seed = new_seed()?;
     found.seed = Some(seed.clone());
-    if part == Part::Panel
-        && let Err(error) = panel::analyze(ctx, &log)
-    {
-        found
-            .ran
-            .push(failed_step("panel:analyze", format!("{error:#}")));
+    if part == Part::Panel {
+        for (step, ended) in [
+            (KEPT_SOURCES, generate::compare_with_nothing_kept(ctx, &log)),
+            ("panel:analyze", panel::analyze(ctx, &log)),
+        ] {
+            if let Err(error) = ended {
+                found.ran.push(failed_step(step, format!("{error:#}")));
+            }
+        }
     }
 
     // Beside the facts and not among them, which are kept and handed on.
