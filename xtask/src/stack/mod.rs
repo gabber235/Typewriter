@@ -30,7 +30,7 @@ use self::spec::{
     StackSpec, memory_storage, worktree_key,
 };
 use crate::e2e::failures::StackEvidence;
-use crate::lock::{E2eSlot, HeavyLock};
+use crate::lock::{E2eSlot, HeavyTurn};
 use crate::process::{self, Group, POLL, STOP_GRACE, Supervisor, interrupted, kill_group};
 use crate::{Context, generate};
 
@@ -97,7 +97,7 @@ fn run_then<T, U>(
         Built::default()
     } else {
         // One turn for every build and generator, so none takes the lock again.
-        let _lock = HeavyLock::acquire("stack: building")?;
+        let _lock = HeavyTurn::acquire("stack: building")?;
         spec::build(
             ctx,
             &builds,
@@ -581,7 +581,7 @@ pub fn command(ctx: &Context, command: StackCommand) -> Result<()> {
         }
         StackCommand::Build { parts } => {
             // Each Cargo build brings the protocol's sources it compiles against up to date.
-            let _lock = HeavyLock::acquire("stack: building")?;
+            let _lock = HeavyTurn::acquire("stack: building")?;
             spec::build(
                 ctx,
                 &own_builds(&parts),
@@ -687,7 +687,7 @@ mod tests {
         assert!(other.exists());
     }
 
-    /// A suite queues for the heavy lock with its stack up, behind builds of any length.
+    /// A suite queues for the heavy turn with its stack up, behind builds of any length.
     #[test]
     fn a_stack_s_time_budget_starts_with_its_first_command() {
         let dir = tempfile::tempdir().unwrap();

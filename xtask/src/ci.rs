@@ -1,154 +1,616 @@
 //! Tests of what CI's workflows decide outside xtask, before a job has it built.
 
 use std::fs;
-use std::path::Path;
-use std::process::{Command, Output};
+use std::io::Write as _;
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::Duration;
 
-/// What `.github/actions/devenv/cache-policy.sh` answers for a run: whether its jobs save the tool
-/// caches.
-fn saves_caches(event: &str, git_ref: &str, seeds: bool) -> bool {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let output = Command::new("bash")
-        .arg(root.join(".github/actions/devenv/cache-policy.sh"))
-        .env("EVENT", event)
-        .env("REF", git_ref)
-        .env("SEEDS_CACHES", seeds.to_string())
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    match String::from_utf8(output.stdout).unwrap().trim() {
-        "true" => true,
-        "false" => false,
-        other => panic!("not an answer: {other}"),
-    }
+use crate::graph::{self, Area};
+
+fn repository() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
-/// Every entry shares the repository's 10 GB and GitHub evicts the least recently used, whichever
-/// branch it belongs to, so one pull request's saves evict what every other one restores.
-#[test]
-fn only_a_seeding_job_of_the_default_branch_saves_the_tool_caches() {
-    let saves = |event, git_ref| saves_caches(event, git_ref, true);
-    assert!(!saves("pull_request", "refs/pull/629/merge"));
-    assert!(!saves("push", "refs/heads/features/v1"));
-    assert!(!saves("workflow_dispatch", "refs/heads/feat/topic"));
-    // These run beside a pull request's code with the default branch as their ref.
-    assert!(!saves("pull_request_target", "refs/heads/develop"));
-    assert!(!saves("workflow_run", "refs/heads/develop"));
-    // The nightly suites run on the default branch too.
-    assert!(!saves_caches("schedule", "refs/heads/develop", false));
-
-    assert!(saves("push", "refs/heads/develop"));
-    assert!(saves("schedule", "refs/heads/develop"));
-    assert!(saves("workflow_dispatch", "refs/heads/develop"));
+/// A script of a workflow, to run in `cwd` with the variables a workflow gives it.
+fn script(path: &str, cwd: &Path, env: &[(&str, &str)]) -> Command {
+    let mut command = Command::new("bash");
+    command
+        .arg(repository().join(path))
+        .current_dir(cwd)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .envs(env.iter().copied());
+    command
 }
 
-/// What `.github/actions/devenv/builds-stack.sh` answers: whether jobs of their own build the
-/// stack's Rust, in a ready pull request with suites whose plan holds the checks `jobs`.
-fn builds_stack_apart(jobs: &[&str], has_sccache: bool, has_finished_builds: bool) -> bool {
-    let jobs: Vec<_> = jobs
-        .iter()
-        .map(|job| serde_json::json!({ "job": job, "areas": [job] }))
-        .collect();
-    builds_stack(&[
-        ("RUNS_SUITES", "true"),
-        ("SUITES", r#"[{"name":"game"}]"#),
-        ("JOBS", &serde_json::json!(jobs).to_string()),
-        ("HAS_SCCACHE", &has_sccache.to_string()),
-        ("HAS_FINISHED_BUILDS", &has_finished_builds.to_string()),
-    ])
-}
-
-fn builds_stack(env: &[(&str, &str)]) -> bool {
-    answer("builds-stack.sh", env)
-}
-
-/// What a script of the devenv action that decides something prints.
-fn answer(script: &str, env: &[(&str, &str)]) -> bool {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let output = Command::new("bash")
-        .arg(root.join(".github/actions/devenv").join(script))
-        .envs(env.iter().copied())
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    match String::from_utf8(output.stdout).unwrap().trim() {
-        "true" => true,
-        "false" => false,
-        other => panic!("not an answer: {other}"),
-    }
-}
-
-/// A suite that builds the stack's Rust beside its Gradle build runs into its step limit.
-#[test]
-fn the_stack_is_built_apart_unless_the_suites_find_it_finished() {
-    assert!(!builds_stack_apart(&["services", "panel"], true, true));
-
-    assert!(builds_stack_apart(&["services", "components"], true, true));
-    assert!(builds_stack_apart(&["services"], true, false));
-    assert!(builds_stack_apart(&["services"], false, true));
-}
-
-#[test]
-fn no_stack_is_built_apart_for_a_run_without_suites() {
-    for (runs, suites) in [("false", r#"[{"name":"game"}]"#), ("true", "[]")] {
-        assert!(!builds_stack(&[
-            ("RUNS_SUITES", runs),
-            ("SUITES", suites),
-            ("JOBS", r#"[{"job":"components"}]"#),
-            ("HAS_SCCACHE", "false"),
-            ("HAS_FINISHED_BUILDS", "false"),
-        ]));
-    }
-}
-
-/// What `.github/actions/devenv/generates-apart.sh` answers for a run that plans these jobs and
-/// suites, each given by its caches.
-fn generates_apart(seeds: bool, runs_suites: bool, jobs: &[&str], suites: &[&str]) -> bool {
-    let rows = |caches: &[&str]| {
-        let rows: Vec<_> = caches
-            .iter()
-            .map(|caches| serde_json::json!({ "caches": caches }))
-            .collect();
-        serde_json::json!(rows).to_string()
-    };
-    answer(
-        "generates-apart.sh",
-        &[
-            ("SEEDS", &seeds.to_string()),
-            ("RUNS_SUITES", &runs_suites.to_string()),
-            ("JOBS", &rows(jobs)),
-            ("SUITES", &rows(suites)),
-        ],
+fn text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
     )
 }
 
-const GENERATES: &str = "gradle flutter gradle-outputs";
-
-#[test]
-fn sources_are_generated_apart_when_more_than_one_job_reads_them() {
-    assert!(generates_apart(false, false, &[GENERATES, GENERATES], &[]));
-    assert!(generates_apart(false, true, &[GENERATES, ""], &[GENERATES]));
-
-    assert!(!generates_apart(
-        false,
-        true,
-        &["", "sccache"],
-        &["sccache"]
-    ));
-    assert!(!generates_apart(
-        false,
-        true,
-        &[GENERATES, ""],
-        &["sccache"]
-    ));
-    // A draft pull request plans its suites and starts none.
-    assert!(!generates_apart(false, false, &[GENERATES], &[GENERATES]));
+/// Runs `command` with `input` and returns its standard output, failing when it fails.
+fn answer(command: &mut Command, input: &str) -> String {
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+    String::from_utf8(output.stdout).unwrap()
 }
 
-/// The services job saves the compiled builders, which a job that restores its sources never has.
+/// What `plan.sh` answers for a change of `files`, each with how it changed: the parts, and whether it
+/// edits what only the night writes.
+fn plan(files: &[(&str, &str)], env: &[(&str, &str)]) -> (Vec<String>, bool) {
+    let changes: String = files
+        .iter()
+        .map(|(status, file)| format!("{status}\t{file}\n"))
+        .collect();
+    let printed = answer(
+        &mut script(".github/ci/plan.sh", repository(), env),
+        &changes,
+    );
+    let value = |name: &str| {
+        printed
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .unwrap()
+    };
+    (
+        serde_json::from_str(value("parts")).unwrap(),
+        value("edits-list") == "true",
+    )
+}
+
+fn parts(files: &[&str]) -> Vec<String> {
+    let files: Vec<_> = files.iter().map(|file| ("M", *file)).collect();
+    plan(&files, &[]).0
+}
+
+const EVERY_PART: [&str; 6] = [
+    "fast",
+    "kotlin",
+    "panel",
+    "rust",
+    "journeys-browser",
+    "journeys-game",
+];
+
 #[test]
-fn a_seeding_run_generates_in_the_job_that_saves_the_caches() {
-    assert!(!generates_apart(true, false, &[GENERATES, GENERATES], &[]));
+fn a_ready_pull_request_runs_only_the_parts_its_change_can_touch() {
+    assert_eq!(
+        parts(&["panel/lib/a.dart", "README.md"]),
+        ["fast", "panel", "journeys-browser"]
+    );
+    assert_eq!(
+        parts(&["services/runtime/realm/src/main/kotlin/A.kt"]),
+        ["fast", "kotlin", "journeys-browser", "journeys-game"]
+    );
+    assert_eq!(
+        parts(&["backend/access/src/lib.rs"]),
+        ["fast", "rust", "journeys-browser", "journeys-game"]
+    );
+    assert_eq!(parts(&["documentation/docs/a.mdx"]), ["fast"]);
+    assert_eq!(parts(&["skir-src/kernel/v1/kernel.skir"]), EVERY_PART);
+    assert!(parts(&["docs/design/a.md", "services/AGENTS.md", "LICENSE"]).is_empty());
+}
+
+/// The plan decides without a built xtask, so it has a table of its own; this holds the two together.
+#[test]
+fn the_plan_knows_every_file_the_check_graph_knows() {
+    let part_of = |area: Area| match area {
+        Area::Services => Some("kotlin"),
+        Area::Panel | Area::PanelApp => Some("panel"),
+        Area::Backend | Area::Components => Some("rust"),
+        Area::RealmScale => None,
+        _ => Some("fast"),
+    };
+    for file in [
+        "services/build.gradle.kts",
+        "services/protocol/generate.ts",
+        "backend/Cargo.toml",
+        "panel/pubspec.yaml",
+        "documentation/docs/a.md",
+        "rules/a.yml",
+        "rule-tests/a.yml",
+        "sgconfig.yml",
+        "commit-scopes.json",
+        "xtask/src/main.rs",
+        "harness/infrastructure.toml",
+        ".cargo/config.toml",
+        ".github/workflows/ci.yml",
+        "devenv.lock",
+        "nix/default.nix",
+        "skir-src/a.skir",
+        "skir.yml",
+        "package.json",
+        "bun.lock",
+        "docs/a.md",
+        "tools/a",
+    ] {
+        let planned = parts(&[file]);
+        for step in graph::affected(graph::select(&[]), &[PathBuf::from(file)]) {
+            if let Some(part) = part_of(step.area) {
+                assert!(planned.iter().any(|it| it == part), "{file} needs {part}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_draft_runs_no_part_and_a_run_by_hand_runs_them_all() {
+    assert!(
+        plan(&[("M", "panel/lib/a.dart")], &[("DRAFT", "true")])
+            .0
+            .is_empty()
+    );
+    assert_eq!(plan(&[], &[("EVERY", "true")]).0, EVERY_PART);
+}
+
+#[test]
+fn only_a_change_to_what_the_night_wrote_counts_as_editing_the_list() {
+    let edits = |status, file| plan(&[(status, file)], &[("DRAFT", "true")]).1;
+    assert!(edits("M", "harness/short-list.toml"));
+    assert!(edits("D", "harness/quarantine.toml"));
+    // The first list has to come from somewhere.
+    assert!(!edits("A", "harness/short-list.toml"));
+    assert!(!edits("M", "harness/test-rules.toml"));
+}
+
+/// Whether the gate passes for the results of the plan, the title and the ready parts.
+fn gate(results: [&str; 3], parts: &str, edits_list: bool) -> bool {
+    let [plan, title, ready] = results;
+    script(
+        ".github/ci/gate.sh",
+        repository(),
+        &[
+            ("PLAN", plan),
+            ("TITLE", title),
+            ("READY", ready),
+            ("PARTS", parts),
+            ("EDITS_LIST", &edits_list.to_string()),
+        ],
+    )
+    .output()
+    .unwrap()
+    .status
+    .success()
+}
+
+#[test]
+fn the_gate_passes_only_when_everything_planned_passed() {
+    let some = r#"["fast"]"#;
+    assert!(gate(["success"; 3], some, false));
+    assert!(gate(["success", "success", "skipped"], "[]", false));
+
+    assert!(!gate(["success"; 3], some, true));
+    assert!(!gate(["success", "failure", "success"], some, false));
+    // `cancelled` is also how a job ends that ran into its own time limit.
+    for ready in ["failure", "cancelled", "skipped"] {
+        assert!(!gate(["success", "success", ready], some, false), "{ready}");
+    }
+    assert!(!gate(["failure", "success", "skipped"], "", false));
+}
+
+/// A workflow as JSON.
+fn workflow(name: &str) -> serde_json::Value {
+    let output = Command::new("python3")
+        .args(["-c", "import json, sys, yaml; json.dump(yaml.load(open(sys.argv[1]), yaml.BaseLoader), sys.stdout)"])
+        .arg(repository().join(".github/workflows").join(name))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn minutes(limited: &serde_json::Value) -> Option<u32> {
+    limited["timeout-minutes"].as_str()?.parse().ok()
+}
+
+/// GitHub ends the jobs of a replaced run and a job that ran into its own limit the same way, as
+/// `cancelled`. So the gate leaves out a cancelled run, and a part that hangs has to fail before its
+/// job's limit: on the limit of a step.
+#[test]
+fn a_replaced_run_has_no_gate_and_a_hung_part_still_fails_one() {
+    let ci = workflow("ci.yml");
+    assert_eq!(ci["concurrency"]["cancel-in-progress"], "true");
+    assert_eq!(ci["jobs"]["gate"]["if"], "${{ !cancelled() }}");
+
+    for job in ["title", "ready"] {
+        let job = &ci["jobs"][job];
+        let steps = job["steps"].as_array().unwrap();
+        let limits: u32 = steps.iter().filter_map(minutes).sum();
+        assert!(limits < minutes(job).unwrap());
+        for step in steps {
+            let runs_long = step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("in-shell"))
+                || step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("./"));
+            assert!(!runs_long || minutes(step).is_some(), "no limit: {step}");
+        }
+    }
+}
+
+#[test]
+fn no_merge_starts_a_run() {
+    for entry in fs::read_dir(repository().join(".github/workflows")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        // The documentation has its own owner, and this only publishes a preview when the site changed.
+        if name == "docs.yml" {
+            continue;
+        }
+        let push = &workflow(&name)["on"]["push"];
+        // Nobody merges version 1 into `develop`; what runs there belongs to 0.9.
+        let only_old = push["branches"] == serde_json::json!(["develop"]);
+        assert!(push.is_null() || only_old, "{name}: {push}");
+    }
+}
+
+/// A `gh` on PATH that knows one last night and keeps the statuses put on its commit.
+fn github(folder: &Path, night: &str) -> String {
+    let gh = folder.join("gh");
+    fs::write(
+        &gh,
+        format!(
+            r#"#!/usr/bin/env bash
+statuses="{folder}/statuses"
+touch "$statuses"
+case "$*" in
+  *commits/test-history*) {night} ;;
+  *statuses?per_page*) head -n 1 "$statuses" ;;
+  *-f\ state=*) echo $(($(wc -l < "$statuses") + 7)) | tee -a "$statuses" ;;
+esac
+"#,
+            folder = folder.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{}", folder.display(), std::env::var("PATH").unwrap())
+}
+
+#[test]
+fn a_late_night_is_told_once() {
+    const HOUR: u64 = 3600;
+    let late = |path: &str, hours: u64| {
+        let now = (1_000_000 + hours * HOUR).to_string();
+        let env = [("PATH", path), ("NOW", &now), ("GITHUB_REPOSITORY", "a/b")];
+        answer(
+            &mut script(".github/ci/night-late.sh", repository(), &env),
+            "",
+        )
+        .contains("late=true")
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = github(folder.path(), r"printf 'abc\t1000000\n'");
+    assert!(!late(&path, 36));
+    assert!(late(&path, 37));
+    assert!(!late(&path, 40));
+
+    // Before the first night there is nothing to be late.
+    let none = tempfile::tempdir().unwrap();
+    assert!(!late(&github(none.path(), "exit 1"), 1000));
+}
+
+fn git(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .current_dir(cwd)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}: {}", text(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// A repository with one commit on `features/v1`, and a night's checkout of it.
+fn night() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let folder = tempfile::tempdir().unwrap();
+    let origin = folder.path().join("origin");
+    let checkout = folder.path().join("checkout");
+    fs::create_dir_all(origin.join("harness")).unwrap();
+    fs::write(origin.join("harness/quarantine.toml"), "old\n").unwrap();
+    git(
+        &origin,
+        &["init", "--quiet", "--initial-branch", "features/v1"],
+    );
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "--quiet", "-m", "first"]);
+    git(folder.path(), &["clone", "--quiet", "origin", "checkout"]);
+    git(&checkout, &["checkout", "--quiet", "--detach"]);
+    // Somebody pushes to a bare repository; this one stays off the branch instead.
+    git(&origin, &["checkout", "--quiet", "--detach"]);
+    (folder, origin, checkout)
+}
+
+fn history(checkout: &Path, args: &[&str]) {
+    answer(
+        script(".github/ci/history.sh", checkout, &[]).args(args),
+        "",
+    );
+}
+
+#[test]
+fn the_facts_of_each_night_add_to_the_history_branch() {
+    let (folder, origin, checkout) = night();
+    for date in ["2027-01-01", "2027-01-02"] {
+        let facts = folder.path().join(date);
+        history(&checkout, &["take", facts.to_str().unwrap()]);
+        fs::write(facts.join(date), "facts").unwrap();
+        history(&checkout, &["keep", facts.to_str().unwrap(), "facts"]);
+        git(
+            &checkout,
+            &["worktree", "remove", "--force", facts.to_str().unwrap()],
+        );
+    }
+    assert_eq!(
+        git(&origin, &["ls-tree", "--name-only", "test-history"]),
+        "2027-01-01\n2027-01-02"
+    );
+    assert_eq!(git(&origin, &["rev-list", "--count", "test-history"]), "2");
+}
+
+#[test]
+fn the_new_list_lands_on_what_was_merged_during_the_night() {
+    let (_folder, origin, checkout) = night();
+    git(&origin, &["checkout", "--quiet", "features/v1"]);
+    fs::write(origin.join("merged"), "during the night").unwrap();
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "--quiet", "-m", "merged"]);
+    git(&origin, &["checkout", "--quiet", "--detach"]);
+
+    fs::write(checkout.join("harness/short-list.toml"), "new").unwrap();
+    fs::write(checkout.join("harness/quarantine.toml"), "new").unwrap();
+    fs::write(checkout.join("left-behind"), "by a build").unwrap();
+    history(&checkout, &["list", "features/v1", "the list"]);
+
+    assert_eq!(
+        git(&origin, &["ls-tree", "-r", "--name-only", "features/v1"]),
+        "harness/quarantine.toml\nharness/short-list.toml\nmerged"
+    );
+    let tip = git(&origin, &["rev-parse", "features/v1"]);
+    git(&checkout, &["fetch", "--quiet", "origin", "features/v1"]);
+    git(
+        &checkout,
+        &["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"],
+    );
+    history(&checkout, &["list", "features/v1", "the same list"]);
+    assert_eq!(git(&origin, &["rev-parse", "features/v1"]), tip);
+}
+
+#[test]
+fn a_release_needs_a_proof_and_an_empty_quarantine() {
+    let publish = |proof: &str, quarantine: &str| {
+        let checkout = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("harness")).unwrap();
+        fs::write(checkout.path().join("harness/quarantine.toml"), quarantine).unwrap();
+        let env = [("PROOF", proof), ("COMMIT", "abc")];
+        let output = script(".github/ci/publish.sh", checkout.path(), &env)
+            .output()
+            .unwrap();
+        (output.status.success(), text(&output))
+    };
+    let (passed, said) = publish("success", "# [[case]]\n");
+    assert!(passed && said.contains("does not publish yet"), "{said}");
+    for unproven in ["failure", "cancelled", "skipped"] {
+        assert!(publish(unproven, "").1.contains("no green proof"));
+    }
+    let (passed, said) = publish("success", "[[case]]\nid = \"a\"\n");
+    assert!(!passed && !said.contains("does not publish yet"), "{said}");
+}
+
+/// A registry in memory that ends with the test.
+struct Registry {
+    server: Child,
+    address: String,
+}
+
+impl Registry {
+    fn start() -> Self {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let address = format!("127.0.0.1:{port}");
+        let server = Command::new("crane")
+            .args(["registry", "serve", "--address", &address])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let registry = Self { server, address };
+        for _ in 0..200 {
+            if TcpStream::connect(&registry.address).is_ok() {
+                return registry;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the registry did not start");
+    }
+
+    /// `layers.sh args` in `checkout`, with unpacked files landing below `root`.
+    fn layers(&self, checkout: &Path, root: &Path, args: &[&str]) -> Output {
+        let home = checkout.join("home");
+        fs::create_dir_all(&home).unwrap();
+        script(
+            ".github/layers/layers.sh",
+            checkout,
+            &[
+                ("LAYERS_REGISTRY", &format!("http://{}", self.address)),
+                ("LAYERS_REPOSITORY", "test/ci"),
+                ("LAYERS_ROOT", root.to_str().unwrap()),
+                // No tools are packed here, and what is unpacked as root is not the job's to write to.
+                ("LAYERS_SUDO", "false"),
+                ("HOME", home.to_str().unwrap()),
+                ("RUNNER_TEMP", checkout.to_str().unwrap()),
+                ("RUSTC_WRAPPER", home.join("sccache").to_str().unwrap()),
+            ],
+        )
+        .args(args)
+        .output()
+        .unwrap()
+    }
+}
+
+impl Drop for Registry {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+    }
+}
+
+/// A checkout whose Gradle downloads one library.
+fn library_checkout(version: &str) -> tempfile::TempDir {
+    let checkout = tempfile::tempdir().unwrap();
+    git(checkout.path(), &["init", "--quiet"]);
+    fs::create_dir(checkout.path().join("services")).unwrap();
+    fs::write(checkout.path().join("services/libs.versions.toml"), version).unwrap();
+    git(checkout.path(), &["add", "."]);
+    let library = checkout.path().join("home/.gradle/caches/modules-2");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("library.jar"), version).unwrap();
+    checkout
+}
+
+#[test]
+fn a_layer_is_found_by_the_files_that_decide_what_is_in_it() {
+    let registry = Registry::start();
+    let root = tempfile::tempdir().unwrap();
+    let writer = library_checkout("one");
+    let missing = |checkout: &Path| {
+        let output = registry.layers(checkout, root.path(), &["missing", "gradle"]);
+        String::from_utf8(output.stdout).unwrap().trim() == "gradle"
+    };
+    assert!(missing(writer.path()));
+    let pushed = registry.layers(writer.path(), root.path(), &["push", "gradle"]);
+    assert!(pushed.status.success(), "{}", text(&pushed));
+
+    assert!(!missing(writer.path()));
+    assert!(!missing(library_checkout("one").path()));
+    assert!(missing(library_checkout("two").path()));
+}
+
+/// Tools of another toolchain prove nothing, so a job that finds none for its own has to know. What it
+/// can download or make itself only makes it slower.
+#[test]
+fn a_job_without_packed_tools_is_told_and_still_gets_its_libraries() {
+    let registry = Registry::start();
+    let root = tempfile::tempdir().unwrap();
+    let checkout = library_checkout("one");
+    let pushed = registry.layers(checkout.path(), root.path(), &["push", "gradle"]);
+    assert!(pushed.status.success(), "{}", text(&pushed));
+
+    let pulled = registry.layers(checkout.path(), root.path(), &["pull", "kotlin"]);
+    assert_eq!(pulled.status.code(), Some(3), "{}", text(&pulled));
+    let library = checkout
+        .path()
+        .join("home/.gradle/caches/modules-2/library.jar");
+    let unpacked = root.path().join(library.strip_prefix("/").unwrap());
+    assert_eq!(fs::read_to_string(unpacked).unwrap(), "one");
+
+    let pulled = registry.layers(checkout.path(), root.path(), &["pull", "full"]);
+    assert!(pulled.status.success(), "{}", text(&pulled));
+}
+
+/// Two jobs that each make another source at the same time both keep theirs.
+#[test]
+fn the_generated_sources_of_every_job_are_kept_together() {
+    let registry = Registry::start();
+    // Every runner has the checkout at the same path, so one folder stands for each fresh runner.
+    let checkout = library_checkout("one");
+    let runner = |args: &[&str]| {
+        let output = registry.layers(checkout.path(), Path::new("/"), args);
+        assert!(output.status.success(), "{}", text(&output));
+        text(&output)
+    };
+    let kept = checkout.path().join(".xtask/sources/recipe/panel");
+    for digest in ["first", "second"] {
+        fs::create_dir_all(kept.join(digest)).unwrap();
+        fs::write(kept.join(digest).join("manifest"), digest).unwrap();
+        assert!(runner(&["push", "sources"]).contains("sources: packed"));
+        fs::remove_dir_all(checkout.path().join(".xtask")).unwrap();
+    }
+
+    runner(&["pull", "full"]);
+    for digest in ["first", "second"] {
+        let manifest = kept.join(digest).join("manifest");
+        assert_eq!(fs::read_to_string(manifest).unwrap(), digest);
+    }
+    assert!(runner(&["push", "sources"]).contains("nothing new"));
+}
+
+/// A compiler cache whose job compiled `crates` crates it did not have.
+fn compiler_cache(checkout: &Path, crates: u32) {
+    let sccache = checkout.join("home/sccache");
+    let stats = format!(r#"{{"stats":{{"cache_misses":{{"counts":{{"Rust":{crates}}}}}}}}}"#);
+    fs::write(&sccache, format!("#!/bin/sh\necho '{stats}'\n")).unwrap();
+    fs::set_permissions(&sccache, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Before the first night nobody has packed a compiler cache, and a job that starts without one has
+/// nothing to pack either.
+#[test]
+fn a_job_that_finds_no_compiler_cache_starts_one_and_leaves_it_to_the_next() {
+    let registry = Registry::start();
+    let checkout = library_checkout("one");
+    let layers = |args: &[&str]| text(&registry.layers(checkout.path(), Path::new("/"), args));
+    let cache = checkout.path().join("home/.cache/sccache");
+    assert!(layers(&["pull", "rust"]).contains("sccache: not packed"));
+    assert!(cache.is_dir());
+
+    fs::write(cache.join("crate"), "compiled").unwrap();
+    compiler_cache(checkout.path(), 20);
+    assert!(layers(&["push", "sccache"]).contains("nothing new"));
+    compiler_cache(checkout.path(), 900);
+    assert!(layers(&["push", "sccache"]).contains("sccache: packed"));
+
+    fs::remove_dir_all(&cache).unwrap();
+    // The journeys take it when no job has finished their builds yet.
+    layers(&["pull", "journeys-game"]);
+    assert_eq!(fs::read_to_string(cache.join("crate")).unwrap(), "compiled");
+}
+
+#[test]
+fn builds_are_packed_only_when_all_of_them_finished() {
+    let registry = Registry::start();
+    let checkout = library_checkout("one");
+    let push = || {
+        let output = registry.layers(checkout.path(), Path::new("/"), &["push", "builds"]);
+        text(&output)
+    };
+    let builds = checkout.path().join(".xtask/builds");
+    fs::create_dir_all(&builds).unwrap();
+    fs::write(builds.join("components.stamp"), "").unwrap();
+    assert!(push().contains("nothing new"));
+    fs::write(builds.join("typewriter-stack.stamp"), "").unwrap();
+    assert!(push().contains("builds: packed"));
 }
 
 fn devenv_package(checkout: &Path) -> Output {
@@ -264,7 +726,7 @@ fn panel_builders(root: &Path, action: &str) -> bool {
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
-        .join(".github/actions/devenv/panel-builders.sh");
+        .join(".github/layers/panel-builders.sh");
     Command::new("bash")
         .arg(script)
         .arg(action)

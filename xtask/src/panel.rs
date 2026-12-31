@@ -7,9 +7,6 @@ use anyhow::Result;
 
 use crate::{CommandExt as _, Context};
 
-pub const DESCRIBE: &str = "flutter pub get in panel/testkit and panel/widgetbook; cd panel && \
-                            flutter analyze . testkit widgetbook";
-
 // Name each nested package explicitly so exclusions in the root options cannot hide it.
 const PACKAGES: [&str; 3] = [".", "testkit", "widgetbook"];
 

@@ -12,19 +12,23 @@ use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
 
 use crate::graph::{self, Area};
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
-use crate::{Context, display, generate, report, tooling};
+use crate::{Context, display, generate, gradle, spare, unit_tests};
 
 #[derive(Args)]
 pub struct TestArgs {
     /// The test files, relative to the repository root. A Rust source file stands for the tests in
     /// it, a panel folder for the tests below it.
-    #[arg(required = true)]
+    #[arg(required_unless_present = "night")]
     files: Vec<String>,
     /// Only the tests whose name contains this text.
     #[arg(long)]
     name: Option<String>,
+    /// Repeats what a night found broken, `<date>/<n>` as its message names it, on the files as they are
+    /// here.
+    #[arg(long, value_name = "DATE/N", conflicts_with_all = ["files", "name"])]
+    night: Option<String>,
 }
 
 /// The test tool and where it runs; files that share one run together.
@@ -39,6 +43,16 @@ enum Runner {
 }
 
 impl Runner {
+    /// Named without the files, since the history keeps the name for good, and by tool, since each needs
+    /// something else of the machine.
+    fn turn(&self) -> &'static str {
+        match self {
+            Self::Flutter(_) => "test panel",
+            Self::Gradle => "test kotlin",
+            Self::Cargo(_) => "test rust",
+        }
+    }
+
     fn area(&self) -> Area {
         match self {
             Self::Flutter("panel") => Area::PanelApp,
@@ -67,6 +81,10 @@ enum Selection {
 }
 
 pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
+    if let Some(night) = &args.night {
+        return crate::night::repeat::run(ctx, night);
+    }
+    spare::tell_news(ctx)?;
     process::install_interrupt_handler();
     let mut runs: BTreeMap<Runner, Vec<Selection>> = BTreeMap::new();
     for file in &args.files {
@@ -74,7 +92,6 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
         let (runner, selection) = select(ctx, file)?;
         runs.entry(runner).or_default().push(selection);
     }
-    tooling::warn(ctx);
     let areas: Vec<Area> = runs.keys().map(Runner::area).collect();
     generate::generate(ctx, &graph::sources(&areas))?;
 
@@ -83,11 +100,11 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
     let mut failed = 0;
     let total = runs.len();
     for (runner, selections) in runs {
-        let (cwd, program, arguments) = invocation(&runner, &selections, args.name.as_deref());
+        let (cwd, program, arguments) =
+            invocation(ctx, &runner, &selections, args.name.as_deref())?;
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let mut command = ctx.tool(&cwd, program, &arguments);
-        // Named without the files, since the history keeps the name for good.
-        let mut lock = HeavyLock::acquire("test")?;
+        let mut lock = HeavyTurn::acquire(runner.turn())?;
         // Created under the lock, since another run in this worktree writes the same file.
         let log = logs.join("test.log");
         let output = File::create(&log)?;
@@ -123,7 +140,6 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
                 eprintln!("  {line}");
             }
             eprintln!("  full log: {}", kept.display());
-            report::known_problems(ctx, &kept);
         }
     }
     ensure!(failed == 0, "{failed} of {total} test runs failed");
@@ -160,11 +176,12 @@ fn unmatched(selections: &[Selection], name: Option<&str>, log: &str) -> Option<
 
 /// The folder, program and arguments that run `selections`.
 fn invocation(
+    ctx: &Context,
     runner: &Runner,
     selections: &[Selection],
     name: Option<&str>,
-) -> (String, &'static str, Vec<String>) {
-    match runner {
+) -> Result<(String, &'static str, Vec<String>)> {
+    Ok(match runner {
         Runner::Flutter(package) => {
             let mut arguments = vec!["test".to_owned(), graph::PANEL_TEST_CONCURRENCY.to_owned()];
             if let Some(name) = name {
@@ -185,12 +202,21 @@ fn invocation(
                 }
             }
             let mut arguments = vec!["--continue".to_owned()];
+            let Some(name) = name else {
+                let units = projects
+                    .iter()
+                    .flat_map(|(project, suites)| {
+                        suites.iter().map(move |suite| format!("{project} {suite}"))
+                    })
+                    .collect();
+                arguments.extend(unit_tests::gradle_tests(ctx, &units)?);
+                return Ok(("services".to_owned(), "./gradlew", arguments));
+            };
             for (project, suites) in projects {
                 arguments.push(format!("{project}:test"));
                 for suite in suites {
                     // `/` sets the element separator of a testBalloon pattern.
-                    let tests = name.map_or_else(|| "*".to_owned(), |name| format!("*{name}*"));
-                    arguments.extend(["--tests".to_owned(), format!("/{suite}/{tests}")]);
+                    arguments.extend(["--tests".to_owned(), format!("/{suite}/*{name}*")]);
                 }
             }
             ("services".to_owned(), "./gradlew", arguments)
@@ -213,19 +239,13 @@ fn invocation(
             };
             (cwd.to_owned(), "cargo", arguments)
         }
-    }
+    })
 }
 
 fn select(ctx: &Context, file: &str) -> Result<(Runner, Selection)> {
     let path = ctx.root.join(file);
     ensure!(path.exists(), "there is no {file}");
-    for package in ["panel/testkit", "panel/widgetbook", "panel"] {
-        let Some(inner) = file
-            .strip_prefix(package)
-            .and_then(|rest| rest.strip_prefix('/'))
-        else {
-            continue;
-        };
+    if let Some((package, inner)) = unit_tests::package_of(file) {
         ensure!(
             !inner.starts_with("integration_test"),
             "{file} drives a stack; run `cargo xtask e2e panel-web --only <id>`"
@@ -237,54 +257,15 @@ fn select(ctx: &Context, file: &str) -> Result<(Runner, Selection)> {
         return Ok((Runner::Flutter(package), Selection::Path(inner.to_owned())));
     }
     if file.starts_with("services/") && file.ends_with(".kt") {
-        return Ok((Runner::Gradle, suites(ctx, file)?));
+        let (project, suites) = gradle::suites(ctx, file)?;
+        return Ok((Runner::Gradle, Selection::Suites { project, suites }));
     }
     if file.ends_with(".rs") {
         return crate_of(ctx, file);
     }
-    bail!("{file} is no Dart, Kotlin or Rust test file; `cargo xtask check` runs whole areas")
-}
-
-/// The Gradle project a Kotlin test file belongs to and the suites it declares.
-fn suites(ctx: &Context, file: &str) -> Result<Selection> {
-    let Some((module, _)) = file.split_once("/src/test/") else {
-        bail!("{file} is not in `src/test`; `cargo xtask e2e game --only <id>` runs a game test");
-    };
-    let folder = module.trim_start_matches("services/");
-    let settings = fs::read_to_string(ctx.root.join("services/settings.gradle.kts"))?;
-    let project = match folder.strip_prefix("imprint/") {
-        Some(name) => format!(":imprint:imprint-{name}"),
-        None => settings
-            .lines()
-            .find_map(|line| {
-                let (name, rest) = line
-                    .trim()
-                    .strip_prefix("includeProject(\"")?
-                    .split_once("\", \"")?;
-                (rest.trim_end_matches("\")") == folder).then(|| format!(":{name}"))
-            })
-            .with_context(|| format!("settings.gradle.kts includes no project at {folder}"))?,
-    };
-    let source = fs::read_to_string(ctx.root.join(file))?;
-    let package = source
-        .lines()
-        .find_map(|line| line.strip_prefix("package "))
-        .map(str::trim);
-    let suites: Vec<String> = source
-        .lines()
-        .filter_map(|line| {
-            let (name, value) = line.strip_prefix("val ")?.split_once(" by ")?;
-            value.starts_with("testSuite").then(|| match package {
-                Some(package) => format!("{package}.{name}"),
-                None => name.to_owned(),
-            })
-        })
-        .collect();
-    ensure!(
-        !suites.is_empty(),
-        "{file} declares no `val ... by testSuite`"
-    );
-    Ok(Selection::Suites { project, suites })
+    bail!(
+        "{file} is no Dart, Kotlin or Rust test file; `cargo xtask ready` runs what a change needs"
+    )
 }
 
 /// The crate a Rust file belongs to and the module path of its tests.
@@ -362,7 +343,7 @@ mod tests {
         let [runner] = &runners[..] else {
             panic!("{runners:?}")
         };
-        let (cwd, program, arguments) = invocation(runner, &selections, name);
+        let (cwd, program, arguments) = invocation(&root.ctx, runner, &selections, name).unwrap();
         format!("{cwd}$ {program} {}", arguments.join(" "))
     }
 
@@ -401,18 +382,29 @@ mod tests {
             "services/imprint/model/src/test/kotlin/ModelTest.kt",
             "package com.example\nval ModelTest by testSuite {}\n",
         );
+        let files = [
+            "services/runtime/realm/src/test/kotlin/OwnersTest.kt",
+            "services/imprint/model/src/test/kotlin/ModelTest.kt",
+        ];
+        let list = root.path(".xtask/tests/kotlin.tsv");
         assert_eq!(
-            command(
-                &root,
-                &[
-                    "services/runtime/realm/src/test/kotlin/OwnersTest.kt",
-                    "services/imprint/model/src/test/kotlin/ModelTest.kt"
-                ],
-                None
-            ),
-            "services$ ./gradlew --continue :imprint:imprint-model:test --tests \
-             /com.example.ModelTest/* :realm:test --tests /com.example.realm.OwnersTest/* --tests \
-             /com.example.realm.More/*"
+            command(&root, &files, None),
+            format!(
+                "services$ ./gradlew --continue -Ptypewriter.tests={} :imprint:imprint-model:test \
+                 :realm:test",
+                list.display()
+            )
+        );
+        assert_eq!(
+            fs::read_to_string(list).unwrap(),
+            ":imprint:imprint-model\tcom.example.ModelTest\n\
+             :realm\tcom.example.realm.More\n\
+             :realm\tcom.example.realm.OwnersTest\n"
+        );
+        assert_eq!(
+            command(&root, &files[..1], Some("owns")),
+            "services$ ./gradlew --continue :realm:test --tests \
+             /com.example.realm.OwnersTest/*owns* --tests /com.example.realm.More/*owns*"
         );
     }
 

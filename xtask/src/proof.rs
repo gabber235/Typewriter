@@ -1,9 +1,9 @@
 //! What is proven about the code: each step's last result for an exact state of the files it reads.
 //! The results live outside the worktrees, so a result outlives the terminal that showed it, holds for
-//! every worktree with the same files, and can be asked for again (`cargo xtask status`).
+//! every worktree with the same files.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -15,13 +15,10 @@ use sha2::{Digest as _, Sha256};
 
 use crate::graph::Step;
 use crate::review::change::{self, git};
-use crate::{CommandExt as _, Context, generate};
+use crate::{CommandExt as _, Context, generate, lock};
 
 /// How long a result is kept. Older ones say little: the machine around them changed too.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
-
-/// Marks a line of `check --emit-proofs`, which another machine reads.
-const EMITTED: &str = "xtask-proof ";
 
 /// The contents of every file a step reads, by root relative path, as Git object names.
 #[derive(Debug, PartialEq, Eq)]
@@ -71,7 +68,7 @@ impl Inputs {
         }
         loose.retain(|path| ctx.root.join(path).is_file());
         files.extend(hash(ctx, loose)?);
-        if step.compares_with_base() {
+        if step.judges_change {
             files.insert("the base commit".to_owned(), change::base(ctx, base)?);
         }
         Ok(Self(files))
@@ -147,7 +144,7 @@ pub struct Proof {
     pub passed: bool,
     pub finished_at_secs: u64,
     pub took_millis: u64,
-    /// The name of the worktree or machine it ran in.
+    /// The name of the worktree it ran in.
     pub ran_in: String,
     /// The output of the run, kept apart from the next run's.
     pub log: Option<PathBuf>,
@@ -163,24 +160,6 @@ impl Proof {
             _ => format!("{} h ago", minutes / 60),
         };
         format!("{age} in {}", self.ran_in)
-    }
-
-    /// The line `check --emit-proofs` prints for it.
-    pub fn emitted(&self) -> Result<String> {
-        Ok(format!("{EMITTED}{}", serde_json::to_string(self)?))
-    }
-
-    /// The proof on a line another machine printed. Its log stayed there.
-    pub fn received(line: &str) -> Option<Self> {
-        let proof: Self = serde_json::from_str(line.strip_prefix(EMITTED)?).ok()?;
-        let named = |text: &str| {
-            !text.is_empty()
-                && text
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b":-".contains(&byte))
-        };
-        // Both become file names.
-        (named(&proof.step) && named(&proof.fingerprint)).then_some(Self { log: None, ..proof })
     }
 }
 
@@ -205,6 +184,27 @@ impl Proofs {
     pub fn find(&self, step: &str, fingerprint: &str) -> Option<Proof> {
         let text = fs::read_to_string(self.file(step, fingerprint)).ok()?;
         serde_json::from_str(&text).ok()
+    }
+
+    /// The right to run `step` for these files, held until the file is dropped. Waits while another worktree
+    /// runs the same, whose result then answers for both.
+    pub fn claim(&self, step: &str, fingerprint: &str) -> Result<File> {
+        let path = self.file(step, fingerprint).with_extension("lock");
+        fs::create_dir_all(path.parent().unwrap_or(&self.folder))?;
+        let file =
+            File::create(&path).with_context(|| format!("cannot open {}", path.display()))?;
+        let mut told = false;
+        while !lock::try_lock(&file, &path)? {
+            if !told {
+                eprintln!(
+                    "{step}: another worktree checks the same files now; its result counts here too"
+                );
+                told = true;
+            }
+            lock::still_wanted()?;
+            std::thread::sleep(lock::LOCK_POLL);
+        }
+        Ok(file)
     }
 
     /// Keeps `proof` as the last result for its inputs and forgets the step's old ones. It appears by
@@ -354,23 +354,5 @@ mod tests {
         proofs.save(&proof(false)).unwrap();
         assert_eq!(proofs.find("panel:test", "abc"), Some(proof(false)));
         assert_eq!(proofs.find("panel:test", "other"), None);
-    }
-
-    #[test]
-    fn a_result_from_another_machine_arrives_without_its_log() {
-        let line = proof(true).emitted().unwrap();
-        assert_eq!(
-            Proof::received(&line),
-            Some(Proof {
-                log: None,
-                ..proof(true)
-            })
-        );
-        assert_eq!(Proof::received("panel:test ok"), None);
-        let outside = Proof {
-            fingerprint: "../../a".to_owned(),
-            ..proof(true)
-        };
-        assert_eq!(Proof::received(&outside.emitted().unwrap()), None);
     }
 }

@@ -2,6 +2,7 @@ package com.typewritermc.formula.chain
 
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.testkit.cases
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -54,7 +55,7 @@ val JoinedInputsTest by testSuite {
         val asked = DeclaredOutput("asked", ScalarKind.TEXT.use, "asked")
         val random = Random(20_261_227)
         var added = 0
-        repeat(20_000) {
+        repeat(cases(4_000, 20_000)) {
             val names = List(random.nextInt(2, 9)) { "e$it" }
             val starts = names.filter { random.nextInt(4) == 0 }.toSet() + names.first()
             val links =
@@ -100,6 +101,6 @@ val JoinedInputsTest by testSuite {
             }
             added += found.asked.size
         }
-        (added > 1_000) shouldBe true
+        (added > cases(200, 1_000)) shouldBe true
     }
 }

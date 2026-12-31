@@ -21,6 +21,14 @@ void main() {
         if (document.ownerFilter(entry.id) case final filter?)
           entry.content.configuration: (id: entry.id, filter: filter),
     };
+    final everything = [
+      for (final type in catalog.creatableTypes)
+        for (final choice in catalog.creationChoices(type))
+          if (catalog.isFullyChosen(choice.configuration)) choice.configuration,
+    ];
+    // Every offer is checked, and a short run makes some of them, once each.
+    final making = Cases.now.of(everything, short: 12).toSet();
+    final offered = <skir.TypeSelection>{};
     final created = <skir.TypeSelection>{};
     final problems = <String>[];
 
@@ -52,6 +60,12 @@ void main() {
                   option.query.selectorValues,
                 )
                 .any((scope) => scope.selector.route.endpoints.length == 1)) {
+          continue;
+        }
+        offered.add(option.configuration);
+        if (!making.contains(option.configuration) ||
+            Cases.now == Cases.short &&
+                created.contains(option.configuration)) {
           continue;
         }
 
@@ -87,11 +101,8 @@ void main() {
     }
 
     expect(problems, isEmpty);
-    expect(created, {
-      for (final type in catalog.creatableTypes)
-        for (final choice in catalog.creationChoices(type))
-          if (catalog.isFullyChosen(choice.configuration)) choice.configuration,
-    });
+    expect(offered, everything.toSet());
+    expect(created, making);
   });
 
   testWidgets("a page offers only what its own fields can hold, also as a "

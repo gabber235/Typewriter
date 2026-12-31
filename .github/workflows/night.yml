@@ -1,0 +1,109 @@
+# The night: every test in its full form on what is merged, then what broke and whose change broke it,
+# the short list for the coming day, and a message when something is wrong.
+#
+# It writes the facts to the branch `test-history` and the list to the branch it tested. It opens no
+# issues: `cargo xtask test --night <date>/<n>` repeats what the message names.
+#
+# TODO: once features/v1 merges into develop, drop BRANCH and use the default branch.
+name: Night
+
+on:
+  # GitHub starts timers from the default branch only, where a file of this name calls this one
+  # (.github/on-develop/night.yml). It starts them late: between 3.5 and 8.5 hours in December 2026. So
+  # this asks for the evening before, which starts it between 21:15 and 02:15 UTC and has it done in the
+  # European morning either way.
+  schedule:
+    - cron: "43 17 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+  packages: write
+
+# A night that is still running is worth more than the one after it.
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+env:
+  BRANCH: features/v1
+
+jobs:
+  # One commit for every part, whatever merges meanwhile.
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      date: ${{ steps.commit.outputs.date }}
+    steps:
+      - id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha)" | tee -a "$GITHUB_OUTPUT"
+          # The morning it is for: a night can start before midnight or after it, and two never share one.
+          echo "date=$(date -u -d '+6 hours' +%F)" | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    needs: start
+    uses: ./.github/workflows/every-test.yml
+    with:
+      commit: ${{ needs.start.outputs.commit }}
+    secrets: inherit
+
+  judge:
+    needs: [start, tests]
+    # A part that failed is what it is for.
+    if: ${{ !cancelled() && needs.start.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      # Every commit, to find the merge that broke something, and the files of those it visits.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.start.outputs.commit }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/start
+        timeout-minutes: 15
+        with:
+          kind: judge
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: night-*
+          path: .xtask/night/facts
+      - run: |
+          for part in .xtask/night/facts/night-*; do mv "$part" ".xtask/night/facts/${part##*/night-}"; done
+          .github/ci/history.sh take .xtask/night/history
+      - timeout-minutes: 240
+        env:
+          NIGHT_DATE: ${{ needs.start.outputs.date }}
+        run: |
+          in-shell cargo xtask night judge --facts .xtask/night/facts --history .xtask/night/history
+          in-shell cargo xtask night list --history .xtask/night/history
+          in-shell cargo xtask night message --history .xtask/night/history > "$RUNNER_TEMP/message.json"
+      # Also when judging failed or ran out of time: the next night starts from these facts.
+      - if: ${{ !cancelled() }}
+        env:
+          DATE: ${{ needs.start.outputs.date }}
+        run: |
+          .github/ci/history.sh keep .xtask/night/history "chore: keep the facts of the night of $DATE"
+      - env:
+          DATE: ${{ needs.start.outputs.date }}
+        run: |
+          .github/ci/history.sh list "$BRANCH" "chore: write the short list after the night of $DATE"
+      # Silence means a good night, so a night that could not be judged says so.
+      - if: failure()
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ -s $RUNNER_TEMP/message.json ]] \
+            || jq -n --arg text "The night ran, but nothing could judge it: $RUN" '{content: $text}' > "$RUNNER_TEMP/message.json"
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/discord
+        with:
+          message: ${{ runner.temp }}/message.json
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}

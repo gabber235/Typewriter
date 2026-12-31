@@ -23,6 +23,7 @@ import com.typewritermc.realm.testing.submissionOf
 import com.typewritermc.realm.testing.text
 import com.typewritermc.realm.testing.undoReceipt
 import com.typewritermc.realm.testing.value
+import com.typewritermc.testkit.cases
 import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
@@ -51,6 +52,9 @@ val SavedEditingTest by testSuite {
     val catalog = DefinitionCatalog(TEST_DEFINITIONS)
     val attempt = SubmissionKey("save-1")
     val engine = SkirPrincipalId(kind = PrincipalId.SERVICE, id = "engine_one")
+
+    // How many commits a realm whose window runs out in a test remembers: the real number only at night.
+    val kept = cases(16, COMMITS_KEPT)
 
     /** Saves a new count [times] times, as other work in the Realm does. */
     suspend fun RealmFixture.saveCounts(times: Int) =
@@ -95,38 +99,38 @@ val SavedEditingTest by testSuite {
         test(
             "a save resent after its receipt is gone${if (restarts) " and a restart" else ""} is unknown, even when its guards hold once more",
         ) {
-            RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+            RealmFixture.surreal(catalog, mapOf(quest to initial), commitsKept = kept).use { realm ->
                 val save = renameEdit(realm.generation, quest, initial)
                 val first = submissionOf(attempt, realm.owner.window)
                 realm.commit(save, first).shouldBeCommitted()
                 val back = renameEdit(realm.generation, quest, initial, expected = "Story", next = "Quest")
                 val second = submissionOf(SubmissionKey("oldest-kept"), realm.owner.window)
                 val oldest = realm.commit(back, second).receipt().commit
-                realm.saveCounts(COMMITS_KEPT - 2)
+                realm.saveCounts(kept - 2)
                 val last = realm.prepare(listOf(EditIntent.createSetValue(at = title, value = DataValue.StringValueWrapper("Quest"))))
                 val third = submissionOf(SubmissionKey("newest"), realm.owner.window)
                 val newest = realm.commit(last, third).receipt().commit
                 if (restarts) realm.restart()
                 val saved = realm.resources
 
-                realm.history().map { it.id }.let { kept ->
-                    kept.size shouldBe COMMITS_KEPT
-                    listOf(kept.first(), kept.last()) shouldBe listOf(newest, oldest)
+                realm.history().map { it.id }.let { remembered ->
+                    remembered.size shouldBe kept
+                    listOf(remembered.first(), remembered.last()) shouldBe listOf(newest, oldest)
                 }
                 realm.commit(back, second).receipt().commit shouldBe oldest
                 realm.commit(last, third).receipt().commit shouldBe newest
                 realm.commit(save, first) shouldBe CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
 
                 realm.resources shouldBe saved
-                realm.history().size shouldBe COMMITS_KEPT
+                realm.history().size shouldBe kept
             }
         }
     }
 
     test("a save first sent on a baseline whose window is retired is unknown, and saves once made on a fresh one") {
-        RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+        RealmFixture.surreal(catalog, mapOf(quest to initial), commitsKept = kept).use { realm ->
             val stale = submissionOf(attempt, realm.owner.window)
-            realm.saveCounts(COMMITS_KEPT + 1)
+            realm.saveCounts(kept + 1)
             val save = renameEdit(realm.generation, quest, initial)
 
             realm.commit(save, stale) shouldBe CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
@@ -138,7 +142,7 @@ val SavedEditingTest by testSuite {
     }
 
     test("asking after a save only reads: it finds the commit, says none was made, or that nothing can tell") {
-        RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+        RealmFixture.surreal(catalog, mapOf(quest to initial), commitsKept = kept).use { realm ->
             val window = realm.owner.window
             val save = renameEdit(realm.generation, quest, initial)
             val before = realm.history()
@@ -154,7 +158,7 @@ val SavedEditingTest by testSuite {
             found.shouldBeInstanceOf<QueryAuthoringSubmissionResponse.CommittedWrapper>().value.id shouldBe made
             realm.lookup(save, submissionOf(attempt, window), engine) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
 
-            realm.saveCounts(COMMITS_KEPT + 1)
+            realm.saveCounts(kept + 1)
             val later = realm.history()
             realm.lookup(save, submissionOf(attempt, window)) shouldBe QueryAuthoringSubmissionResponse.UNKNOWN_SUBMISSION_ERROR
             realm.history() shouldBe later
@@ -162,11 +166,11 @@ val SavedEditingTest by testSuite {
     }
 
     test("asking after a save whose receipt is gone never answers with a later save under the same key") {
-        RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+        RealmFixture.surreal(catalog, mapOf(quest to initial), commitsKept = kept).use { realm ->
             val old = submissionOf(attempt, realm.owner.window)
             val save = renameEdit(realm.generation, quest, initial)
             realm.commit(save, old).shouldBeCommitted()
-            realm.saveCounts(COMMITS_KEPT)
+            realm.saveCounts(kept)
             val reused = submissionOf(attempt, realm.owner.window)
             val later = renameEdit(realm.generation, quest, initial, expected = "Story", next = "Later")
             val made = realm.commit(later, reused).receipt().commit

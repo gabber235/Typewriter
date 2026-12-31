@@ -7,7 +7,7 @@ use json_matcher::assert_jm;
 use typewriter_component_test::{
     access::{
         PANEL_POLICY, SESSION, assert_consumer_grant, member_grants, permits, request_permissions,
-        sign_in, sign_in_without_email,
+        sign_in, sign_in_with_claims, sign_in_without_email,
     },
     prelude::*,
 };
@@ -63,6 +63,90 @@ async fn people_without_an_email_can_sign_in_and_are_stored_without_one(
                 .read("SELECT name, email FROM ONLY $user", &[("user", person.id())])
                 .await?,
             { "name": name, "email": null }
+        );
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
+async fn panel_login_records_who_signed_in_but_not_their_profile(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    let claims = serde_json::json!({
+        "sub": ada().token(),
+        "name": "Ada Lovelace",
+        "preferred_username": "private-username",
+        "email": "private-email@example.test",
+        "groups": ["private-group"],
+        "avatar": "private-avatar",
+        "avatar_url": "https://example.test/private-avatar.png",
+        "discord": {
+            "id": "discord-id",
+            "username": "private-discord-name",
+            "email": "private-discord@example.test",
+            "roles": ["private-discord-role"]
+        }
+    });
+    let request = sign_in_with_claims(claims, Some(acme().id()));
+    request_permissions(context, PANEL_POLICY, &request).await?;
+
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    for expected in [
+        &format!("auth.entity.id={}", ada().token()),
+        "auth.entity.name=Ada Lovelace",
+        "auth.entity.discord_id=discord-id",
+        "auth.entity.organization_id=",
+        "auth.permissions.organization_access=",
+    ] {
+        assert!(telemetry.contains(expected), "`{expected}` is not recorded");
+    }
+    let recorded: Vec<&str> = telemetry
+        .lines()
+        .filter(|line| line.contains("private-"))
+        .collect();
+    assert!(recorded.is_empty(), "recorded {recorded:#?}");
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
+#[case::an_email_another_account_has(
+    serde_json::json!({ "sub": "user_grace", "email": "private-email@example.test" }),
+    &["auth.entity.id=user_grace", "another account has this email"]
+)]
+#[case::a_claim_of_the_wrong_type(
+    serde_json::json!({ "sub": "user_grace", "groups": "private-group" }),
+    &["Data error at line 1"]
+)]
+async fn a_refused_panel_login_records_why_but_not_the_profile(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+    claims: serde_json::Value,
+    reasons: &'static [&'static str],
+) -> TestResult {
+    context
+        .database()?
+        .query_json("CREATE user:user_ada SET email = 'private-email@example.test'")
+        .await?;
+
+    let reply: GetEntityPermissionResponse = context
+        .request(PANEL_POLICY, &sign_in_with_claims(claims, None))
+        .await?;
+    assert!(
+        matches!(reply, GetEntityPermissionResponse::InternalError(_)),
+        "{reply:?}"
+    );
+
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    assert!(!telemetry.contains("private-"), "{telemetry}");
+    for reason in reasons {
+        assert!(
+            telemetry.contains(reason),
+            "`{reason}` is not in {telemetry}"
         );
     }
     Ok(())

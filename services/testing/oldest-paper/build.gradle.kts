@@ -77,8 +77,9 @@ tasks.register<RunServer>("runOldestPaper") {
     val engine = providers.environmentVariable("STACK_GAME_ENGINE")
     val report = providers.gradleProperty("oldestPaper.report")
     val log = providers.gradleProperty("oldestPaper.log")
+    val server = serverFolder
     doFirst {
-        val folder = serverFolder.get().asFile
+        val folder = server.get().asFile
         check(folder.deleteRecursively()) { "Cannot clear $folder" }
         folder.mkdirs()
         folder.resolve("eula.txt").writeText("eula=true\n")

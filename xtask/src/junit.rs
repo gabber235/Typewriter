@@ -20,13 +20,9 @@ pub fn run(
     commit: &str,
     started_at_millis: i64,
 ) -> Result<TestRun> {
-    let mut cases = Vec::new();
+    let mut cases: Vec<TestCase> = Vec::new();
     for report in reports(root, since)? {
-        let text = fs::read_to_string(&report)
-            .with_context(|| format!("cannot read {}", report.display()))?;
-        cases.extend(
-            parse(&text).with_context(|| format!("{} is not JUnit XML", report.display()))?,
-        );
+        cases.extend(self::cases(&report)?.into_iter().map(as_test_case));
     }
     cases.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(TestRun {
@@ -42,7 +38,7 @@ pub fn run(
 }
 
 /// The reports below `root`, skipping the folders no test task writes into.
-fn reports(root: &Path, since: SystemTime) -> Result<Vec<PathBuf>> {
+pub fn reports(root: &Path, since: SystemTime) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_owned()];
     while let Some(dir) = pending.pop() {
@@ -72,9 +68,31 @@ fn reports(root: &Path, since: SystemTime) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// The cases of one report: `<classname> > <name>` each, failed with the failure's message and
-/// the first frame of the project's own code when the report names one.
-fn parse(text: &str) -> Result<Vec<TestCase>> {
+/// One test of a report that ran.
+pub struct Case {
+    pub class: String,
+    pub name: String,
+    pub millis: u64,
+    pub failure: Option<Thrown>,
+}
+
+/// What ended a failed test.
+pub struct Thrown {
+    pub message: String,
+    /// The class of what was thrown.
+    pub kind: Option<String>,
+    /// The first frame of the project's own code, when the report names one.
+    pub first_broken: Option<String>,
+}
+
+/// The tests in `report` that ran.
+pub fn cases(report: &Path) -> Result<Vec<Case>> {
+    let text =
+        fs::read_to_string(report).with_context(|| format!("cannot read {}", report.display()))?;
+    parse(&text).with_context(|| format!("{} is not JUnit XML", report.display()))
+}
+
+fn parse(text: &str) -> Result<Vec<Case>> {
     let document = roxmltree::Document::parse(text)?;
     let mut cases = Vec::new();
     for testcase in document
@@ -89,13 +107,11 @@ fn parse(text: &str) -> Result<Vec<TestCase>> {
         }
         let failure = testcase
             .children()
-            .find(|child| child.has_tag_name("failure") || child.has_tag_name("error"));
-        let outcome = match failure {
-            None => Outcome::Passed,
-            Some(failure) => {
+            .find(|child| child.has_tag_name("failure") || child.has_tag_name("error"))
+            .map(|failure| {
                 // A failure may carry only its message attribute and no trace.
                 let trace = failure.text();
-                Outcome::Failed(Box::new(Failure {
+                Thrown {
                     message: failure
                         .attribute("message")
                         .map(str::to_owned)
@@ -105,35 +121,53 @@ fn parse(text: &str) -> Result<Vec<TestCase>> {
                                 .map(str::to_owned)
                         })
                         .unwrap_or_else(|| "failed without a message".to_owned()),
+                    kind: failure.attribute("type").map(str::to_owned),
                     first_broken: trace
                         .into_iter()
                         .flat_map(str::lines)
                         .map(str::trim)
                         .find(|line| line.starts_with("at com.typewritermc."))
                         .map(|line| line.trim_start_matches("at ").to_owned()),
-                    ..Failure::default()
-                }))
-            }
-        };
+                }
+            });
         let seconds: f64 = testcase
             .attribute("time")
             .and_then(|time| time.parse().ok())
             .unwrap_or(0.0);
-        cases.push(TestCase {
-            id: format!(
-                "{} > {}",
-                testcase.attribute("classname").unwrap_or_default(),
-                testcase.attribute("name").unwrap_or_default()
-            ),
-            attempts: vec![Attempt {
-                outcome,
-                duration_millis: (seconds * 1000.0).round() as i64,
-                ..Attempt::default()
-            }],
-            ..TestCase::default()
+        let named = |attribute: &str| {
+            testcase
+                .attribute(attribute)
+                .map(str::to_owned)
+                .with_context(|| format!("a test case has no {attribute}"))
+        };
+        cases.push(Case {
+            class: named("classname")?,
+            name: named("name")?,
+            millis: (seconds.max(0.0) * 1000.0).round() as u64,
+            failure,
         });
     }
     Ok(cases)
+}
+
+/// `<classname> > <name>` as a case of a run, with one attempt.
+fn as_test_case(case: Case) -> TestCase {
+    TestCase {
+        id: format!("{} > {}", case.class, case.name),
+        attempts: vec![Attempt {
+            outcome: match case.failure {
+                None => Outcome::Passed,
+                Some(thrown) => Outcome::Failed(Box::new(Failure {
+                    message: thrown.message,
+                    first_broken: thrown.first_broken,
+                    ..Failure::default()
+                })),
+            },
+            duration_millis: i64::try_from(case.millis).unwrap_or(i64::MAX),
+            ..Attempt::default()
+        }],
+        ..TestCase::default()
+    }
 }
 
 #[cfg(test)]

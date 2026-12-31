@@ -1,0 +1,73 @@
+name: start
+description: >-
+  Gives a job the tools and libraries its kind reads, so its steps can run `in-shell cargo xtask ...`
+  as `devenv shell -- cargo xtask ...` runs on a developer machine. They come packed from GitHub's
+  registry (.github/layers/layers.sh); a job whose toolchain is not packed yet builds the devenv shell.
+
+inputs:
+  kind:
+    description: The kind of job (`layers_of` in .github/layers/layers.sh).
+    required: true
+  op-service-account-token:
+    description: >-
+      The 1Password service account token, for a trusted run that may have to push a devenv shell it
+      built to the Nix cache.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # The free disk before, against the keep action's print after: a runner's disk is what runs out.
+    - shell: bash
+      run: |
+        df -h / | tail -n 1
+        echo "$GITHUB_WORKSPACE/.github/layers" >> "$GITHUB_PATH"
+        # Where xtask takes the sources it generated from, when their inputs are the same.
+        echo "XTASK_SOURCES=.xtask/sources" >> "$GITHUB_ENV"
+        # Incremental artifacts only grow what later jobs start from.
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        # A job never reuses a Gradle daemon, and an idle one holds 2.4 GB that the panel's analyzer
+        # (11 GB on Linux) needs on a 16 GB runner.
+        echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
+        # Gradle's build cache. The user home's file wins over the project's.
+        mkdir -p ~/.gradle
+        echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
+    - id: layers
+      shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        code=0
+        layers.sh pull "$KIND" || code=$?
+        # 3 is "not packed for this toolchain", and the full deployment always needs devenv.
+        if ((code == 3)) || [[ $KIND == full ]]; then
+          echo "devenv=true" >> "$GITHUB_OUTPUT"
+          # Nix installs itself, and takes store paths it did not write for a broken install.
+          sudo rm -rf /nix /opt/typewriter
+        elif ((code != 0)); then
+          exit "$code"
+        fi
+        case $KIND in
+          journeys-* | desktop | judge | full) echo "profile=e2e" >> "$GITHUB_OUTPUT" ;;
+        esac
+    - if: steps.layers.outputs.devenv == 'true'
+      uses: ./.github/actions/devenv
+      with:
+        profile: ${{ steps.layers.outputs.profile }}
+        op-service-account-token: ${{ inputs.op-service-account-token }}
+    - if: steps.layers.outputs.devenv == 'true'
+      shell: bash
+      env:
+        PROFILE: ${{ steps.layers.outputs.profile }}
+      run: |
+        echo "DEVENV_SHELL_BUILT=true" >> "$GITHUB_ENV"
+        echo "DEVENV_SHELL_PROFILE=$PROFILE" >> "$GITHUB_ENV"
+    # build_runner would try to run a program a partial restore cut short.
+    - shell: bash
+      run: panel-builders.sh check
+    - shell: bash
+      run: |
+        if [[ -d ~/.cache/sccache ]]; then
+          in-shell compiler-cache.sh
+        fi
