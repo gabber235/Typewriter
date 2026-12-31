@@ -849,7 +849,8 @@ val EvidenceTest by testSuite {
                 override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
             }
         val reached = StepsReached { it.complete() }
-        EventHarness(said, Event_startHandler(), reached.handler, Permits(), writes = writes, held = setOf(player), workers = 1).use { events ->
+        val steps = reached.handler
+        EventHarness(said, Event_startHandler(), steps, Permits(), writes = writes, held = setOf(player), workers = 1).use { events ->
             publishes = { events.publish(later) }
             events.publish(earlier)
             events.page(playerLane)
@@ -858,8 +859,8 @@ val EvidenceTest by testSuite {
 
             reached.names shouldBe listOf("first", "new", "last")
             val began = ChainRoot(ResourceId("on hello"), Said::class.java.name)
-            val steps = events.page(playerLane).records.filter { it.step == EvidenceStep.Started && it.entry?.value in reached.names }
-            steps.associate { it.entry to it.root } shouldBe reached.names.associate { ResourceId(it) to began }
+            val started = events.page(playerLane).records.filter { it.step == EvidenceStep.Started && it.entry?.value in reached.names }
+            started.associate { it.entry to it.root } shouldBe reached.names.associate { ResourceId(it) to began }
         }
     }
 
