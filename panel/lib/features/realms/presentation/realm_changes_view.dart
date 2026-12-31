@@ -276,11 +276,18 @@ class RealmChangesView extends HookWidget {
     final checking =
         status is QuietRealmChanges &&
         state.publication is CheckingRealmPublication;
+    final replaced = switch (state.publication) {
+      ReadyRealmPublication(:final replaced) => replaced,
+      _ => false,
+    };
     return ReviewHeading(
       icon: checking ? Icons.arrow_upward_rounded : status.icon,
       color: checking ? context.colors.contentSecondary : status.color(context),
       title: title,
-      detail: detail,
+      detail: replaced
+          ? "Nothing is published yet, because your changes were checked "
+                "again. Press Publish again."
+          : detail,
       working: checking || status is PublishingRealmChanges,
     );
   }

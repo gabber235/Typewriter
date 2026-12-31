@@ -23,10 +23,14 @@ sealed class RealmPublicationView with _$RealmPublicationView {
   const factory RealmPublicationView.current(
     skir.PublicationStatus_Current data,
   ) = CurrentRealmPublication;
+
+  /// It is [replaced] when a publish was refused because it was for the list
+  /// before this one, so nothing went out.
   const factory RealmPublicationView.ready(
     skir.PublicationStatus_Ready data,
-    RealmPublishCommand command,
-  ) = ReadyRealmPublication;
+    RealmPublishCommand command, {
+    @Default(false) bool replaced,
+  }) = ReadyRealmPublication;
   const factory RealmPublicationView.blocked(
     skir.PublicationStatus_Blocked data,
   ) = BlockedRealmPublication;
