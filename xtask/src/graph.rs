@@ -286,11 +286,16 @@ impl Step {
     }
 
     /// The generators whose output it reads for the change as it is now: [`Self::generates`], and
-    /// what the tests the change selects read beyond them.
+    /// what the tests it runs read beyond them.
     pub fn sources(&self, ctx: &Context) -> Result<Vec<&'static str>> {
-        let units = ready::units_of(ctx, self.name)?;
         let mut sources = self.generates.to_vec();
-        sources.extend(sources_of_units(units.iter().map(String::as_str)));
+        if self.area == Area::Services && self.when != When::Merge {
+            // It hands Gradle every test, past [`unit_tests::run`].
+            sources.extend(TEST_SOURCES.iter().flat_map(|(_, sources)| *sources));
+        } else {
+            let units = ready::units_of(ctx, self.name)?;
+            sources.extend(sources_of_units(units.iter().map(String::as_str)));
+        }
         Ok(sources)
     }
 
@@ -1216,6 +1221,29 @@ mod tests {
         assert_eq!(sources_of_units([CREATION]), ["creation-fixtures"]);
         assert!(sources_of_units([":realm com.typewritermc.realm.edit.FieldEditTest"]).is_empty());
         assert!(sources_of_units([]).is_empty());
+    }
+
+    /// A Kotlin step before a merge picks its tests and runs them through [`unit_tests::run`], which
+    /// generates what they read. Any other one hands Gradle every test, so it has to ask for all of it.
+    #[test]
+    fn a_step_that_runs_every_kotlin_test_brings_what_any_of_them_reads_up_to_date() {
+        let root = TempRoot::new();
+        let whole: Vec<&Step> = CHECKS
+            .iter()
+            .filter(|step| step.area == Area::Services && step.when != When::Merge)
+            .collect();
+        assert!(whole.iter().any(|step| step.name == "services"));
+        for step in whole {
+            let sources = step.sources(&root.ctx).unwrap();
+            for source in TEST_SOURCES.iter().flat_map(|(_, sources)| *sources) {
+                assert!(sources.contains(source), "{} misses {source}", step.name);
+            }
+        }
+        // What every Kotlin run brings up to date still leaves them out.
+        for source in TEST_SOURCES.iter().flat_map(|(_, sources)| *sources) {
+            assert!(!sources(&[Area::Services]).contains(source), "{source}");
+            assert!(!sources_of(Part::Kotlin).contains(source), "{source}");
+        }
     }
 
     /// Another reader, or a new name for this one, would run on fixtures nobody brought up to date.
