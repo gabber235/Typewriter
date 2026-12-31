@@ -56,6 +56,16 @@ impl Need {
             millis: None,
         }
     }
+
+    /// The most it ever took. An xtask from before this does not say, so all that [`KEPT_FREE_MB`] may
+    /// cover counts.
+    fn peak(&self) -> u64 {
+        if self.peak_mb == 0 {
+            self.memory_mb + KEPT_FREE_MB
+        } else {
+            self.peak_mb.max(self.memory_mb)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,8 +93,7 @@ impl Started {
 
     /// What it may still take when it goes as far as it ever did.
     fn grows_to_its_peak_mb(&self) -> u64 {
-        let peak_mb = self.need.peak_mb.max(self.need.memory_mb);
-        peak_mb.saturating_sub(self.holds_mb)
+        self.need.peak().saturating_sub(self.holds_mb)
     }
 
     /// Whether it passed a first that has `waited` this long after that one lost its patience.
@@ -142,11 +151,10 @@ fn fits(need: Need, running: &[Started], machine: &Machine) -> bool {
 fn starts(front: Need, patient: bool, running: &[Started], machine: &Machine) -> bool {
     let grows: u64 = running.iter().map(Started::grows_to_its_peak_mb).sum();
     let busy: u64 = running.iter().map(|it| it.need.cores).sum();
-    let peak_mb = front.peak_mb.max(front.memory_mb);
     fits(front, running, machine)
         || !patient
             && !running.is_empty()
-            && machine.available_mb >= LEAST_FREE_MB + grows + peak_mb
+            && machine.available_mb >= LEAST_FREE_MB + grows + front.peak()
             && cores_for(front.cores, busy, machine)
 }
 
@@ -358,6 +366,13 @@ mod tests {
         let far = [Some(peak(18, need(12, 4, None)))];
         assert_eq!(super::next(&far, PATIENCE, &growing, &machine(20)), None);
         assert_eq!(super::next(&first, PATIENCE, &[], &machine(11)), None);
+
+        // One that does not say its peak may go 6 GB further than its 4.
+        let front = [Some(need(12, 4, None))];
+        let beside = |peak_gb| [started(peak(peak_gb, need(4, 1, None)), 1, 0)];
+        let starts = |peak_gb| super::next(&front, PATIENCE, &beside(peak_gb), &machine(20));
+        assert_eq!(starts(4), Some(0));
+        assert_eq!(starts(0), None);
     }
 
     #[test]
