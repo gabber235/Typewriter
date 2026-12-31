@@ -188,7 +188,6 @@ extension _PortableStructuredInputRendering
               );
               Widget search() => Button(
                 key: ValueKey("${node.nodeId}.type"),
-                wraps: true,
                 label: selected == null
                     ? _entryPlaceholder(control.inputContent, childScope) ??
                           _operationText(
@@ -224,11 +223,12 @@ extension _PortableStructuredInputRendering
                             "Search value types",
                           ),
                           candidates: choices,
-                          id: (candidate) =>
-                              choices.indexOf(candidate).toString(),
-                          label: choiceLabel,
-                          display: displayOf,
-                          chosen: selected,
+                          entry: (candidate) => TypeSearchEntry(
+                            id: choices.indexOf(candidate).toString(),
+                            label: choiceLabel(candidate),
+                            display: displayOf(candidate),
+                            chosen: candidate == selected,
+                          ),
                         );
                         if (chosen == null || !context.mounted) return;
                         await choose(chosen);
