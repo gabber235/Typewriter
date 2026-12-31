@@ -15,7 +15,7 @@ use crate::measured::{self, Ran};
 use crate::results::Quarantine;
 use crate::short_list::rules::TestRules;
 use crate::short_list::{Part, TestId};
-use crate::{CommandExt as _, Context, display, graph, ready};
+use crate::{CommandExt as _, Context, display, panel, ready};
 
 /// How much of its search a test does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,7 +244,7 @@ fn commands(ctx: &Context, request: &Request) -> Result<Vec<Tool>> {
                         None => flutter_test(ctx, package),
                     };
                     command
-                        .arg(graph::PANEL_TEST_CONCURRENCY)
+                        .arg(panel::test_concurrency(&files))
                         .arg(format!("--file-reporter=json:{}", report.display()))
                         .arg(format!(
                             "--dart-define=TYPEWRITER_CASES={}",

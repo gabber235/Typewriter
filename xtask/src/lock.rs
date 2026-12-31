@@ -341,10 +341,27 @@ fn machine_of(path: &Path) -> Machine {
         available_mb: u64::MAX / 1024,
         cores: usage::cores(),
     };
-    (path == Path::new(HEAVY_LOCK) && std::env::var_os("CI").is_none())
-        .then(Machine::now)
+    (path == Path::new(HEAVY_LOCK))
+        .then(local_machine)
         .flatten()
         .unwrap_or(boundless)
+}
+
+fn local_machine() -> Option<Machine> {
+    if std::env::var_os("CI").is_some() {
+        return None;
+    }
+    Machine::now()
+}
+
+/// Cores and available memory after the desktop reserve, for sizing a run once it has its turn.
+/// CI runners have their own limits.
+pub fn local_capacity() -> Option<(u64, u64)> {
+    let machine = local_machine()?;
+    Some((
+        machine.cores,
+        machine.available_mb.saturating_sub(admission::KEPT_FREE_MB),
+    ))
 }
 
 fn need_of(path: &Path, holder: &str) -> Need {
