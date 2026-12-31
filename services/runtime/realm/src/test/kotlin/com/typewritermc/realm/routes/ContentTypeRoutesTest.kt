@@ -43,6 +43,8 @@ import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.contentTypes
 import com.typewritermc.realm.formula.chainCatalog
 import com.typewritermc.realm.formula.use
+import com.typewritermc.realm.operation.WorkingObservation
+import com.typewritermc.realm.operation.operationObservation
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.board
@@ -77,11 +79,13 @@ import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.testkit.setup.useOf
 import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.derived
+import com.typewritermc.types.integer
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toUse
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
@@ -261,6 +265,66 @@ val ContentTypeRoutesTest by testSuite {
         }
     }
 
+    test("a draft the realm would refuse to save still says what its types mean now") {
+        val content =
+            setup("refused") {
+                library {
+                    books.book("hunt") {
+                        val (kills, title) =
+                            pages.staticPage("score") {
+                                val kills =
+                                    elements.variable<Protagonist, Int>("kills", ProtagonistDefinition.id.use(), intUse) {
+                                        keys(perPlayer)
+                                        name("kills")
+                                        holds(oneValue(intUse, Var.Value(0)))
+                                    }
+                                val title =
+                                    elements.variable<Protagonist, String>("title", ProtagonistDefinition.id.use(), textUse) {
+                                        keys(perPlayer)
+                                        name("title")
+                                        holds(oneValue(textUse, Var.Value("")))
+                                    }
+                                kills to title
+                            }
+                        pages.manifestPage("overrides") {
+                            val rage =
+                                elements.overrideEntry<Int>("rage", intUse) {
+                                    name("rage")
+                                    variable = kills
+                                    during(Var.Value(true))
+                                    result(Var.Value(5))
+                                }
+                            val renamed =
+                                elements.overrideEntry<String>("renamed", textUse) {
+                                    name("renamed")
+                                    variable = title
+                                    during(Var.Value(true))
+                                    result(Var.Value("hunter"))
+                                }
+                            rage.id.toSkir() to renamed.id.toSkir()
+                        }
+                    }
+                }
+            }
+        withSetup(content, catalog = chainCatalog) { (rage, renamed) ->
+            val held = TypeDefinitionId.derived(rage, "T")
+            // An editor stores a result as whatever the variable holds, so it stops fitting when that changes.
+            val result = record(rage).fieldMap["result"].shouldBeInstanceOf<DataValue.NamedWrapper>().value
+            val follows = DataValue.NamedWrapper(result.copy(actualType = result.actualType.copy(arguments = listOf(held.use()))))
+            val edited =
+                mapOf(
+                    rage to
+                        record(rage)
+                            .with("result", follows)
+                            .written(ValuePath.root.field("result").field("value"), DataValue.integer(7))
+                            .with("variable", checkNotNull(record(renamed).fieldMap["variable"])),
+                )
+            shouldThrow<IllegalArgumentException> { views.capture().use { it.operationObservation(working(edited)) } }
+
+            meanings(rage, edited = edited).getValue(held) shouldBe ContentTypeMeaning.SameAsWrapper(textUse)
+        }
+    }
+
     test("what a use of a book fills in has a field for each value the book leaves open, and waits for what is still open") {
         val content =
             setup("filled") {
@@ -352,6 +416,10 @@ private fun RealmFixture.request(
     resources: List<ResourceId>,
     edited: Map<ResourceId, AuthoringRecord> = emptyMap(),
 ) = ResolveContentTypesRequest(generation = generation, context = readRequest(edited = edited).context, resources = resources)
+
+/** What an editor holds that has not saved [edited] yet. */
+private fun RealmFixture.working(edited: Map<ResourceId, AuthoringRecord>): WorkingObservation =
+    readRequest(edited = edited).context.decodeWorkingContext()
 
 /** What each type means that [resources] lead to, over the unsaved records [edited]. */
 private suspend fun RealmFixture.meanings(

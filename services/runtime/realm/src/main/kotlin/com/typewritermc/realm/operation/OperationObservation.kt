@@ -46,18 +46,42 @@ internal inline fun <T> AuthoringViewStore.observeOver(
         body(lease.root, lease.operationObservation(working))
     }
 
+/**
+ * Runs [body] as [observe] does, but also over a draft whose save would be refused. Only for answers that say what a
+ * draft means, such as the types an editor needs to have the refused value put right.
+ */
+internal inline fun <T> AuthoringViewStore.observeDraft(
+    expectedCatalog: CatalogGeneration,
+    working: WorkingObservation,
+    body: (AuthoringView) -> T,
+): T =
+    capture().use { lease ->
+        if (lease.root.catalog.generation != expectedCatalog) throw OperationCatalogChanged(lease.root.catalog.generation)
+        body(lease.draft(working))
+    }
+
 /** Materializes the caller's [working] baseline while the saved view's catalog remains leased. */
 internal fun AuthoringLease.operationObservation(working: WorkingObservation): AuthoringView {
+    val overlay = draft(working)
+    // Judged by the same rule as a commit with root as the saved side.
+    val problems =
+        root.answers.counting(GraphOperation.OVERLAY_JUDGE) { work ->
+            judgeSave(root, overlay, changedBy(working), work).problems
+        }
+    require(problems.isEmpty()) { "An overlay holds values or links the realm refuses: $problems" }
+    return overlay
+}
+
+/** The code catalog plus what the caller's [working] draft declares and holds, whether or not a save would be refused. */
+internal fun AuthoringLease.draft(working: WorkingObservation): AuthoringView {
     val (confirmedObservation, upserts, removals) = working
     if (confirmedObservation != root.observationId) throw StaleOperationObservation(root.observationId)
     require(upserts.size + removals.size <= 100_000) { "The operation overlay is too large" }
     require(upserts.keys.intersect(removals).isEmpty()) { "An overlay cannot replace and remove the same resource" }
     require((upserts.keys + removals).all { it.value.isNotBlank() }) { "An overlay resource identity is empty" }
     require(removals.all { it in root.resources }) { "An overlay removes an unknown resource" }
-    val changed = upserts.filter { (id, record) -> root.resources[id] != record }
-    // The code catalog plus what this draft declares, judged by the same rule as a commit with root as the saved side.
-    val overlay = root.derived(changed, removals, root.catalog, root.observationId)
-    val problems = root.answers.counting(GraphOperation.OVERLAY_JUDGE) { work -> judgeSave(root, overlay, changed, work).problems }
-    require(problems.isEmpty()) { "An overlay holds values or links the realm refuses: $problems" }
-    return overlay
+    return root.derived(changedBy(working), removals, root.catalog, root.observationId)
 }
+
+private fun AuthoringLease.changedBy(working: WorkingObservation): Map<ResourceId, AuthoringRecord> =
+    working.upserts.filter { (id, record) -> root.resources[id] != record }
