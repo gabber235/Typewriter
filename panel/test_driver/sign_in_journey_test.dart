@@ -17,12 +17,12 @@ Future<void> main() => journey(
     await user.capture("provider-sign-in");
     await user.provider.enterPassword(user.password);
     await user.panelReady();
+    await user.openUserMenu();
     await user.expectVisible(user.username);
     await user.capture("signed-in");
 
     await user.provider.endsSessionDuring(() async {
-      await user.tap(user.username);
-      await user.tap("Sign out");
+      await user.hold("Sign out");
       await user.expectVisible("Sign in");
     });
     await user.capture("signed-out");
