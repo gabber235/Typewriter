@@ -214,12 +214,14 @@ fn copy_block(
         } else {
             "\n\n"
         };
-        if size(&block) + size(gap) + size(&detail) <= budget {
-            block.push_str(gap);
-            block.push_str(&detail);
-            previous = Some(item.kind);
-        } else {
-            skipped += 1;
+        let room = budget.saturating_sub(size(&block) + size(gap));
+        match fitting(detail, room) {
+            Some(detail) => {
+                block.push_str(gap);
+                block.push_str(&detail);
+                previous = Some(item.kind);
+            }
+            None => skipped += 1,
         }
     }
     if skipped > 0 {
@@ -227,6 +229,27 @@ fn copy_block(
     }
     block.push_str(end);
     block
+}
+
+/// The detail within `room`. One merge can break more tests than the message holds, so the cause and the
+/// command that repeats them stay, with the tests that fit in between.
+fn fitting(detail: String, room: usize) -> Option<String> {
+    if size(&detail) <= room {
+        return Some(detail);
+    }
+    let lines: Vec<&str> = detail.lines().collect();
+    let [cause, tests @ .., command] = &lines[..] else {
+        return None;
+    };
+    (0..tests.len()).rev().find_map(|kept| {
+        let mut short = vec![*cause];
+        short.extend(&tests[..kept]);
+        let left = tests.len() - kept;
+        let note = format!("{left} more lines in incidents.json on origin/test-history");
+        short.extend([note.as_str(), *command]);
+        let short = short.join("\n");
+        (size(&short) <= room).then_some(short)
+    })
 }
 
 fn size(text: &str) -> usize {
@@ -451,6 +474,26 @@ mod tests {
     }
 
     #[test]
+    fn a_merge_that_breaks_more_tests_than_fit_keeps_its_cause_and_command() {
+        let mut broken = incident(Cause::Mistake);
+        let seen = broken.sightings[0].clone();
+        broken.sightings = (1..=60)
+            .map(|i| {
+                let mut seen = seen.clone();
+                seen.test.name = format!("case {i} {}", "keeps it whole ".repeat(10));
+                seen
+            })
+            .collect();
+        let message = said(&[broken]).unwrap();
+        let texts = displays(&message);
+        assert!(texts.iter().map(|it| size(it)).sum::<usize>() <= LIMIT);
+        let copy = texts.last().unwrap();
+        assert!(copy.contains("#731 (abc)") && copy.contains("case 1 "));
+        assert!(!copy.contains("case 60 ") && copy.contains("more lines in incidents.json"));
+        assert!(copy.contains("cargo xtask test --night 2026-12-30/1\n"));
+    }
+
+    #[test]
     fn a_repair_needs_no_work() {
         let mut fixed = incident(Cause::Mistake);
         fixed.found = date(2026, 12, 29);
@@ -498,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn even_hostile_names_stay_in_one_block_and_overflow_skips_whole_findings() {
+    fn even_hostile_names_stay_in_one_block_and_every_test_shown_has_its_command() {
         let many: Vec<_> = (1..=30)
             .map(|i| {
                 let mut item = incident(Cause::Mistake);
@@ -529,8 +572,7 @@ mod tests {
         assert!(summary.lines().next().unwrap().contains("30"));
         assert_eq!(summary.matches("#731").count(), 30);
         assert!(copy.contains("test-history"));
-        assert!(!copy.contains("case 1 "));
-        assert!(copy.contains("case 2 "));
+        assert!(copy.contains("case 1 ") && copy.contains("case 2 "));
         let commands: Vec<_> = copy
             .lines()
             .filter(|line| line.starts_with("cargo"))
@@ -538,10 +580,10 @@ mod tests {
         assert!(copy.contains(&format!("{} more", 30 - commands.len())));
         for item in many {
             let (_, number) = item.id.split_once('/').unwrap();
-            assert_eq!(
-                copy.lines()
-                    .any(|line| line == format!("cargo xtask test --night {}", item.id)),
-                copy.contains(&format!("case {number} ")),
+            let command = format!("cargo xtask test --night {}", item.id);
+            assert!(
+                !copy.contains(&format!("case {number} "))
+                    || copy.lines().any(|line| line == command)
             );
         }
     }
