@@ -28,7 +28,7 @@ impl Stage {
             Self::Build => "building the backend",
             Self::Cluster => "starting the cluster",
             Self::Release => "releasing the backend to the cluster",
-            Self::Stack => "building and starting the Realm host",
+            Self::Stack => "building and starting the stack",
             Self::Scenarios => "running the scenarios",
         }
     }

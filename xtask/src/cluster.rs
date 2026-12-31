@@ -444,7 +444,7 @@ const FAILURE_REPORT: &[&[&str]] = &[
     ],
 ];
 
-/// Refuses a source that holds anything but `revision`, such as a branch that moved on.
+/// Refuses a source that holds anything but `commit`, such as what it held before it was pointed there.
 fn ensure_fetched(fetched: &str, commit: &CheckedOut) -> Result<()> {
     let CheckedOut { branch, revision } = commit;
     ensure!(
