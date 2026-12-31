@@ -84,7 +84,7 @@ final class AuthoringSelectableResource
   final AuthoredResourceCommands commands;
 
   @override
-  String get name => appearance.label;
+  String get name => appearance.name;
 
   @override
   List<SelectionCapability> get capabilities => const [];

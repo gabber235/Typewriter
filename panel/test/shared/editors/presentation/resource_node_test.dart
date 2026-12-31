@@ -26,7 +26,7 @@ void main() {
             width: width,
             height: height,
             child: ResourceNode(
-              appearance: skir.ResourceAppearance(
+              appearance: appearanceCalled(
                 label: name,
                 accent: const Color(0xff607d8b).toSkirColor(),
                 icon: skir.Icon.wrapIconify(icon),

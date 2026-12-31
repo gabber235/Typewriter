@@ -128,13 +128,7 @@ PresentationOutline? _outlineOf(
   PortablePresentationScope scope,
   ResourceFlow flow,
 ) {
-  final shape = switch (style.shape) {
-    skir.PresentationContainerShape_ownWrapper(:final value) => value,
-    skir.PresentationContainerShape_partWrapper(:final value) => scope.shapeOf(
-      value,
-    ),
-    _ => null,
-  };
+  final shape = scope.givenShape(style.shape);
   if (shape == null) return null;
   return PresentationOutline(
     shape: shape,
@@ -144,6 +138,16 @@ PresentationOutline? _outlineOf(
 }
 
 extension _PartShapes on PortablePresentationScope {
+  /// What [shape] says about the top and bottom, or null when it says nothing.
+  skir.PresentationShape? givenShape(skir.PresentationContainerShape shape) =>
+      switch (shape) {
+        skir.PresentationContainerShape_ownWrapper(:final value) => value,
+        skir.PresentationContainerShape_partWrapper(:final value) => shapeOf(
+          value,
+        ),
+        _ => null,
+      };
+
   skir.PresentationShape shapeOf(skir.PresentationPartId key) {
     final owner = configuredSelection;
     final given = owner == null

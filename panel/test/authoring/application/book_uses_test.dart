@@ -33,7 +33,7 @@ void main() {
 
   test("a field that goes is named for the uses that filled it in", () {
     expect(looks(gate, (edit) => edit.remove(gate.filled, gate.fill)), [
-      "north loses what it has for width",
+      "North loses what it has for Width",
     ]);
   });
 
@@ -43,7 +43,7 @@ void main() {
         gate,
         (edit) => edit.set(gate.requiredAt, skir.DataValue.wrapBoolean(true)),
       ),
-      ["south has to fill in width"],
+      ["South has to fill in Width"],
     );
   });
 

@@ -6,6 +6,7 @@ import com.typewritermc.authoring.TimelineSegmentPlacement
 import com.typewritermc.extensions.conformance.LiteralMessage
 import com.typewritermc.extensions.conformance.RepeatedMessage
 import com.typewritermc.extensions.conformance.bakeryEntry
+import com.typewritermc.extensions.conformance.boatRentalEntry
 import com.typewritermc.extensions.conformance.fishStallEntry
 import com.typewritermc.extensions.conformance.message
 import com.typewritermc.extensions.conformance.name
@@ -74,6 +75,10 @@ val conformanceContent: Setup<*> =
                     elements.signPostEntry("sign") {
                         placement = GraphPlacement(x = 6, y = 9, width = 5)
                         name("To the lighthouse")
+                    }
+                    elements.boatRentalEntry("boats") {
+                        placement = GraphPlacement(x = 0, y = 11, width = 5)
+                        name("Boats by the hour")
                     }
                     elements.fishStallEntry("fish") {
                         placement = GraphPlacement(x = 0, y = 9, width = 5)

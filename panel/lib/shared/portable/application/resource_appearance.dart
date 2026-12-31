@@ -7,11 +7,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// and icon of the most specific display declared for its type, next to the
 /// name of that type. Resource
 /// presentations read it through [presentationSubjectAppearanceBindingId].
+///
+/// Whoever shows it to a person says its name. The label is exactly what it is
+/// called, for where that is edited, searched for or compared.
 extension ResourceAppearanceBinding on skir.ResourceAppearance {
-  /// The [label] as people read it. The label itself is what they edit, search
-  /// and copy.
-  String get name => label.readable;
-
   /// The accent as a Flutter color.
   Color get accentColor => accent.toFlutterColor();
 
@@ -29,6 +28,46 @@ extension ResourceAppearanceBinding on skir.ResourceAppearance {
       skir.TypeUse.wrapNamed(canonicalReadModels.resourceAppearanceUse),
     ),
   );
+}
+
+/// The appearance of a resource that is called [label]. Only here its name is
+/// worked out, so it reads the same everywhere.
+skir.ResourceAppearance appearanceCalled({
+  required String label,
+  required skir.Color accent,
+  required skir.Icon icon,
+  required String kind,
+}) => skir.ResourceAppearance(
+  label: label,
+  accent: accent,
+  icon: icon,
+  kind: kind,
+  name: label.readable,
+);
+
+/// The appearance [value] holds, as [ResourceAppearanceBinding.toExpressionValue]
+/// writes it, or null when it holds none.
+skir.ResourceAppearance? resourceAppearanceFrom(skir.DataValue? value) {
+  skir.DataValue? read(String field) =>
+      switch (value?.readAt(editorRootPath.field(field))) {
+        PortablePathValue(:final value) => value,
+        _ => null,
+      };
+  final label = read("label")?.authoredString;
+  final accent = read("accent")?.authoredInteger;
+  final icon = switch (read("icon")) {
+    final value? => decodeIconValue(value),
+    null => null,
+  };
+  final kind = read("kind")?.authoredString;
+  return label == null || accent == null || icon == null || kind == null
+      ? null
+      : appearanceCalled(
+          label: label,
+          accent: skir.Color(argb: accent.toSigned(32).toInt()),
+          icon: icon,
+          kind: kind,
+        );
 }
 
 /// The display Realm publishes for a type that declares none: [name] with the
@@ -120,7 +159,7 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
       null => null,
     };
     final name = label ?? display.name;
-    return skir.ResourceAppearance(
+    return appearanceCalled(
       label: name.trim().isEmpty
           ? typeSelectionName(record.configuration)
           : name,

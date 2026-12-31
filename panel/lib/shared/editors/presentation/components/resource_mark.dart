@@ -4,25 +4,33 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The icon of a resource. The first letter of its kind stands in for an icon
 /// that is not there.
+///
+/// It takes its size and color from the [ResourceRoom] around it, where it has
+/// none of its own.
 class ResourceMark extends StatelessWidget {
   const ResourceMark({
     required this.appearance,
-    required this.color,
-    this.size = 25,
+    this.color,
+    this.size,
     super.key,
   });
 
   final skir.ResourceAppearance appearance;
-  final Color color;
-  final double size;
+  final Color? color;
+  final double? size;
 
   @override
-  Widget build(BuildContext context) => ResourceIcon(
-    icon: appearance.icon,
-    color: color,
-    size: size,
-    standIn: _Initial(kind: appearance.kind, color: color, size: size),
-  );
+  Widget build(BuildContext context) {
+    final room = ResourceRoom.maybeOf(context);
+    final color = this.color ?? room?.ink ?? Surface.foregroundOf(context);
+    final size = this.size ?? room?.mark ?? 25;
+    return ResourceIcon(
+      icon: appearance.icon,
+      color: color,
+      size: size,
+      standIn: _Initial(kind: appearance.kind, color: color, size: size),
+    );
+  }
 }
 
 /// The first letter of a kind. It waits a moment, so an icon that comes soon

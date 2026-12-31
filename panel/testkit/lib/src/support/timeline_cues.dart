@@ -61,7 +61,7 @@ class CueTimeline extends HookConsumerWidget {
     final label = cue.label;
     return (_, data) => TimelineCue(
       data: data,
-      appearance: skir.ResourceAppearance(
+      appearance: appearanceCalled(
         label: label,
         accent: skir.Color(argb: 0xff2196f3),
         icon: skir.Icon.wrapIconify("material-symbols:movie"),

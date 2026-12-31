@@ -187,16 +187,18 @@ final class _ResourceCreationOperation {
       }
       final record = view.resource(target.resource)!;
       final type = catalog.typeSelectionName(record.configuration);
-      final title = [
-        catalog.appearanceOf(record).label,
+      final called = [
+        catalog.appearanceOf(record),
         if (target.inlet case final inlet?)
           if (view.resource(inlet) case final point?)
-            catalog.appearanceOf(point).label,
-      ].join(", ");
+            catalog.appearanceOf(point),
+      ];
+      final title = called.map((it) => it.label).join(", ");
+      final name = called.map((it) => it.name).join(", ");
       final display = catalog.selectionDisplay(record.configuration);
       final resolved = <ResolvedReference>[];
       if (target.disabledReason case final reason?) {
-        reasons.add("$title: $reason");
+        reasons.add("$name: $reason");
         continue;
       }
       if (target.automaticCounterpart && chosenOpposite == null) {
@@ -205,7 +207,7 @@ final class _ResourceCreationOperation {
             view.resolveReference(catalog: catalog, plan: plan, target: target),
           );
         } on StateError catch (error) {
-          reasons.add("$title: ${error.message}");
+          reasons.add("$name: ${error.message}");
         }
       }
       if (!target.automaticCounterpart && chosenOpposite == null) {
@@ -721,10 +723,10 @@ final class _ResourceCreationOperation {
                 location,
                 skir.ItemId(value: "panel:owner:${uuid.v4()}"),
               );
-        final title = catalog.appearanceOf(record).label;
+        final appearance = catalog.appearanceOf(record);
         final link = automaticLink(view, catalog, source, member);
         if (link == null) {
-          reasons.add("$title cannot hold this resource");
+          reasons.add("${appearance.name} cannot hold this resource");
           continue;
         }
         candidates.add(
@@ -737,10 +739,10 @@ final class _ResourceCreationOperation {
                 target: link.target,
               ),
             ),
-            label: title,
+            label: appearance.label,
             description: catalog.typeSelectionName(record.configuration),
             searchText:
-                "$title ${catalog.typeSelectionName(record.configuration)}",
+                "${appearance.label} ${catalog.typeSelectionName(record.configuration)}",
             display: catalog.selectionDisplay(record.configuration),
           ),
         );

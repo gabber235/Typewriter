@@ -115,7 +115,7 @@ val CorePlacesTest by testSuite {
             .allNodes()
             .flatMap { it.appearanceReads() }
             .toSet() shouldBe
-            setOf("label", "accent", "icon")
+            setOf("name", "accent", "icon")
     }
 
     test("deleting either end of an unannotated link clears it, while an annotated owner cascades to its pages") {
@@ -163,7 +163,7 @@ val CorePlacesTest by testSuite {
             .allNodes()
             .flatMap { it.appearanceReads() }
             .toSet() shouldBe
-            setOf("label", "icon")
+            setOf("name", "icon")
     }
 
     test("a book stands in the library as a stacked card built from its appearance") {
@@ -171,7 +171,7 @@ val CorePlacesTest by testSuite {
         val nodes = material.layout.allNodes()
         val transforms = nodes.mapNotNull { (it.element as? PresentationElement.TransformWrapper)?.value }
 
-        nodes.flatMap { it.appearanceReads() }.toSet() shouldBe setOf("label", "accent", "icon")
+        nodes.flatMap { it.appearanceReads() }.toSet() shouldBe setOf("name", "accent", "icon")
         transforms
             .first()
             .scale

@@ -140,6 +140,30 @@ internal class RuntimeLayout(
         }
     }
 
+    override fun resourceGround(
+        outline: PresentationShapeSource?,
+        body: Layout.() -> Unit,
+    ) {
+        target += state.node(PresentationElement.createResourceGround(shape = outline.wire(state), child = child(body)))
+    }
+
+    override fun resourceMark(size: Expr<Double, Handled>?) {
+        target += state.node(PresentationElement.createResourceMark(size = size?.let { state.lower(it, DOUBLE_SLOT) }))
+    }
+
+    override fun resourceLabel(
+        title: Expr<String, Handled>,
+        detail: AboutKey<*, String>?,
+    ) {
+        target +=
+            state.node(
+                PresentationElement.createResourceLabel(
+                    title = state.lower(title, TEXT_SLOT),
+                    detail = detail?.let(state::aboutId),
+                ),
+            )
+    }
+
     override fun resourceAppearance() = state.resourceAppearance()
 
     override fun divider(configure: DividerAppearanceScope.() -> Unit) {

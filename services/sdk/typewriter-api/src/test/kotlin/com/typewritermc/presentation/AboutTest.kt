@@ -55,6 +55,24 @@ val AboutTest by testSuite {
         read.child.elementsOf<PresentationElement.TextWrapper>().size shouldBe 1
     }
 
+    test("a resource is called what the layout says, above the summary its type tells") {
+        val ground =
+            buildPresentation {
+                resourceGround {
+                    resourceMark()
+                    resourceLabel(literal("The quay"))
+                    resourceLabel(literal("The quay"), detail = null)
+                }
+            }.layout
+                .elementsOf<PresentationElement.ResourceGroundWrapper>()
+                .single()
+                .value
+
+        ground.child.elementsOf<PresentationElement.ResourceMarkWrapper>().size shouldBe 1
+        ground.child.elementsOf<PresentationElement.ResourceLabelWrapper>().map { it.value.detail } shouldBe
+            listOf(summaryId, null)
+    }
+
     test("a layout beside the parts of a card is refused, since no card would show it") {
         shouldThrow<IllegalArgumentException> {
             ElementDefinition.canvasCard { text(literal("Nowhere")) }.built(PresentationRole.ITEM)

@@ -118,6 +118,48 @@ void main() {
     expect(sign.contains(const Offset(197, 11)), isFalse);
   });
 
+  test("a slanted end that chooses comes to one clean point", () {
+    final slanted = skir.PresentationEdge(
+      steps: [_run(_rest), _run(_pixels(24), depth: 15)],
+    );
+    final path = PresentationOutline(
+      shape: skir.PresentationShape(top: slanted, bottom: slanted),
+      flow: ResourceFlow.chooses,
+    ).getOuterPath(card);
+    final line = path.computeMetrics().single;
+    // The straight way from where it bends to the point.
+    final along = [
+      for (var at = 0.0; at < line.length; at += 0.5)
+        line.getTangentForOffset(at)!,
+    ];
+    final slope = [
+      for (final it in along)
+        if (it.position.dx > 183 && it.position.dx < 195 && it.position.dy < 25)
+          it.vector.direction,
+    ];
+    expect(slope, isNotEmpty);
+    expect(slope.reduce(max) - slope.reduce(min), lessThan(0.02));
+  });
+
+  test("a ring goes along the outline and not along that of a larger box", () {
+    final ticket = PresentationOutline(
+      shape: _top([_run(_pixels(43)), _bite(7), _run(_rest)]),
+      side: const BorderSide(
+        width: 2.5,
+        strokeAlign: BorderSide.strokeAlignOutside,
+      ),
+    );
+    void ring(Canvas canvas) => ticket.paint(canvas, card);
+
+    expect(
+      ring,
+      paints..path(
+        includes: const [Offset(41, 1), Offset(59, 1), Offset(50, 8)],
+        excludes: const [Offset(50, 6), Offset(44, 1), Offset(56, 1)],
+      ),
+    );
+  });
+
   test("steps never leave the box or close it, however small that is", () {
     final deep = [
       _run(_pixels(300)),
