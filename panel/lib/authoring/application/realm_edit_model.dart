@@ -179,7 +179,11 @@ final class RealmEditModel
           baseline.entries,
           working.entries,
         ) ||
-        !const DeepCollectionEquality().equals(baseline.links, working.links);
+        // A link that went and came back stands last, which changes nothing.
+        !const UnorderedIterableEquality<skir.LinkProjection>().equals(
+          baseline.links,
+          working.links,
+        );
   }
 
   @override

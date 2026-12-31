@@ -14,8 +14,12 @@ extension PortableItemSummary on PortablePresentationScope {
     if (value == skir.DataValue.unfilled || value == skir.DataValue.null_) {
       return null;
     }
-    if (value.enumCaseName case final name?) return name.sentenceCase();
     if (value case skir.DataValue_namedWrapper(value: final named)) {
+      if (named.payload == skir.DataValue.unit) {
+        final name =
+            kindNameOf(named.actualType.definition) ?? value.enumCaseName;
+        return name?.sentenceCase();
+      }
       if (_leadsOf(value) case final leads?) return leads;
       final words = _wordsOf(named.payload, inside: inside);
       final definition = named.actualType.definition;

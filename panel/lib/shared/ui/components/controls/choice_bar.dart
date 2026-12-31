@@ -224,7 +224,7 @@ class ChoiceBar<T extends Object> extends HookWidget {
               ),
         ),
       );
-      if (choice.note case final note? when !choice.enabled) {
+      if (choice.note case final note?) {
         face = Tooltip(message: note, child: face);
       }
       return Expanded(

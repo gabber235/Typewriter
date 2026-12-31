@@ -3,6 +3,50 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  group("the search gives way before the places are cut off", () {
+    const places = 330.0;
+    AppBarFit fit(double width) => const AppBarMeasurements(
+      navigationWidth: places,
+      primary: AppBarItemMeasurement(
+        policy: AppBarItemPolicy.adaptive(0),
+        width: 360,
+      ),
+      actions: [
+        AppBarItemMeasurement(policy: AppBarItemPolicy.fixed(), width: 40),
+        AppBarItemMeasurement(policy: AppBarItemPolicy.adaptive(1), width: 130),
+      ],
+    ).fit(availableWidth: width, compactExtent: 48, spacing: 8);
+
+    test("it is as wide as it likes when there is room", () {
+      expect(fit(900).primary.width, 360);
+      expect(fit(900).navigationWidth, places);
+    });
+
+    test("it takes the room that is left while it can still be read", () {
+      expect(fit(750).primary.width, 750 - places - 40 - 130 - 3 * 8);
+      expect(fit(750).navigationWidth, places);
+    });
+
+    test("it is only its icon when that is too little", () {
+      expect(fit(640).primary.width, 48);
+      expect(fit(640).navigationWidth, places);
+      expect(fit(640).actions.last.width, 130);
+    });
+
+    test("nothing goes over the edge", () {
+      for (var width = 200.0; width < 1000; width += 7) {
+        final it = fit(width);
+        final all =
+            it.navigationWidth +
+            it.primary.width +
+            it.actions.map((action) => action.width).sum +
+            3 * 8;
+        expect(all, lessThanOrEqualTo(max(width, it.contentWidth)));
+        if (width > 250) expect(it.contentWidth, width);
+      }
+    });
+  });
+
   testWidgets("empty allocated controls stay live without interaction", (
     tester,
   ) async {

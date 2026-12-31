@@ -6,6 +6,8 @@ import "package:widgetbook_workspace/stories/shared/editors/presentation/compile
 import "support/stories.dart";
 
 void main() {
+  setUpAll(loadStoryFonts);
+
   for (final width in ["280", "400"]) {
     testWidgets("a $width wide Book inspector offers Iconify and SVG icons", (
       tester,
