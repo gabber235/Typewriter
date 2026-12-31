@@ -163,7 +163,7 @@ final class ExampleDefinitions {
 
   /// The module that declares each part of the [catalog].
   late final CatalogSources sources = CatalogSources._(
-    jsonDecode(utf8.decode(base64Decode(_sources))) as Map<String, Object?>,
+    jsonDecode(utf8.decode(_embedded(_sources))) as Map<String, Object?>,
     catalog.snapshot,
   );
 

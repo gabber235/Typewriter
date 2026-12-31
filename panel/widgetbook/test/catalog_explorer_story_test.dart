@@ -169,7 +169,11 @@ void main() {
           (part.role, part.key): part,
     };
 
-    for (final look in looks.values) {
+    final chosen = switch (Cases.now) {
+      Cases.short => {for (final look in looks.values) look.role: look}.values,
+      Cases.full => looks.values,
+    };
+    for (final look in chosen) {
       await tester.choose(look);
       final name = "${look.role.title} of ${look.name}";
       if (!tester.isThere) {
@@ -194,7 +198,7 @@ void main() {
     ];
     expect(looks, hasLength(greaterThan(2)));
 
-    for (final look in looks) {
+    for (final look in Cases.now.of(looks, short: 2)) {
       tester.widget<CatalogBrowser>(find.byType(CatalogBrowser)).onChosen(look);
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -219,8 +223,11 @@ void main() {
       };
       final silent = <String>[];
 
-      for (final (index, part) in roots.values.indexed) {
-        if (index % slices != slice) continue;
+      final chosen = Cases.now.of([
+        for (final (index, part) in roots.values.indexed)
+          if (index % slices == slice) part,
+      ], short: 3);
+      for (final part in chosen) {
         await tester.choose(part);
         if (!tester.isThere) {
           silent.add("${part.key} ${part.name}");
@@ -243,7 +250,7 @@ void main() {
           (part is PublishedLook ? part.role : null, type): part,
     };
 
-    for (final part in made.values) {
+    for (final part in Cases.now.of(made.values.toList(), short: 3)) {
       await tester.choose(part);
       if (!tester.isThere) silent.add("${part.key} ${part.name}");
     }

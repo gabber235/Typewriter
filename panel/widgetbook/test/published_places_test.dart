@@ -24,10 +24,11 @@ void main() {
     };
     final wrong = <String>[];
 
-    await _openForms(tester, document, oneOfEach.values.map((it) => it.id), (
-      resource,
-      sight,
-    ) {
+    final forms = Cases.now.of([
+      for (final entry in oneOfEach.values) entry.id,
+    ], short: 6);
+
+    await _openForms(tester, document, forms, (resource, sight) {
       final type = document.resource(resource)!.configuration;
       for (final field in document.catalog.fields(type)) {
         final name = field.template.key;
@@ -82,10 +83,10 @@ void main() {
       await _openForms(
         tester,
         document,
-        [
+        Cases.now.of([
           for (final (index, resource) in forms.indexed)
             if (index % slices == slice) resource,
-        ],
+        ], short: 6),
         (resource, sight) async {
           final where = document.catalog.typeDefinitionName(
             document.resource(resource)!.configuration.definition,
