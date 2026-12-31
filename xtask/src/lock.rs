@@ -23,6 +23,7 @@ use self::queue::{Place, Waiting};
 use self::room::Idle;
 use self::running::{Entry, Running};
 use self::usage::GradleTasks;
+pub use self::usage::QUESTION;
 use self::usage::{Sampler, Turn};
 use crate::process;
 
