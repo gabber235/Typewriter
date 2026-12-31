@@ -3,6 +3,7 @@ library;
 export "authored_presentation_index.dart";
 export "bound_paths.dart";
 export "checked_editor_catalog.dart";
+export "content_types.dart";
 export "color_library.dart";
 export "edit_owner.dart";
 export "editor_retry.dart";

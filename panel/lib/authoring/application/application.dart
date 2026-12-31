@@ -54,6 +54,7 @@ export "prepared_ahead.dart";
 export "put_on_link.dart";
 export "put_on_link_operation.dart";
 export "realm_collection_reader.dart";
+export "realm_content_types.dart";
 export "realm_edit_model.dart";
 export "realm_edit_persistence.dart";
 export "realm_editing.dart";

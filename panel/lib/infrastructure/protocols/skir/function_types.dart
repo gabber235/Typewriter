@@ -96,6 +96,14 @@ extension FunctionTypeUseParts on skir.FunctionTypeUse {
     for (final slot in parameters) slot.type,
     result,
   ];
+
+  /// The names of its context, then those of its parameters.
+  _SlotNames get slotNames =>
+      (context.map((slot) => slot.name), parameters.map((slot) => slot.name));
+
+  /// Whether [other] has the same context and parameter names, in order.
+  bool sameSlots(skir.FunctionTypeUse other) =>
+      _sameSlots(slotNames, other.slotNames);
 }
 
 extension FunctionTypeTemplateParts on skir.FunctionTypeTemplate {
@@ -107,15 +115,10 @@ extension FunctionTypeTemplateParts on skir.FunctionTypeTemplate {
   ];
 
   /// Whether [use] has the same context and parameter names, in order.
-  bool sameSlots(skir.FunctionTypeUse use) =>
-      _sameNames(
-        context.map((slot) => slot.name),
-        use.context.map((slot) => slot.name),
-      ) &&
-      _sameNames(
-        parameters.map((slot) => slot.name),
-        use.parameters.map((slot) => slot.name),
-      );
+  bool sameSlots(skir.FunctionTypeUse use) => _sameSlots((
+    context.map((slot) => slot.name),
+    parameters.map((slot) => slot.name),
+  ), use.slotNames);
 
   /// The function use of this template with each part converted by
   /// [convert], or null when any part converts to null.
@@ -141,6 +144,11 @@ extension FunctionTypeTemplateParts on skir.FunctionTypeTemplate {
     );
   }
 }
+
+typedef _SlotNames = (Iterable<String>, Iterable<String>);
+
+bool _sameSlots(_SlotNames left, _SlotNames right) =>
+    _sameNames(left.$1, right.$1) && _sameNames(left.$2, right.$2);
 
 bool _sameNames(Iterable<String> left, Iterable<String> right) {
   final a = left.toList();

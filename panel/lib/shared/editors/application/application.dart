@@ -2,6 +2,7 @@ library;
 
 export "bound_presentation_host.dart";
 export "creator_types.dart";
+export "undecided_values.dart";
 export "formula_advice.dart";
 export "formula_change.dart";
 export "formula_completion.dart";

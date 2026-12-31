@@ -49,6 +49,14 @@ abstract class AuthoringDocument
   AuthoringRelationIndex get relations =>
       _relationIndexes[this] ??= AuthoringRelationIndex.fromDocument(this);
 
+  /// This document, read with what the Realm said its [types] mean.
+  AuthoringDocument withContentTypes(ContentTypes types) {
+    final known = copyWith(catalog: catalog.withContent(types));
+    // Who owns what does not depend on them.
+    _relationIndexes[known] = relations;
+    return known;
+  }
+
   @override
   skir.CatalogGeneration get generation => catalog.snapshot.generation;
   skir.AuthoringResource? entry(skir.ResourceId id) => entries[id];
@@ -63,7 +71,9 @@ abstract class AuthoringDocument
       _AuthoringDefaults(catalog).forType(type);
   @override
   PortablePathResult<skir.DataValue> read(skir.ValueLocation location) =>
-      resource(location.resource)?.effectiveAt(location.path, catalog) ??
+      resource(location.resource)
+          ?.heldBy(location.resource, catalog)
+          .effectiveAt(location.path, catalog) ??
       const PortablePathUnavailable("The resource is absent");
 }
 

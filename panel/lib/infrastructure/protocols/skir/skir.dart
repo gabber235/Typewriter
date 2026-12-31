@@ -33,6 +33,7 @@ export "skirout/editor/v1/diagnostic.dart";
 export "skirout/editor/v1/event.dart";
 export "skirout/editor/v1/evidence.dart";
 export "skirout/editor/v1/expression.dart";
+export "skirout/editor/v1/content_types.dart";
 export "skirout/editor/v1/formula.dart";
 export "skirout/editor/v1/operation.dart";
 export "skirout/editor/v1/presentation.dart";

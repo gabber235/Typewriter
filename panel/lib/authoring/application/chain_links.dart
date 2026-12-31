@@ -243,7 +243,7 @@ final class AuthoringSelectableLink
               SectionTitle(title: name),
               AuthoredResourceInspection(
                 resource: link.source,
-                part: link.stored,
+                part: ResourcePart(link.stored),
                 workspace: workspace,
                 commands: commands,
                 routedResource: ref.watch(routedResourceProvider(id.scope)),

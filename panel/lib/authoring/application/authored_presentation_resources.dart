@@ -15,9 +15,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
     final record = observation.resource(resource);
     if (record == null) return null;
+    _show(resource, record);
     return PortableResourceProjection(
       resource: resource,
-      configuration: record.configuration,
+      configuration: catalog.heldBy(resource, record.configuration),
       appearance: catalog.appearanceOf(record),
       value: _resourceRow(resource, record),
       diagnosticFallback: PortableDiagnosticFallback.resource,
@@ -520,7 +521,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     final payload = skir.DataValue.createRecord(
       fields: authored.fieldsViewedAs(resource, record, viewedUses),
     );
-    return switch (authored.catalog.completeUse(record.configuration)) {
+    final catalog = authored.catalog;
+    return switch (catalog.completeUse(
+      catalog.heldBy(resource, record.configuration),
+    )) {
       final value? => skir.DataValue.createNamed(
         actualType: value,
         payload: payload,

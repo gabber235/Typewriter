@@ -27,7 +27,7 @@ const _tooMany = {
   "AuthoredResourceCommands": 15,
   "Dropdown": 15,
   "WorkEntryState": 15,
-  "AuthoredResourceEditor": 15,
+  "AuthoredResourceEditor": 14,
   "AuthoredPresentationHost": 13,
   "_CollectionHeaderFocus.collectionWithFocus": 14,
   "PortablePresentationDocument": 13,

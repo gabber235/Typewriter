@@ -60,7 +60,10 @@ extension ReferencePlanning on PortableAuthoringView {
       PortablePathValue(value: final value) => value.authoredLink,
       PortablePathUnavailable() => null,
     };
-    final reference = catalog.referenceTypeAt(sourceRecord, source.path);
+    final reference = catalog.referenceTypeAt(
+      sourceRecord.heldBy(source.resource, catalog),
+      source.path,
+    );
     if (reference == null ||
         current != null && current.endpoint != reference.endpoint) {
       return const PortableLinkPlanUnavailable(

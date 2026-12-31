@@ -197,7 +197,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     final result = record.unsetAt(location.path);
     if (result case PortablePathValue(:final value) when value != record) {
       _observeWrite(location);
-      final pruned = value.pruneParents(location.path, catalog);
+      final pruned = value.pruneParents(location, catalog);
       _resources[location.resource] = pruned;
       _dropLostLinks(location, record);
       _intents.add(skir.EditIntent.wrapUnsetField(location));
@@ -297,8 +297,17 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (record == null) {
       return const PortablePathUnavailable("The resource is absent");
     }
-    return record.effectiveAt(location.path, catalog);
+    return _held(record, location.resource).effectiveAt(location.path, catalog);
   }
+
+  /// [record] with the types that [resource] computes, to read it by.
+  skir.AuthoringRecord _held(
+    skir.AuthoringRecord record,
+    skir.ResourceId resource,
+  ) => switch (catalog) {
+    final catalog? => record.heldBy(resource, catalog),
+    null => record,
+  };
 
   PortablePathResult<skir.AuthoringRecord> _set(
     skir.ValueLocation location,
@@ -1020,16 +1029,37 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       return PortablePathValue(_resources[target.resource]!);
     }
     var record = _resources[target.resource]!;
-    var selection = record.configuration;
+    var selection = checked.heldBy(target.resource, record.configuration);
     var currentPath = <skir.PathSegment>[];
     for (final segment in target.path.segments.take(
       target.path.segments.length - 1,
     )) {
       if (segment case skir.PathSegment_fieldWrapper(:final value)) {
+        final parent = skir.ValueLocation(
+          resource: target.resource,
+          path: skir.ValuePath(segments: [...currentPath, segment]),
+        );
+        // What is saved says itself what it is.
+        if (_filledAt(record, parent.path) case final filled?) {
+          currentPath = [...currentPath, segment];
+          selection = filled.selection;
+          continue;
+        }
         final field = checked
             .fields(selection)
             .where((candidate) => candidate.template.key == value.name)
             .firstOrNull;
+        if (checked.startOfContent(field?.type) case final start?) {
+          if (_set(parent, start)
+              case final PortablePathUnavailable<skir.AuthoringRecord>
+                  refused) {
+            return refused;
+          }
+          record = _resources[target.resource]!;
+          currentPath = [...currentPath, segment];
+          selection = start.selection;
+          continue;
+        }
         if (field == null || field.type == null) {
           return const PortablePathUnavailable(
             "The parent field type is unavailable",
@@ -1052,7 +1082,10 @@ final class AuthoringEdit implements PortableAuthoringEdit {
                   payload: skir.DataValue.createRecord(fields: const []),
                 ),
               )
-            : record.effectiveAt(location.path, checked);
+            : _held(
+                record,
+                target.resource,
+              ).effectiveAt(location.path, checked);
         if (stored is PortablePathUnavailable &&
             child is PortablePathValue<skir.DataValue> &&
             child.value.authoredRecord != null &&
@@ -1109,6 +1142,16 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     return PortablePathValue(record);
   }
 
+  /// What is saved at [path] of [record], or null while nothing is.
+  skir.DataValue? _filledAt(skir.AuthoringRecord record, skir.ValuePath path) =>
+      switch (record.readAt(path)) {
+        PortablePathValue(:final value)
+            when value != skir.DataValue.unfilled &&
+                value != skir.DataValue.null_ =>
+          value,
+        _ => null,
+      };
+
   bool _isMapRow(skir.AuthoringRecord record, List<skir.PathSegment> path) {
     if (path.lastOrNull is skir.PathSegment_itemWrapper) {
       final parent = record.readAt(
@@ -1131,7 +1174,10 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (checked == null || root == null || target.path.segments.length < 2) {
       return null;
     }
-    var selection = root.configuration;
+    // What the Realm prepares for the resource is asked with what a creator
+    // chose: it computes the rest.
+    var asked = root.configuration;
+    var selection = checked.heldBy(target.resource, asked);
     var fields = root.fields.toList(growable: false);
     var currentPath = <skir.PathSegment>[];
     for (final segment in target.path.segments.take(
@@ -1145,7 +1191,10 @@ final class AuthoringEdit implements PortableAuthoringEdit {
             .where((candidate) => candidate.template.key == value.name)
             .firstOrNull;
         final expected = _concreteNamed(field?.type);
-        if (field == null || expected == null) return null;
+        final filled = _filledAt(root, skir.ValuePath(segments: currentPath));
+        if (filled == null && checked.startOfContent(field?.type) != null)
+          return null;
+        if (filled == null && (field == null || expected == null)) return null;
         final childValue = switch (child) {
           PortablePathValue(:final value) => value,
           PortablePathUnavailable() => skir.DataValue.unfilled,
@@ -1169,10 +1218,10 @@ final class AuthoringEdit implements PortableAuthoringEdit {
             location: location,
             containing: containingLocation,
             field: value.name,
-            expected: expected,
+            expected: expected!,
             request: skir.ValuePreparationRequest(
               catalog: generation,
-              target: skir.PreparationTarget.wrapRecord(selection),
+              target: skir.PreparationTarget.wrapRecord(asked),
               suppliedValue: skir.DataValue.createRecord(fields: supplied),
             ),
             childRequest: skir.ValuePreparationRequest(
@@ -1190,6 +1239,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
           ),
           _ => skir.TypeSelection.defaultInstance,
         };
+        asked = selection;
         fields =
             childValue.authoredRecord?.fields.toList(growable: false) ??
             const [];
@@ -1205,6 +1255,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
           ),
           _ => skir.TypeSelection.defaultInstance,
         };
+        asked = selection;
         fields =
             childValue.authoredRecord?.fields.toList(growable: false) ??
             const [];
@@ -1253,7 +1304,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     final record = _resources[location.resource];
     if (record == null) return current;
     final expected = catalog?.valueTypeAt(
-      record.configuration,
+      _held(record, location.resource).configuration,
       location.path,
       value: skir.DataValue.createRecord(fields: record.fields),
     );
@@ -1484,4 +1535,12 @@ Iterable<({skir.ValuePath at, skir.LinkValue link, bool inFormula})> _linksIn(
       }
     default:
   }
+}
+
+extension on skir.DataValue {
+  /// What this says it is.
+  skir.TypeSelection get selection => switch (authoredActualType) {
+    final type? => selectionOfUse(type),
+    null => skir.TypeSelection.defaultInstance,
+  };
 }

@@ -23,7 +23,7 @@ internal class ContentTypeRoutes(
             unary(address.contentTypes) { call -> resolve(call.request) }
         }
 
-    private fun resolve(request: ResolveContentTypesRequest): ResolveContentTypesResponse =
+    internal fun resolve(request: ResolveContentTypesRequest): ResolveContentTypesResponse =
         try {
             request.resources.forEach { it.requireValid() }
             val types =

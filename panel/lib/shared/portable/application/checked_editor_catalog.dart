@@ -85,7 +85,9 @@ final class CheckedEditorCatalog {
     : _types = {
         for (final published in snapshot.types)
           published.definition.id: published,
-      } {
+      },
+      _base = null,
+      content = null {
     for (final id in _types.keys) {
       if (id.typeId case skir.TypeId_qualifiedWrapper(:final value)
           when value.namespace == canonicalReadNamespace) {
@@ -96,11 +98,67 @@ final class CheckedEditorCatalog {
     }
   }
 
+  CheckedEditorCatalog._over(CheckedEditorCatalog this._base, this.content)
+    : snapshot = _base.snapshot,
+      _types = _base._types;
+
   final skir.EditorCatalog snapshot;
   final Map<skir.TypeDefinitionId, skir.PublishedType> _types;
 
+  /// The catalog this one adds [content] to, whose checks it shares.
+  final CheckedEditorCatalog? _base;
+
+  /// What the Realm said the types mean that content decides, or null for a
+  /// catalog that knows only what is published.
+  final ContentTypes? content;
+
+  CheckedEditorCatalog? _latest;
+
+  /// This catalog, which also knows what [content] says.
+  CheckedEditorCatalog withContent(ContentTypes content) {
+    if (_base case final base?) return base.withContent(content);
+    if (_latest case final latest? when latest.content == content) {
+      return latest;
+    }
+    return _latest = CheckedEditorCatalog._over(this, content);
+  }
+
+  /// The type of [resource], which holds [selection]: what a creator chose, and
+  /// what [resource] computes for every parameter that nobody chooses.
+  skir.TypeSelection heldBy(
+    skir.ResourceId resource,
+    skir.TypeSelection selection,
+  ) => selection.heldBy(resource, selected(selection));
+
+  /// Whether [record] is of, or holds, a type that the content of a resource
+  /// decides.
+  bool namesContentTypes(skir.AuthoringRecord record) =>
+      (selected(record.configuration)?.definition.parameters
+              .any((it) => it.derived) ??
+          false) ||
+      record.configuration.arguments.any((it) => it.type.namesContent) ||
+      record.fields.any((it) => it.value.namesContentTypes);
+
+  /// Why nobody can tell yet what [type] is, or null when it is known, also to
+  /// a catalog that never asks.
+  UndecidedType? undecided(skir.TypeUse? type) =>
+      type == null ? null : content?.undecided(type);
+
+  /// Whether nobody can tell yet what [type] itself is, so nothing can show a
+  /// value of it.
+  bool isOpen(skir.TypeUse type) => switch (type) {
+    skir.TypeUse_nullableWrapper(:final value) => isOpen(value.value),
+    skir.TypeUse_namedWrapper(:final value) =>
+      value.definition.typeId is skir.TypeId_contentWrapper &&
+          published(value.definition) == null,
+    _ => false,
+  };
+
   skir.PublishedType? published(skir.TypeDefinitionId id) =>
-      _types[id] ?? canonicalReadModels.published(id);
+      _types[id] ?? content?.declared(id) ?? canonicalReadModels.published(id);
+
+  skir.TypeUse? _follow(skir.TypeUse? use) =>
+      use == null ? null : content?.follow(use) ?? use;
 
   /// Whether a value of the record type [id] is of one of several kinds, which
   /// others may add to or which its declaration lists.
@@ -236,16 +294,20 @@ final class CheckedEditorCatalog {
   };
 
   late final Map<skir.PresentationMaterial, CheckedInheritableLayout>
-  _inheritableViews = {
-    for (final material in snapshot.presentationMaterials)
-      material: _checkInheritableLayout(material),
-  };
+  _inheritableViews =
+      _base?._inheritableViews ??
+      {
+        for (final material in snapshot.presentationMaterials)
+          material: _checkInheritableLayout(material),
+      };
 
   late final Map<skir.PresentationMaterial, List<_CheckedFieldPresentation>>
-  _fieldPresentationIndex = {
-    for (final material in snapshot.presentationMaterials)
-      material: _checkFieldPresentations(material),
-  };
+  _fieldPresentationIndex =
+      _base?._fieldPresentationIndex ??
+      {
+        for (final material in snapshot.presentationMaterials)
+          material: _checkFieldPresentations(material),
+      };
 
   skir.TypeUse? applyTemplate(
     skir.TypeTemplate template,
@@ -253,7 +315,7 @@ final class CheckedEditorCatalog {
   ) {
     final definition = selected(containing);
     if (definition == null) return null;
-    return _apply(template, _bindings(containing, definition));
+    return _follow(_apply(template, _bindings(containing, definition)));
   }
 
   /// The match [template] names under the arguments [containing] binds, or
@@ -360,7 +422,7 @@ final class CheckedEditorCatalog {
       for (final field in definition.effectiveFields)
         AppliedEditorField(
           template: field,
-          type: _apply(field.type, bindings),
+          type: _follow(_apply(field.type, bindings)),
           fallback: _fallback(field.owner),
         ),
     ];
@@ -472,10 +534,21 @@ final class CheckedEditorCatalog {
         );
       case skir.DataValue_recordWrapper(value: final record):
         final given = {for (final field in record.fields) field.name};
+        final starts = type == null
+            ? const <String, skir.DataValue>{}
+            : {
+                for (final field in fields(selectionOfUse(type)))
+                  if (startOfContent(field.type) case final start?)
+                    field.template.key: start,
+              };
+        skir.DataValue started(skir.FieldValue field) =>
+            field.value == skir.DataValue.unfilled
+            ? starts[field.name] ?? field.value
+            : field.value;
         return skir.DataValue.createRecord(
           fields: [
             for (final field in record.fields)
-              skir.FieldValue(name: field.name, value: inside(field.value)),
+              skir.FieldValue(name: field.name, value: inside(started(field))),
             if (type != null)
               for (final field in fields(selectionOfUse(type)))
                 if (field.fallback case final fallback?
@@ -794,7 +867,8 @@ final class CheckedEditorCatalog {
   }
 
   /// The kinds of each type asked for so far.
-  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _kinds = {};
+  late final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _kinds =
+      _base?._kinds ?? {};
 
   List<skir.PublishedType> _kindsBelow(skir.TypeDefinitionId root) => [
     for (final published in snapshot.types)
@@ -1059,14 +1133,12 @@ final class CheckedEditorCatalog {
 
   bool _isReadyApplication(skir.NamedTypeUse application, int depth) {
     if (depth > _maximumCheckedTypeDepth) return false;
-    // Patch: this catalog holds only the published code snapshot, so it cannot
-    // resolve a type a resource declares. The realm judges those; the layer
-    // that gives the panel a catalog over the document's declarations removes
-    // this.
-    if (application.definition.typeId is skir.TypeId_contentWrapper) {
+    final published = this.published(application.definition);
+    // The Realm judges what content decides and nobody asked about here.
+    if (published == null &&
+        application.definition.typeId is skir.TypeId_contentWrapper) {
       return true;
     }
-    final published = this.published(application.definition);
     if (published == null || published.status != skir.DeclarationStatus.ready) {
       return false;
     }
@@ -1126,8 +1198,11 @@ final class CheckedEditorCatalog {
         scalar == skir.ScalarKind.valueLocation;
   }
 
-  bool _isReadableAs(skir.TypeUse actual, skir.TypeUse expected, int depth) {
+  bool _isReadableAs(skir.TypeUse given, skir.TypeUse wanted, int depth) {
     if (depth > 64) return false;
+    if (given == wanted) return true;
+    final actual = _follow(given)!;
+    final expected = _follow(wanted)!;
     if (actual == expected) return true;
     if (expected case skir.TypeUse_nullableWrapper(:final value)) {
       final expectedValue = value.value;
@@ -1150,6 +1225,15 @@ final class CheckedEditorCatalog {
               ),
         );
       }
+    }
+    if ((actual, expected) case (
+      skir.TypeUse_functionWrapper(value: final given),
+      skir.TypeUse_functionWrapper(value: final wanted),
+    )) {
+      // A function takes and gives exactly what its type says.
+      return given.sameSlots(wanted) &&
+          _argumentsReadableAs(given.parts, wanted.parts, depth + 1) &&
+          _argumentsReadableAs(wanted.parts, given.parts, depth + 1);
     }
     return false;
   }
@@ -1217,6 +1301,12 @@ final class CheckedEditorCatalog {
   }
 
   bool _templateMatches(
+    skir.TypeTemplate expected,
+    skir.TypeUse given,
+    Map<skir.ParameterKey, skir.TypeUse> bindings,
+  ) => _templateFits(expected, _follow(given)!, bindings);
+
+  bool _templateFits(
     skir.TypeTemplate expected,
     skir.TypeUse actual,
     Map<skir.ParameterKey, skir.TypeUse> bindings,

@@ -59,6 +59,25 @@ final class AuthoredFormulas {
   final FormulaWatcher? Function(skir.ResourceId resource)? values;
 }
 
+/// What a host needs to show fields whose type the content decides.
+final class AuthoredContentTypes {
+  const AuthoredContentTypes({
+    required this.known,
+    required this.onShown,
+    required this.describe,
+  });
+
+  /// What the Realm said the types mean.
+  final ContentTypes known;
+
+  /// Hears every resource shown whose content decides a type, the first time
+  /// it is shown.
+  final void Function(skir.ResourceId resource) onShown;
+
+  /// Says a saved value the way a person reads it.
+  final String Function(skir.DataValue value) describe;
+}
+
 /// Connects portable presentation behavior to one authored resource and its shared edit binding.
 ///
 /// Display and collection projections read the current working document. Invocation
@@ -83,6 +102,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableFormulaValuesHost,
         PortableFormulaFixHost,
         PortableCreatorTypesHost,
+        PortableUndecidedValuesHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
     required this.resource,
@@ -102,7 +122,23 @@ final class AuthoredPresentationHost extends ChangeNotifier
 
   final skir.ResourceId resource;
   AuthoringDocument _source;
-  AuthoringDocument get authored => edit?.document ?? _source;
+  ({AuthoringDocument from, ContentTypes types, AuthoringDocument to})? _known;
+
+  /// The working document, read with the types the Realm said its content
+  /// decides.
+  AuthoringDocument get authored {
+    final document = edit?.document ?? _source;
+    final types = contentTypes?.known;
+    if (types == null) return document;
+    if (_known case final known?
+        when identical(known.from, document) && identical(known.types, types)) {
+      return known.to;
+    }
+    final known = document.withContentTypes(types);
+    _known = (from: document, types: types, to: known);
+    return known;
+  }
+
   final skir.PresentationMaterial material;
   final skir.PresentationRole role;
   final skir.EvaluationBudget budget;
@@ -127,6 +163,46 @@ final class AuthoredPresentationHost extends ChangeNotifier
   /// Realm answers. Comes with [update].
   Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
   offerTypes;
+
+  /// The types that content decides, or null where nobody asks for them. Comes
+  /// with [update].
+  AuthoredContentTypes? contentTypes;
+
+  @override
+  String describeValue(skir.DataValue value) =>
+      contentTypes?.describe(value) ?? "Something is saved here";
+
+  @override
+  String? wordsFor(UndecidedType why) => switch (why) {
+    TypeAsked(:final late) => late ? "Looking up what fits here" : null,
+    TypeUnavailable(:final message) => message,
+    TypeWaitsFor(:final location) => _chooseFirst(location),
+  };
+
+  String _chooseFirst(skir.ValueLocation location) {
+    final field = switch (location.path.segments.lastOrNull) {
+      skir.PathSegment_fieldWrapper(:final value) => value.name.titleCase(),
+      _ => null,
+    };
+    final where = location.resource == resource
+        ? ""
+        : " in ${authored.nameOf(location.resource)}";
+    if (field == null) return "Fill in what this follows from$where first.";
+    final article = "aeiou".contains(field[0].toLowerCase()) ? "an" : "a";
+    return "Choose $article $field$where first.";
+  }
+
+  /// Every resource shown here whose content decides a type.
+  final _shown = <skir.ResourceId>{};
+
+  void _show(skir.ResourceId resource, skir.AuthoringRecord record) {
+    final hear = contentTypes?.onShown;
+    if (hear == null || _shown.contains(resource)) return;
+    if (!authored.catalog.namesContentTypes(record)) return;
+    _shown.add(resource);
+    hear(resource);
+  }
+
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
 
@@ -150,7 +226,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
     AuthoredFormulas formulas = const AuthoredFormulas(),
     Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest)?
     offerTypes,
+    AuthoredContentTypes? contentTypes,
   }) {
+    this.contentTypes = contentTypes;
     _source = source;
     this.issues = issues;
     this.viewedUses = viewedUses;
@@ -184,16 +262,18 @@ final class AuthoredPresentationHost extends ChangeNotifier
   @override
   PortablePresentationDocument get document {
     final observation = authored;
-    final record = observation.resource(resource);
-    if (record == null) {
+    final saved = observation.resource(resource);
+    if (saved == null) {
       throw StateError("The authored resource is absent");
     }
+    _show(resource, saved);
     final checked = observation.catalog;
     if (checked.snapshot.generation != observation.generation) {
       throw StateError("The authoring catalog is unavailable");
     }
+    final record = saved.heldBy(resource, checked);
     final complete = checked.completeUse(record.configuration);
-    final value = _recordValue(record);
+    final value = _recordValue(resource, saved);
     final schema = switch (complete) {
       final value? => CompletePortablePresentationBinding(
         skir.TypeUse.wrapNamed(value),
@@ -273,20 +353,27 @@ final class AuthoredPresentationHost extends ChangeNotifier
     final checked = context.queries?.catalog ?? authored.catalog;
     final record = target == null
         ? null
-        : observation.resource(target.resource);
+        : observation
+              .resource(target.resource)
+              ?.heldBy(target.resource, checked);
     return record == null
         ? null
         : checked.valueTypeAt(
             record.configuration,
             target!.path,
-            value: _recordValue(record),
+            value: _recordValue(target.resource, record),
           );
   }
 
   /// What a presentation reads of [record], and what a write compares with to
   /// see whether that changed meanwhile.
-  skir.DataValue _recordValue(skir.AuthoringRecord record) =>
-      authored.catalog.valueInEffect(record);
+  skir.DataValue _recordValue(
+    skir.ResourceId resource,
+    skir.AuthoringRecord record,
+  ) {
+    final catalog = authored.catalog;
+    return catalog.valueInEffect(record.heldBy(resource, catalog));
+  }
 
   @override
   Future<PortablePresentationWriteResult> write(
@@ -311,7 +398,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
       authored.generation,
       currentRecord == null
           ? null
-          : _recordValue(currentRecord).editorValueAt(target.path),
+          : _recordValue(
+              target.resource,
+              currentRecord,
+            ).editorValueAt(target.path),
     )) {
       return _reject(
         "The presentation value changed before this write",

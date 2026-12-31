@@ -82,6 +82,17 @@ final class RealmAnswers {
                 candidates.operation: candidates.destinations.toSet(),
             },
       },
+      types: {
+        for (final (question, answer) in pairs(
+          "ResolveContentTypes",
+          skir.ResolveContentTypesRequest.serializer,
+          skir.ResolveContentTypesResponse.serializer,
+        ))
+          if (answer case skir.ResolveContentTypesResponse_resolvedWrapper(
+            :final value,
+          ))
+            question.resources.single: value.types.toList(),
+      },
     );
   }
 
@@ -92,6 +103,7 @@ final class RealmAnswers {
     required this._explanations,
     required this._operations,
     required this.drops,
+    required this._types,
   });
 
   /// The content the Realm was asked about.
@@ -117,6 +129,44 @@ final class RealmAnswers {
     Map<skir.ResourceOperationId, Set<skir.ResourceId>>
   >
   drops;
+
+  /// What the Realm said the types mean that each saved resource names.
+  final Map<skir.ResourceId, List<skir.ResolvedContentType>> _types;
+
+  /// What the types mean that the saved content of [resources] decides.
+  Map<skir.TypeDefinitionId, skir.ContentTypeMeaning> contentTypes(
+    Iterable<skir.ResourceId> resources,
+  ) => {
+    for (final resource in resources)
+      for (final type in _types[resource] ?? const <skir.ResolvedContentType>[])
+        type.id: type.meaning,
+  };
+
+  /// As [contentTypes], with [to] wherever a meaning names [from], as after
+  /// someone changed that type.
+  Map<skir.TypeDefinitionId, skir.ContentTypeMeaning> contentTypesWith(
+    Iterable<skir.ResourceId> resources,
+    skir.TypeUse from,
+    skir.TypeUse to,
+  ) {
+    final meaning = skir.ContentTypeMeaning.serializer;
+    final use = skir.TypeUse.serializer;
+    final template = skir.TypeTemplate.serializer;
+    return contentTypes(resources).map(
+      (id, said) => MapEntry(
+        id,
+        meaning.fromJsonCode(
+          meaning
+              .toJsonCode(said)
+              .replaceAll(
+                template.toJsonCode(from.portableTemplate),
+                template.toJsonCode(to.portableTemplate),
+              )
+              .replaceAll(use.toJsonCode(from), use.toJsonCode(to)),
+        ),
+      ),
+    );
+  }
 
   late final Map<skir.TypeDefinitionId, skir.ResourceId> _ofType = {
     for (final id in _operations.keys) _typeOf(id, _asked)!: id,

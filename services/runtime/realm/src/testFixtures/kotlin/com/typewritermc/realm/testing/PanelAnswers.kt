@@ -8,6 +8,7 @@ import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.operation.ResourceOperationRuntime
 import com.typewritermc.realm.operation.observeOver
+import com.typewritermc.realm.routes.ContentTypeRoutes
 import com.typewritermc.realm.routes.FormulaRoutes
 import com.typewritermc.realm.routes.ResourceOperationRoutes
 import com.typewritermc.realm.routes.decodeWorkingContext
@@ -16,6 +17,8 @@ import com.typewritermc.types.named
 import com.typewritermc.types.record
 import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.capability.InvocationId
+import skirout.editor.v1.content_types.ResolveContentTypesRequest
+import skirout.editor.v1.content_types.ResolveContentTypesResponse
 import skirout.editor.v1.formula.CompleteFormulaRequest
 import skirout.editor.v1.formula.CompleteFormulaResponse
 import skirout.editor.v1.formula.DisplayFormulaRequest
@@ -55,12 +58,13 @@ class PanelAnswers(
     val explanations: List<PanelAnswer<ExplainFormulaRequest, ExplainFormulaResponse>>,
     val operations: List<PanelAnswer<ResolveResourceOperationsRequest, ResolveResourceOperationsResult>>,
     val drops: List<PanelAnswer<ResolveDropCandidatesRequest, ResolveDropCandidatesResult>>,
+    val contentTypes: List<PanelAnswer<ResolveContentTypesRequest, ResolveContentTypesResponse>>,
 )
 
 /**
  * Asks this Realm what a panel asks of each saved resource: what every formula in it reads as and means, what can be
- * written where a formula starts and after the dot of each value offered there, which operations it takes, and where it
- * can be dropped. A field that holds a plain value is also asked as the formula a creator can turn it into.
+ * written where a formula starts and after the dot of each value offered there, which operations it takes, where it can
+ * be dropped, and what the types mean that its content decides. A field that holds a plain value is also asked as the formula a creator can turn it into.
  */
 fun RealmFixture.panelAnswers(): PanelAnswers = PanelInterview(this).answers()
 
@@ -69,6 +73,7 @@ private class PanelInterview(
 ) {
     private val address = RealmRouteScope("organization", "realm")
     private val formulas = FormulaRoutes(realm.views, address)
+    private val contentTypes = ContentTypeRoutes(realm.views, address)
     private val operations = ResourceOperationRoutes(ResourceOperationRuntime(realm.views), address)
     private val generation: CatalogGeneration = realm.views.read { it.catalog.generation }
     private val observation = AuthoringObservationId(value = realm.views.read { it.observationId })
@@ -87,6 +92,7 @@ private class PanelInterview(
                     explanations = joined(asked.map { it.explanations }),
                     operations = joined(asked.map { it.resolved }),
                     drops = joined(asked.map { it.drops }),
+                    contentTypes = joined(asked.map { it.types }),
                 )
             }
 
@@ -97,6 +103,7 @@ private class PanelInterview(
         val explanations = Answers<ExplainFormulaRequest, ExplainFormulaResponse>()
         val resolved = Answers<ResolveResourceOperationsRequest, ResolveResourceOperationsResult>()
         val drops = Answers<ResolveDropCandidatesRequest, ResolveDropCandidatesResult>()
+        val types = Answers<ResolveContentTypesRequest, ResolveContentTypesResponse>()
 
         fun ask(
             id: ResourceId,
@@ -113,6 +120,10 @@ private class PanelInterview(
                 operations
                     .resolveDropCandidates(ResolveDropCandidatesRequest(invocation = invocation, context = context()))
                     .also { check(it is ResolveDropCandidatesResult.ResolvedWrapper) { "No drop places for $id: $it" } }
+            types[ResolveContentTypesRequest.partial(resources = listOf(id))] =
+                contentTypes
+                    .resolve(ResolveContentTypesRequest(generation = generation, context = context(), resources = listOf(id)))
+                    .also { check(it is ResolveContentTypesResponse.ResolvedWrapper) { "No types for $id: $it" } }
             record.sites(id).forEach(::read)
             val computed = record.copy(fields = record.fields.map { it.copy(value = it.value.computed()) })
             val places = computed.sites(id)

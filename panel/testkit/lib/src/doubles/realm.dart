@@ -424,6 +424,19 @@ final class FakeRealm {
   Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
   answerOfferTypes;
 
+  /// Replaces what the types mean that the content of resources decides; by
+  /// default what [answers] hold for the saved content.
+  Future<skir.ResolveContentTypesResponse> Function(
+    skir.ResolveContentTypesRequest request,
+  )?
+  answerContentTypes;
+
+  final _contentTypeAsks = <skir.ResolveContentTypesRequest>[];
+
+  /// Every ask for what such types mean, in order.
+  List<skir.ResolveContentTypesRequest> get contentTypeAsks =>
+      List.unmodifiable(_contentTypeAsks);
+
   final _formulaCompletions = <skir.CompleteFormulaRequest>[];
 
   /// Every formula completion the Realm was asked for, in order.
@@ -997,9 +1010,20 @@ final class FakeRealm {
             () => skir.PrepareInputFixesResponse.createFixes(items: const []),
           ),
     ),
-    offerTypes: (request) =>
-        answerOfferTypes?.call(request) ??
-        _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
+    types: AuthoredTypes(
+      offer: (request) =>
+          answerOfferTypes?.call(request) ??
+          _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
+      resolve: (request) {
+        _contentTypeAsks.add(request);
+        return answerContentTypes?.call(request) ??
+            _answer(
+              () => contentTypesAre(
+                answers?.contentTypes(request.resources) ?? const {},
+              ),
+            );
+      },
+    ),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),
@@ -1502,3 +1526,13 @@ extension RealmPreparation on AuthoringDocument {
     );
   }
 }
+
+/// The answer of a Realm that says each type means what [meanings] holds for it.
+skir.ResolveContentTypesResponse contentTypesAre(
+  Map<skir.TypeDefinitionId, skir.ContentTypeMeaning> meanings,
+) => skir.ResolveContentTypesResponse.createResolved(
+  types: [
+    for (final MapEntry(key: id, value: meaning) in meanings.entries)
+      skir.ResolvedContentType(id: id, meaning: meaning),
+  ],
+);

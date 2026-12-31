@@ -228,18 +228,7 @@ extension UsesOfBook on AuthoringDocument {
       name: title[0].toLowerCase() + title.substring(1),
       type: skir.TypeUse.createNamed(
         definition: reuse.used,
-        arguments: [
-          skir.TypeUse.createNamed(
-            definition: skir.TypeDefinitionId(
-              typeId: skir.TypeId.createContent(
-                resource: book,
-                key: skir.ContentKey.wrapDerived(reuse.inUse),
-              ),
-              revision: 1,
-            ),
-            arguments: const [],
-          ),
-        ],
+        arguments: [derivedType(book, reuse.inUse)],
       ),
     );
   }
@@ -257,6 +246,11 @@ extension UsesOfBook on AuthoringDocument {
           value,
         _ => null,
       };
+
+  /// Whether a use of [book] may leave the field [entry] open, so that what
+  /// [book] itself says counts there.
+  bool mayLeaveToBook(skir.ResourceId entry, {required skir.ResourceId book}) =>
+      _fieldsOfUses(book)[entry] == false;
 
   /// Which uses of the books [of] need a look once this has become [after],
   /// each with why. Without [of] that is asked for every book.
