@@ -280,7 +280,8 @@ val ContentTypeRoutesTest by testSuite {
                     books.book("city") {
                         imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
                         pages.sequencePage("story") {
-                            elements.use("north", gate, useOf(filled(width.id, intUse, Var.Value(5)))).id.toSkir() to (gate.id.toSkir() to width.id.value)
+                            elements.use("north", gate, useOf(filled(width.id, intUse, Var.Value(5)))).id.toSkir() to
+                                (gate.id.toSkir() to width.id.value)
                         }
                     }
                 }
@@ -400,5 +401,10 @@ private fun AuthoringRecord.written(
     value: DataValue,
 ): AuthoringRecord {
     val replaced = DataValue.RecordWrapper(payload).writeField(path, value).shouldBeInstanceOf<ValueReplacement.Replaced>()
-    return copy(fields = replaced.value.shouldBeInstanceOf<DataValue.RecordWrapper>().value.fields)
+    return copy(
+        fields =
+            replaced.value
+                .shouldBeInstanceOf<DataValue.RecordWrapper>()
+                .value.fields,
+    )
 }
