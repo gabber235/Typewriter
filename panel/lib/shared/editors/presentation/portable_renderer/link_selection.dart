@@ -71,7 +71,6 @@ Future<void> _chooseLink({
     ),
   );
   if (selected == null || !context.mounted) return;
-  final decision = await _resolveAuthoredLinkChoice(choice: selected);
   final reference = control.control.binding;
   final address = scope.diagnosticTarget(reference);
   await scope.operations.run(
@@ -81,29 +80,12 @@ Future<void> _chooseLink({
       value: scope.read(reference),
     ),
     operation: () => linkHost.connectLink(
-      plan: decision.plan,
-      target: decision.target,
-      counterpart: decision.counterpart,
+      plan: selected.plan,
+      target: selected.target,
+      counterpart: selected.counterpart!,
       context: scope.invocation,
     ),
   );
-}
-
-@freezed
-abstract class _AuthoredLinkDecision with _$AuthoredLinkDecision {
-  const factory _AuthoredLinkDecision({
-    required PortableLinkPlan plan,
-    required PortableLinkTargetChoice target,
-    required PortableLinkCounterpartRequest counterpart,
-  }) = __AuthoredLinkDecision;
-}
-
-enum _AuthoredLinkChoiceKind {
-  automatic,
-  existing,
-  append,
-  create,
-  unavailable,
 }
 
 @freezed
@@ -112,159 +94,145 @@ abstract class _AuthoredLinkChoice with _$AuthoredLinkChoice {
     required String id,
     required PortableLinkPlan plan,
     required PortableLinkTargetChoice target,
-    required _AuthoredLinkChoiceKind kind,
     required String label,
     required String typeLabel,
-    required String subtitle,
+
+    /// How the link is made, when that needs saying.
+    required List<String> details,
+
+    /// Everything the target lies in, or empty when its name says enough.
+    required List<String> place,
+
+    /// How the other end is written, or null when it cannot be linked.
+    required PortableLinkCounterpartRequest? counterpart,
     _AuthoredCollectionRow? row,
-    skir.LinkOccurrence? occurrence,
-    PortableNewCounterpartChoice? slot,
-    skir.ValueLocation? collection,
     String? disabledReason,
   }) = __AuthoredLinkChoice;
 }
 
-/// Every way to make the planned links. With [rows], a target needs its row
-/// there to be offered.
+/// Every target of the planned links by its name, once for each way to link it
+/// that a person can tell apart. With [rows], a target needs its row there to
+/// be offered.
 List<_AuthoredLinkChoice> _authoredLinkChoices({
-  required PortableLinkPlanResult plans,
+  required PortableLinkPlanReady plans,
   required PortablePresentationScope scope,
+  required PortableLinkHost host,
   required Map<skir.ResourceId, _AuthoredCollectionRow>? rows,
 }) {
-  if (plans case PortableLinkPlanUnavailable()) return const [];
-  final choices = <_AuthoredLinkChoice>[];
-  for (final planned in (plans as PortableLinkPlanReady).plans) {
-    final planId = [
-      planned.relation.id.value,
-      planned.source.id.endpoint.value,
-      planned.source.id.location.resource.value,
-      _pathLabel(planned.source.id.location.path),
-    ].join(":");
-    for (final target in planned.targets) {
-      // With every target in every choice, comparing or printing the choices
-      // grows with the square of how many there are.
-      final plan = planned.copyWith(targets: [target]);
-      final row = rows?[target.resource];
-      if (rows != null && row == null) continue;
-      final host = scope.host;
-      final projectionHost = switch (host) {
-        final PortableCollectionProjectionHost value => value,
-        _ => null,
-      };
-      final resource = projectionHost?.projectResource(
-        target.resource,
-        context: scope.invocation,
+  final projectionHost = switch (scope.host) {
+    final PortableCollectionProjectionHost value => value,
+    _ => null,
+  };
+  PortableResourceProjection? projected(skir.ResourceId resource) =>
+      projectionHost?.projectResource(resource, context: scope.invocation);
+  String nameOf(skir.ResourceId resource) =>
+      projected(resource)?.appearance.name ?? resource.value;
+
+  final offered = [
+    for (final plan in plans.plans)
+      for (final target in plan.targets)
+        if (rows == null || rows.containsKey(target.resource))
+          (
+            // With every target in every choice, comparing or printing the
+            // choices grows with the square of how many there are.
+            plan: plan.copyWith(targets: [target]),
+            target: target,
+            name: rows?[target.resource]?.label ?? nameOf(target.resource),
+          ),
+  ];
+  final byName = offered
+      .groupListsBy((it) => it.name)
+      .map(
+        (name, those) =>
+            MapEntry(name, {for (final it in those) it.target.resource}.length),
       );
-      final inlet = switch (target.inlet) {
-        final inlet? => projectionHost?.projectResource(
-          inlet,
-          context: scope.invocation,
+
+  final choices = <_AuthoredLinkChoice>[];
+  for (final (:plan, :target, :name) in offered) {
+    final inlet = target.inlet;
+    final place = byName[name]! > 1
+        ? host.placeOf(target.resource)
+        : const <String>[];
+    final configuration = projected(target.resource)?.configuration;
+    final base = _AuthoredLinkChoice(
+      id: [
+        plan.relation.id.value,
+        plan.source.id.endpoint.value,
+        plan.source.id.location.resource.value,
+        _pathKey(plan.source.id.location.path),
+        target.resource.value,
+        inlet?.value ?? "",
+      ].join(":"),
+      plan: plan,
+      target: target,
+      label: [name, if (inlet != null) nameOf(inlet)].join(", "),
+      typeLabel: configuration == null
+          ? ""
+          : scope.catalog?.typeSelectionName(configuration) ?? "",
+      details: [if (inlet != null) "Goes in through ${nameOf(inlet)}"],
+      place: place,
+      counterpart: null,
+      row: rows?[target.resource],
+      disabledReason:
+          target.disabledReason ?? "There is no place in it for this link",
+    );
+    final ways = target.disabledReason == null
+        ? plan.waysTo(target)
+        : const <PortableLinkCounterpartRequest>[];
+    if (ways.isEmpty) choices.add(base);
+    for (final way in ways) {
+      choices.add(
+        base.copyWith(
+          id: "${base.id}:${_wayKey(way)}",
+          details: [
+            ?_wayText(way, plan, nameOf, only: ways.length == 1),
+            ...base.details,
+          ],
+          counterpart: way,
+          disabledReason:
+              way is PortableCreatedCounterpart && !host.canPrepareCounterpart
+              ? "This needs a connection to the Realm"
+              : null,
         ),
-        null => null,
-      };
-      final label = [
-        row?.label ?? resource?.appearance.name ?? target.resource.value,
-        ?inlet?.appearance.name,
-      ].join(", ");
-      final typeLabel = resource == null
-          ? "Resource"
-          : scope.catalog?.typeSelectionName(resource.configuration) ??
-                "Resource";
-      if (target.automaticCounterpart) {
-        choices.add(
-          _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:${target.inlet?.value ?? ""}:automatic",
-            plan: plan,
-            target: target,
-            kind: _AuthoredLinkChoiceKind.automatic,
-            label: label,
-            typeLabel: typeLabel,
-            subtitle: switch (inlet) {
-              final inlet? => "Goes in through ${inlet.appearance.name}",
-              null => "Use the declared counterpart",
-            },
-            row: row,
-          ),
-        );
-      }
-      for (final occurrence in target.existing) {
-        final path = _pathLabel(occurrence.id.location.path);
-        choices.add(
-          _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:existing:$path",
-            plan: plan,
-            target: target,
-            kind: _AuthoredLinkChoiceKind.existing,
-            label: label,
-            typeLabel: typeLabel,
-            subtitle: "Use $path",
-            row: row,
-            occurrence: occurrence,
-          ),
-        );
-      }
-      for (final collection in target.collections) {
-        final path = _pathLabel(collection.path);
-        choices.add(
-          _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:append:$path",
-            plan: plan,
-            target: target,
-            kind: _AuthoredLinkChoiceKind.append,
-            label: label,
-            typeLabel: typeLabel,
-            subtitle: "Add counterpart to $path",
-            row: row,
-            collection: collection,
-          ),
-        );
-      }
-      for (final slot in target.creatable) {
-        final path = _pathLabel(slot.containing.path);
-        choices.add(
-          _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:new:$path",
-            plan: plan,
-            target: target,
-            kind: _AuthoredLinkChoiceKind.create,
-            label: label,
-            typeLabel: typeLabel,
-            subtitle: "Create counterpart in $path",
-            row: row,
-            slot: slot,
-            disabledReason:
-                scope.host is! PortableLinkHost ||
-                    !(scope.host! as PortableLinkHost).canPrepareCounterpart
-                ? "Creation preparation is unavailable"
-                : null,
-          ),
-        );
-      }
-      if (!target.automaticCounterpart &&
-          target.existing.isEmpty &&
-          target.creatable.isEmpty &&
-          target.collections.isEmpty) {
-        choices.add(
-          _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:unavailable",
-            plan: plan,
-            target: target,
-            kind: _AuthoredLinkChoiceKind.unavailable,
-            label: label,
-            typeLabel: typeLabel,
-            subtitle:
-                target.disabledReason ??
-                "Choose or create a counterpart location first",
-            row: row,
-            disabledReason:
-                target.disabledReason ?? "No counterpart location is available",
-          ),
-        );
-      }
+      );
     }
   }
   return choices;
 }
+
+/// Says what linking in this [way] does, or null when it is the [only] one and
+/// changes nothing else.
+String? _wayText(
+  PortableLinkCounterpartRequest way,
+  PortableLinkPlan plan,
+  String Function(skir.ResourceId resource) nameOf, {
+  required bool only,
+}) => switch (way) {
+  PortableAutomaticCounterpart() => null,
+  PortableExistingCounterpart(:final occurrence)
+      when !plan.isFree(occurrence) =>
+    [
+      "Replaces its link to ${nameOf(occurrence.target.resource)}",
+      if (!only) "in its ${occurrence.id.location.path.said}",
+    ].join(" "),
+  _ when only => null,
+  PortableExistingCounterpart(:final occurrence) =>
+    "Goes in its ${occurrence.id.location.path.said}",
+  PortableCollectionCounterpart(:final containing) =>
+    "Goes in its ${containing.path.said}",
+  PortableCreatedCounterpart(:final slot) =>
+    "Starts a new ${slot.containing.path.said}",
+};
+
+String _wayKey(PortableLinkCounterpartRequest way) => switch (way) {
+  PortableAutomaticCounterpart() => "automatic",
+  PortableExistingCounterpart(:final occurrence) =>
+    "existing:${_pathKey(occurrence.id.location.path)}",
+  PortableCollectionCounterpart(:final containing) =>
+    "append:${_pathKey(containing.path)}",
+  PortableCreatedCounterpart(:final slot) =>
+    "new:${_pathKey(slot.containing.path)}",
+};
 
 Widget _buildAuthoredLinkChoiceResult(
   SearchResultRowContext row, {
@@ -277,26 +245,17 @@ Widget _buildAuthoredLinkChoiceResult(
   final choice = payload;
   return Builder(
     builder: (context) {
-      final kind = switch (choice.kind) {
-        _AuthoredLinkChoiceKind.automatic => "automatic",
-        _AuthoredLinkChoiceKind.existing => "existing",
-        _AuthoredLinkChoiceKind.append => "append",
-        _AuthoredLinkChoiceKind.create => "create",
-        _AuthoredLinkChoiceKind.unavailable => "unavailable",
-      };
-      final footer = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space1,
-        children: [
-          SearchResultDescription(
-            description: "${choice.typeLabel}. ${choice.subtitle}",
-          ),
-          if (choice.disabledReason case final reason?
-              when reason != choice.subtitle)
-            SearchResultDescription(description: reason),
-        ],
-      );
+      final described = [
+        ...choice.details,
+        if (choice.place.isNotEmpty) "In ${choice.place.join(" › ")}",
+        ?choice.disabledReason,
+      ];
+      final footer = described.isEmpty
+          ? null
+          : SearchResultDescription(
+              description: described.join(". "),
+              maxLines: null,
+            );
       Widget fallback(skir.ResourceAppearance? appearance, String? problem) =>
           SearchResultRow(
             row: row,
@@ -304,15 +263,9 @@ Widget _buildAuthoredLinkChoiceResult(
             title: appearance?.name ?? choice.label,
             accent: appearance?.accentColor,
             leading: appearance == null
-                ? Icon(switch (choice.kind) {
-                    _AuthoredLinkChoiceKind.automatic => Icons.link,
-                    _AuthoredLinkChoiceKind.existing => Icons.link_outlined,
-                    _AuthoredLinkChoiceKind.append ||
-                    _AuthoredLinkChoiceKind.create => Icons.add_link,
-                    _AuthoredLinkChoiceKind.unavailable => Icons.link_off,
-                  })
+                ? Icon(choice.counterpart == null ? Icons.link_off : Icons.link)
                 : ResourceIcon(icon: appearance.icon),
-            kindLabel: kind,
+            kindLabel: choice.typeLabel,
             footer: footer,
             body: problem == null ? null : Text(problem),
           );
@@ -326,20 +279,25 @@ Widget _buildAuthoredLinkChoiceResult(
         scope: targetScope,
         row: row,
         density: SearchResultDensity.row,
-        kindLabel: kind,
+        kindLabel: choice.typeLabel,
         footer: footer,
       );
-      // Rows of one target differ only by where the counterpart goes, so
-      // each row is announced by its target and that choice.
+      // Rows of one target differ only by how it is linked, so each row is
+      // announced by its target and that way.
       return Semantics(
         container: true,
-        label: "${choice.label}: ${choice.subtitle}",
+        label:
+            "${choice.label}: ${[...described, choice.typeLabel].join(". ")}",
         enabled: choice.disabledReason == null,
         child: _ResourceReferenceAppearance(
           resource: choice.target.resource,
           scope: choice.row?.scope ?? scope,
           role: skir.PresentationRole.referencePickerResult,
-          render: render,
+          // What is published about where it lies is not enough to tell two of
+          // one name apart, and would repeat part of the whole place.
+          render: choice.place.isEmpty
+              ? render
+              : (_, _, appearance) => fallback(appearance, null),
           fallback: fallback,
         ),
       );
@@ -347,55 +305,15 @@ Widget _buildAuthoredLinkChoiceResult(
   );
 }
 
-Future<_AuthoredLinkDecision> _resolveAuthoredLinkChoice({
-  required _AuthoredLinkChoice choice,
-}) async {
-  switch (choice.kind) {
-    case _AuthoredLinkChoiceKind.automatic:
-      return _AuthoredLinkDecision(
-        plan: choice.plan,
-        target: choice.target,
-        counterpart: const PortableAutomaticCounterpart(),
-      );
-    case _AuthoredLinkChoiceKind.existing:
-      return _AuthoredLinkDecision(
-        plan: choice.plan,
-        target: choice.target,
-        counterpart: PortableExistingCounterpart(choice.occurrence!),
-      );
-    case _AuthoredLinkChoiceKind.append:
-      return _AuthoredLinkDecision(
-        plan: choice.plan,
-        target: choice.target,
-        counterpart: PortableCollectionCounterpart(choice.collection!),
-      );
-    case _AuthoredLinkChoiceKind.create:
-      final slot = choice.slot;
-      if (slot == null) {
-        throw StateError("Creation preparation is unavailable");
-      }
-      return _AuthoredLinkDecision(
-        plan: choice.plan,
-        target: choice.target,
-        counterpart: PortableCreatedCounterpart(slot),
-      );
-    case _AuthoredLinkChoiceKind.unavailable:
-      throw StateError("No counterpart location is available");
-  }
-}
-
-String _pathLabel(skir.ValuePath path) {
-  if (path.segments.isEmpty) return "resource root";
-  return path.segments
-      .map((segment) {
-        return switch (segment) {
-          skir.PathSegment_fieldWrapper(:final value) => value.name,
-          skir.PathSegment_itemWrapper(:final value) =>
-            "item ${value.id.value}",
-          final value when value == skir.PathSegment.mapKey => "key",
-          final value when value == skir.PathSegment.mapValue => "value",
-          _ => "unknown",
-        };
-      })
-      .join(" / ");
-}
+/// Tells [path] apart from every other, for an ID nobody reads.
+String _pathKey(skir.ValuePath path) => path.segments
+    .map(
+      (segment) => switch (segment) {
+        skir.PathSegment_fieldWrapper(:final value) => value.name,
+        skir.PathSegment_itemWrapper(:final value) => "#${value.id.value}",
+        final value when value == skir.PathSegment.mapKey => "key",
+        final value when value == skir.PathSegment.mapValue => "value",
+        _ => "unknown",
+      },
+    )
+    .join("/");

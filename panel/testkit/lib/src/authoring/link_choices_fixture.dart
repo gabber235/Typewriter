@@ -181,6 +181,44 @@ final class LinkChoicesFixture {
   final skir.NamedTypeUse wrapperUse;
   final skir.TypeSelection wrapperSelection;
 
+  /// How the link at [from], which is [source] unless given, can be made to
+  /// [target].
+  ({PortableLinkPlan plan, PortableLinkTargetChoice target}) planned(
+    skir.ResourceId target, {
+    skir.ValueLocation? from,
+  }) {
+    final plan = (draft.linkPlans(
+      catalog: catalog,
+      source: from ?? source,
+      among: [target],
+    ) as PortableLinkPlanReady).plans.single;
+    return (plan: plan, target: plan.targets.single);
+  }
+
+  /// Links one more node to [existingTarget], in its list or its only place.
+  void linkToExistingTarget() {
+    final other = skir.ResourceId(
+      value: "resource:linked-${draft.links.length}",
+    );
+    draft.create(other, draft.resource(source.resource)!);
+    final (:plan, :target) = planned(
+      existingTarget,
+      from: skir.ValueLocation(resource: other, path: source.path),
+    );
+    final list = target.collections.singleOrNull;
+    draft.applyResolvedReference(
+      draft.resolveReference(
+        catalog: catalog,
+        plan: plan,
+        target: target,
+        collection: list,
+        counterpart: list == null
+            ? skir.CounterpartChoice.wrapExisting(target.existing.single)
+            : null,
+      ),
+    );
+  }
+
   /// The resources the links in [resource]'s `wrapper.back` lead to.
   List<skir.ResourceId?> backLinks(
     AuthoringDocument document,

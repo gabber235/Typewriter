@@ -42,6 +42,11 @@ sealed class ReferenceChoice with _$ReferenceChoice {
   ) = NewEmbeddedCounterpart;
 }
 
+/// Why a link whose targets follow from an open choice has none yet.
+const _kindFirst =
+    "What fits here depends on a kind that is not chosen yet. Choose that kind "
+    "first.";
+
 /// Plans links from this view and the catalog relation contract. Plans are
 /// observations of the current draft, so callers must resolve them again within
 /// edit preparation after any asynchronous counterpart creation.
@@ -54,17 +59,19 @@ extension ReferencePlanning on PortableAuthoringView {
   }) {
     final sourceRecord = resource(source.resource);
     if (sourceRecord == null) {
-      return const PortableLinkPlanUnavailable("The source resource is absent");
+      return const PortableLinkPlanUnavailable(
+        "What this link belongs to was deleted.",
+      );
     }
     final current = switch (sourceRecord.readAt(source.path)) {
       PortablePathValue(value: final value) => value.authoredLink,
       PortablePathUnavailable() => null,
     };
     final reference = catalog.referenceTypeAt(sourceRecord, source.path);
-    if (reference == null ||
-        current != null && current.endpoint != reference.endpoint) {
+    if (reference == null) return const PortableLinkPlanUnavailable(_kindFirst);
+    if (current != null && current.endpoint != reference.endpoint) {
       return const PortableLinkPlanUnavailable(
-        "The link endpoint is unavailable at this location",
+        "The link here no longer fits this field. Remove it first.",
       );
     }
     final relation = catalog.snapshot.relations
@@ -76,7 +83,7 @@ extension ReferencePlanning on PortableAuthoringView {
         .singleOrNull;
     if (relation == null) {
       return const PortableLinkPlanUnavailable(
-        "The link relation is unavailable",
+        "Nothing in this Realm can be linked here.",
       );
     }
     final sourceEndpoint = relation.first.id == reference.endpoint
@@ -86,11 +93,15 @@ extension ReferencePlanning on PortableAuthoringView {
       sourceEndpoint.resource,
       sourceRecord.configuration,
     );
-    if (sourceMatch == null ||
-        catalog.fits(sourceRecord.configuration, sourceMatch) !=
-            ResourceFit.yes) {
-      return const PortableLinkPlanUnavailable(
-        "The relation endpoint does not accept this resource type",
+    final sourceFit = sourceMatch == null
+        ? ResourceFit.undecided
+        : catalog.fits(sourceRecord.configuration, sourceMatch);
+    if (sourceFit != ResourceFit.yes) {
+      return PortableLinkPlanUnavailable(
+        sourceFit == ResourceFit.undecided
+            ? _kindFirst
+            : "This link does not work inside "
+                  "${catalog.typeDefinitionName(sourceRecord.configuration.definition)}.",
       );
     }
     final opposite = relation.first.id == reference.endpoint
@@ -220,7 +231,7 @@ extension ReferencePlanning on PortableAuthoringView {
                   existing.isEmpty &&
                   compatibleCollections.isEmpty &&
                   creatable.isEmpty
-              ? "Select a form at ${unfinishedForms.first.segments.map((segment) => segment is skir.PathSegment_fieldWrapper ? segment.value.name : "item").join(" / ")} to expose its counterpart"
+              ? "Choose a kind for its ${unfinishedForms.first.said} first"
               : (oppositeBindings.isNotEmpty ||
                         locations.isNotEmpty ||
                         collections.isNotEmpty) &&
@@ -228,8 +239,8 @@ extension ReferencePlanning on PortableAuthoringView {
                     compatibleLocations.isEmpty &&
                     compatibleCollections.isEmpty
               ? (oppositeBindings.any((binding) => !binding.isAvailable)
-                    ? "The opposite endpoint type is unavailable"
-                    : "The opposite endpoint does not accept this resource type")
+                    ? "Choose its kind first"
+                    : "It takes no link from here")
               : null,
           existing: List.unmodifiable(existing),
           creatable: List.unmodifiable(_distinctNewChoices(creatable)),

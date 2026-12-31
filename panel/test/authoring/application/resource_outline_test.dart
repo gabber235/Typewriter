@@ -80,6 +80,16 @@ void main() {
     "End",
   ]);
 
+  test("the place of a page is its book and the chapters above it", () {
+    final document = pages(["Act 1.Harbour/Quay", "Coins"]);
+    List<String> placeOf(String page) =>
+        document.placeOf(skir.ResourceId(value: "page:$page"));
+
+    expect(placeOf("Quay"), ["Atlas", "Act 1", "Harbour"]);
+    expect(placeOf("Coins"), ["Atlas"]);
+    expect(document.placeOf(atlas.bookId), isEmpty);
+  });
+
   test("folders stand where their first page stands in the book", () {
     expect(tree(story, atlas), """
 Start
