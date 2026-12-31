@@ -89,6 +89,14 @@ class ReplayPosition extends ChangeNotifier implements ValueListenable<double> {
     notifyListeners();
   }
 
+  /// Rests where it is, also when it was on its way to another event.
+  void stay() {
+    if (_ended) return;
+    _plays = _held = false;
+    _rest(reached.toDouble());
+    notifyListeners();
+  }
+
   /// Goes [by] events on, or back below zero, from where it is on its way to.
   void stepBy(int by) {
     final from = _goal ?? _value;

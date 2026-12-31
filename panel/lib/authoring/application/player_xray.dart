@@ -216,9 +216,8 @@ abstract class XRayMemory with _$XRayMemory {
 
 /// What the game tells of [player] while the X-ray is on.
 ///
-/// The engine records what it did and why (`ReadEvidence`) and knows what is so
-/// now, but nobody may read either yet, as no part gives the right to. Until
-/// then it tells nothing.
+/// The engine records what it did and why (`ReadEvidence`), and who may edit the
+/// realm may read that. This does not read it yet, so it tells nothing.
 @riverpod
 PlayerXRay? playerXRay(
   Ref ref,

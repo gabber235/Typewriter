@@ -175,6 +175,26 @@ void main() {
     expect(position.value, 2);
   });
 
+  testWidgets("it can stay where it is, also on its way and while it plays", (
+    tester,
+  ) async {
+    final position = ReplayPosition(5)..play(wait: 0);
+    addTearDown(position.end);
+    position.goTo(3);
+    while (position.reached == 0) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    final here = position.reached;
+
+    position
+      ..play()
+      ..stay();
+    await tester.pumpAndSettle();
+    expect(position.value, here);
+    expect(position.plays, isFalse);
+    expect(position.passesBy, isFalse);
+  });
+
   testWidgets("playing goes through every event, stops at the last, and starts "
       "over from there", (tester) async {
     final position = ReplayPosition(3);

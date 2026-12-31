@@ -1274,6 +1274,159 @@ void main() {
     });
   });
 
+  group("a replay in motion", () {
+    final other = ExampleRealm.document.relations.ownerOf(
+      _named("pay_reward"),
+    )!;
+    final third = _named("Rounds of the watch");
+
+    /// Goes from the first page to another one and back.
+    XRayPath thereAndBack() {
+      final path = joined();
+      return path.copyWith(
+        moments: [
+          path.moments.first,
+          XRayMoment(
+            id: "there",
+            entry: _named("pay_reward"),
+            causes: const {"1"},
+            at: began.add(const Duration(seconds: 1)),
+          ),
+          XRayMoment(
+            id: "back",
+            entry: _named("welcome"),
+            causes: const {"there"},
+            at: began.add(const Duration(seconds: 2)),
+          ),
+        ],
+      );
+    }
+
+    Future<(PanelDriver, ReplayPosition)> replaying(WidgetTester tester) async {
+      final path = thereAndBack();
+      final panel = await openPage(tester, xray: PlayerXRay(paths: [path]));
+      final replaying = xRayReplayingProvider(_scope);
+      panel.container.read(replaying.notifier).open(path.trigger, still: false);
+      return (panel, panel.container.read(replaying)!.position);
+    }
+
+    skir.ResourceId? open(PanelDriver panel) =>
+        panel.container.read(routedResourceProvider(_scope));
+
+    /// Goes on in small steps until the light is at the second event.
+    Future<void> untilSecond(WidgetTester tester, ReplayPosition at) async {
+      while (at.reached == 0) {
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(at.reached, 1);
+    }
+
+    testWidgets("lets a person keep the page they open, until they go on with "
+        "it", (tester) async {
+      final (panel, position) = await replaying(tester);
+      expect(position.plays, isTrue);
+
+      await panel.openSurface(third);
+      await tester.pump(const Duration(seconds: 5));
+      await panel.settle();
+      expect(open(panel), third);
+      expect(position.plays, isFalse);
+      expect(position.reached, 0);
+
+      position.stepBy(1);
+      await panel.settle();
+      expect(open(panel), other);
+    });
+
+    testWidgets("plays on from page to page by itself", (tester) async {
+      final (panel, position) = await replaying(tester);
+      final seen = <skir.ResourceId?>[open(panel)];
+      while (position.plays) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (open(panel) != seen.last) seen.add(open(panel));
+      }
+      await panel.settle();
+      expect(seen, [_page, other, _page]);
+      expect(position.reached, 2);
+    });
+
+    testWidgets("lets a person go to a page while the light is on its way", (
+      tester,
+    ) async {
+      final (panel, position) = await replaying(tester);
+      position.stepBy(1);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(position.reached, 0);
+
+      await panel.openSurface(third);
+      expect(open(panel), third);
+    });
+
+    for (final (place, route) in [
+      (
+        "the home of the realm",
+        const RealmRouteTree().surface(_scope, const SurfaceTarget.home()),
+      ),
+      (
+        "the organization",
+        OrganizationRoute(
+          organizationId: acme.organizationId.id,
+          children: const [ServicesRoute()],
+        ),
+      ),
+    ]) {
+      testWidgets("stops when a person goes to $place", (tester) async {
+        final (panel, position) = await replaying(tester);
+        await panel.container.read(appRouterProvider).navigate(route);
+        await tester.pump(const Duration(milliseconds: 500));
+        final there = open(panel);
+        expect(there, isNot(anyOf(_page, other)));
+
+        for (var frame = 0; frame < 50; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(open(panel), there);
+        expect(find.byType(AuthoredGraphItem), findsNothing);
+        expect(position.plays, isFalse);
+        expect(position.reached, 0);
+      });
+    }
+
+    testWidgets("opens the page of an event it was only passing when a person "
+        "stops there", (tester) async {
+      final (panel, position) = await replaying(tester);
+      position.stepBy(1);
+      await tester.pump(const Duration(milliseconds: 100));
+      position.stepBy(1);
+      await untilSecond(tester, position);
+      expect(open(panel), _page);
+
+      position.stepBy(-1);
+      await panel.settle();
+      expect(position.reached, 1);
+      expect(open(panel), other);
+    });
+
+    testWidgets("opens the page of an event at which a finger catches it", (
+      tester,
+    ) async {
+      final (panel, position) = await replaying(tester);
+      position
+        ..dragBy(0.3)
+        ..letGo(10);
+      await untilSecond(tester, position);
+      expect(open(panel), _page);
+
+      position.dragBy(0.01);
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(position.reached, 1);
+      expect(open(panel), other);
+      position.letGo(0);
+      await panel.settle();
+    });
+  });
+
   testWidgets("the formulas of an entry know what they gave the followed "
       "player, and those of an entry that did not run know nothing", (
     tester,

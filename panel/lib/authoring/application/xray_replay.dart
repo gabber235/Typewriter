@@ -228,7 +228,8 @@ class _ReplayLight implements GraphTrailMoves {
 
 /// The run that a person looks back at in a realm, or null without one.
 ///
-/// It opens the page of the event it is at. It ends when the run is cleared,
+/// It opens the page of the event it is at. A person who goes elsewhere stays
+/// there: it stops, until they go on with it. It ends when the run is cleared,
 /// when another player is chosen and when the X-ray goes off.
 @riverpod
 class XRayReplaying extends _$XRayReplaying {
@@ -241,9 +242,17 @@ class XRayReplaying extends _$XRayReplaying {
   static const _often = Duration(milliseconds: 60);
 
   ProviderSubscription<XRayMemory>? _memory;
+  ProviderSubscription<skir.ResourceId?>? _page;
   Timer? _opening;
   Timer? _following;
   ReplayPosition? _position;
+
+  /// The page it opened last. Any other one was opened by a person.
+  skir.ResourceId? _opened;
+
+  /// Whether the page of the event it is at did not open, as it was only on its
+  /// way over that.
+  var _passed = false;
 
   @override
   XRayReplay? build(AuthoringScope scope) {
@@ -282,6 +291,10 @@ class XRayReplaying extends _$XRayReplaying {
         case _:
       }
     });
+    // Also outside the realm, where nothing shows this any more.
+    _page = ref.container.listen(routedResourceProvider(scope), (_, page) {
+      if (page == null || page != _opened) _stay();
+    });
     final replay = XRayReplay.of(path, pageOf: relations.ownerOf, still: still);
     _position = replay.position..addListener(_moved);
     state = replay;
@@ -305,18 +318,35 @@ class XRayReplaying extends _$XRayReplaying {
     _opening?.cancel();
     _following?.cancel();
     _following = null;
+    _opened = null;
+    _passed = false;
     _memory?.close();
     _memory = null;
+    _page?.close();
+    _page = null;
     _position
       ?..removeListener(_moved)
       ..end();
     _position = null;
   }
 
+  /// Leaves a person on the page they went to.
+  void _stay() {
+    _opening?.cancel();
+    _following?.cancel();
+    _following = null;
+    _opened = null;
+    _passed = false;
+    final position = state!.position;
+    state = state!.copyWith(reached: position.reached);
+    position.stay();
+  }
+
   void _moved() {
     if (_following != null) return;
     final position = state!.position;
-    if (position.reached == state!.reached) return;
+    final stops = _passed && !position.passesBy;
+    if (position.reached == state!.reached && !stops) return;
     _follow();
     if (position.held || position.passesBy) {
       _following = Timer(_often, () {
@@ -333,22 +363,28 @@ class XRayReplaying extends _$XRayReplaying {
 
   void _showPage() {
     _opening?.cancel();
+    _passed = state!.position.passesBy;
     final page = state!.now.page;
-    if (state!.position.passesBy ||
+    if (_passed ||
         page == null ||
         ref.read(routedResourceProvider(scope)) == page) {
       return;
     }
-    void go() => unawaited(
-      ref
-          .read(realmSurfaceNavigationProvider)
-          .open(
-            scope,
-            page,
-            selects: false,
-            isCurrent: () => ref.mounted && state?.now.page == page,
-          ),
-    );
+    void go() {
+      _opened = page;
+      unawaited(
+        ref
+            .read(realmSurfaceNavigationProvider)
+            .open(
+              scope,
+              page,
+              selects: false,
+              isCurrent: () =>
+                  ref.mounted && _opened == page && state?.now.page == page,
+            ),
+      );
+    }
+
     state!.position.held ? _opening = Timer(_calm, go) : go();
   }
 }
