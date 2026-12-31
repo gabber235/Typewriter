@@ -73,6 +73,7 @@ abstract final class ExampleRealm {
     state: exampleRealmState,
     starts: exampleRealmStarts,
     answers: exampleRealmAnswers,
+    sources: exampleRealmSources,
   );
 
   /// The [shipped] definitions and those of the conformance extension, whose
@@ -82,6 +83,7 @@ abstract final class ExampleRealm {
     state: exampleRealmConformanceState,
     starts: exampleRealmConformanceStarts,
     answers: exampleRealmConformanceAnswers,
+    sources: exampleRealmConformanceSources,
   );
 
   /// A harbour town someone is building: a little of everything.
@@ -125,6 +127,7 @@ final class ExampleDefinitions {
     required this._state,
     required this._starts,
     required this._answers,
+    required this._sources,
   }) : catalog = CheckedEditorCatalog(
          skir.EditorCatalog.serializer.fromBytes(_embedded(catalog)),
        );
@@ -132,6 +135,7 @@ final class ExampleDefinitions {
   final String _state;
   final String _starts;
   final String _answers;
+  final String _sources;
 
   /// Everything the engine and its extensions publish.
   final CheckedEditorCatalog catalog;
@@ -155,6 +159,12 @@ final class ExampleDefinitions {
   late final RealmAnswers answers = RealmAnswers.fromJson(
     utf8.decode(_embedded(_answers)),
     content.document,
+  );
+
+  /// The module that declares each part of the [catalog].
+  late final CatalogSources sources = CatalogSources._(
+    jsonDecode(utf8.decode(_embedded(_sources))) as Map<String, Object?>,
+    catalog.snapshot,
   );
 
   /// The operations of the catalog, each offered where the Realm offers it.
@@ -252,4 +262,68 @@ final class ExampleDefinitions {
         ) ??
         skir.OperationAvailability.enabled;
   }
+}
+
+/// What brings a part of the catalog into a Realm.
+enum CatalogSourceKind { realm, engine, extension }
+
+/// One module that declares parts of a catalog, such as the engine core that
+/// every engine bundles.
+final class CatalogSource {
+  const CatalogSource({required this.id, required this.kind});
+
+  /// The id of its artifact, such as `typewritermc:basic`.
+  final String id;
+  final CatalogSourceKind kind;
+
+  /// The part of the [id] that names it among those of its maker.
+  String get name => id.split(":").last;
+
+  @override
+  String toString() => id;
+}
+
+/// The module that declares each type and presentation of a catalog, as the
+/// packed artifacts say it. The catalog itself only names the artifact a
+/// declaration arrived in, which for the engine core is the engine around it.
+final class CatalogSources {
+  factory CatalogSources._(
+    Map<String, Object?> json,
+    skir.EditorCatalog catalog,
+  ) {
+    final all = [
+      for (final source in (json["sources"]! as List).cast<Map>())
+        CatalogSource(
+          id: source["id"] as String,
+          kind: CatalogSourceKind.values.byName(source["kind"] as String),
+        ),
+    ];
+    Map<K, CatalogSource> declared<K>(Iterable<K> parts, String list) {
+      final indexes = (json[list]! as List).cast<int>();
+      if (indexes.length != parts.length) {
+        throw StateError(
+          "The sources name ${indexes.length} $list, but the catalog has "
+          "${parts.length}",
+        );
+      }
+      return {for (final (at, part) in parts.indexed) part: all[indexes[at]]};
+    }
+
+    return CatalogSources.__(
+      all,
+      declared(catalog.types.map((it) => it.definition.id), "types"),
+      declared(catalog.presentations.map((it) => it.id), "presentations"),
+    );
+  }
+
+  const CatalogSources.__(this.all, this._types, this._presentations);
+
+  final List<CatalogSource> all;
+  final Map<skir.TypeDefinitionId, CatalogSource> _types;
+  final Map<skir.PresentationId, CatalogSource> _presentations;
+
+  CatalogSource ofType(skir.TypeDefinitionId type) => _types[type]!;
+
+  CatalogSource ofPresentation(skir.PresentationId presentation) =>
+      _presentations[presentation]!;
 }
