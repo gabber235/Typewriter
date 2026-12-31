@@ -93,11 +93,7 @@ abstract class _CollectionEditorContinuation
   Widget renderInCollection(
     BuildContext context,
     Widget Function(_ScopedCollectionHeader, Widget) headerBuilder,
-  ) => Builder(
-    // The items of a collection share one node, whose key would clash beside
-    // that of another item.
-    builder: (context) => renderSafely(context, headerBuilder),
-  );
+  ) => renderSafely(context, headerBuilder);
 
   Widget renderSafely(
     BuildContext context,
@@ -448,10 +444,17 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
     if (owner == null) {
       throw const FormatException("The collection item address is unavailable");
     }
-    return PortablePresentationNodeRenderer(
+    final child = PortablePresentationNodeRenderer(
       node: authored ?? defaultChild(itemBindingId, "defaultItem"),
       scope: itemScope,
     ).prepareCollectionContinuation(owner: owner, sourceOwner: owner);
+    // The items of a collection, and the key and value of a map, share one
+    // node. Its key would clash where they stand beside each other.
+    return child.copyWith(
+      render: (context, headerBuilder) => Builder(
+        builder: (context) => child.renderSafely(context, headerBuilder),
+      ),
+    );
   }
 
   EditorSelection? selectTransparentBoundary(PortablePresentationScope scope) =>
