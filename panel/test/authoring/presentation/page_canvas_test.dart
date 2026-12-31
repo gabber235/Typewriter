@@ -546,8 +546,10 @@ void main() {
       );
       expect(find.text("Inside"), findsOneWidget);
 
-      final mouse = await mouseOn(panel, "regulars");
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.text("Regulars")));
       await tester.pump(const Duration(seconds: 1));
       await panel.settle();
       expect(find.text("Outside"), findsOneWidget);

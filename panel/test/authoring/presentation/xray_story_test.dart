@@ -21,8 +21,10 @@ void main() {
     XRayState? state,
     List<XRayPath> paths = const [],
     double width = 400,
+    AuthoringDocument? of,
   }) async {
-    final page = XRaySaid(content.document).on(
+    final document = of ?? content.document;
+    final page = XRaySaid(document).on(
       PageXRay(
         player: "Steve",
         states: {entry: ?state},
@@ -36,7 +38,7 @@ void main() {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: width),
             child: XRayStory(
-              document: content.document,
+              document: document,
               entry: entry,
               player: "Steve",
               state: page.states[entry],
@@ -106,6 +108,30 @@ void main() {
       expect(find.text(words), findsOneWidget, reason: words);
     }
     expect(find.byType(XRaySign), findsOneWidget);
+  });
+
+  testWidgets("its title is its own name, or its kind when it has none", (
+    tester,
+  ) async {
+    await point(tester, fish, paths: [path(fish)]);
+    expect(find.text("Fish of the day"), findsOneWidget);
+
+    final document = content.document;
+    final record = document.resource(fish)!;
+    final nameless = document.copyWith(
+      entries: {
+        ...document.entries,
+        fish: skir.AuthoringResource(
+          id: fish,
+          content:
+              (record.toMutable()
+                    ..fields = record.fields.where((it) => it.name != "name"))
+                  .toFrozen(),
+        ),
+      },
+    );
+    await point(tester, fish, paths: [path(fish)], of: nameless);
+    expect(find.text("Fish Stall"), findsOneWidget);
   });
 
   testWidgets("what led to it stands with what happened", (tester) async {
