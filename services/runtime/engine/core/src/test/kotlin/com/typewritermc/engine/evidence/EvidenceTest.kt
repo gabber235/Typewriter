@@ -769,7 +769,8 @@ val EvidenceTest by testSuite {
 
     test("every step of a chain names the entry it began at and the event that came to it, also behind another step") {
         val said = plainSource(Said::class)
-        EventHarness(said, Event_startHandler(), StepsReached { it.complete() }.handler, Permits(), held = setOf(player), workers = 1).use { events ->
+        val reached = StepsReached { it.complete() }.handler
+        EventHarness(said, Event_startHandler(), reached, Permits(), held = setOf(player), workers = 1).use { events ->
             events.publish(
                 FormulaPublication(
                     saidEntry("on hello", next = listOf("first")),

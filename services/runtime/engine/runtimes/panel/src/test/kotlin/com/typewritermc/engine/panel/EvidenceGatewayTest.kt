@@ -153,7 +153,11 @@ val EvidenceGatewayTest by testSuite {
         realm.game.runtime.emit(Said(realm.player.protagonist, "hello"))
         realm.sessions.store.settle()
 
-        realm.read(after = start).page().records.map { it.step } shouldContain EvidenceStep.FINISHED
+        realm
+            .read(after = start)
+            .page()
+            .records
+            .map { it.step } shouldContain EvidenceStep.FINISHED
         // The answer is the reason and nothing else, also about a player no engine holds.
         listOf(realm.player, realm.sessions.player()).forEach { player ->
             realm.read(tab = "closed", player = player) shouldBe refused(EvidenceRefusal.UNKNOWN_TAB)

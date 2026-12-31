@@ -57,7 +57,14 @@ internal val Context.seen: Long get() = get(Seen::class)?.change ?: 0
 
 /** What this carries apart from what began it, what it rolls from and has seen. Starts that carry the same are equal, whichever event each came from. */
 internal val Context.carried: Any
-    get() = listOf(all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed || it is ChainRoot || it is Seen }, outputs, filled)
+    get() =
+        listOf(
+            all.filterNotTo(linkedSetOf<Any>()) {
+                it is OccurrenceId || it is ChainSeed || it is ChainRoot || it is Seen
+            },
+            outputs,
+            filled,
+        )
 
 /** The class of the value this event says has changed, or null for an event of another kind. */
 internal val Event.declaration: String?

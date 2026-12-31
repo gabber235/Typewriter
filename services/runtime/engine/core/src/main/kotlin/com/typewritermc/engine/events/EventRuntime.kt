@@ -821,7 +821,11 @@ class EventRuntime(
     ) = evidence.occurrence(evidence.nextId(action), subjectOf(event), event.called(lineage.publication, about, root), lineage.causes)
 
     private fun received(delivery: Delivery) =
-        evidence.occurrence(delivery.occurrence, delivery.subject, delivery.event.called(delivery.publication, root = delivery.brought?.get(ChainRoot::class)))
+        evidence.occurrence(
+            delivery.occurrence,
+            delivery.subject,
+            delivery.event.called(delivery.publication, root = delivery.brought?.get(ChainRoot::class)),
+        )
 
     /** What this is called. It is [about] an entry that a changed value belongs to, and [root] began the chain it is a step of. */
     private fun Event.called(
@@ -829,13 +833,13 @@ class EventRuntime(
         about: ResourceId? = null,
         root: ChainRoot? = null,
     ) = OccurrenceName(
-            event = this::class.java.name,
-            entry = (this as? TriggeredEvent<*>)?.resource?.resource ?: about,
-            publication = publication ?: content.publication,
-            declaration = declaration,
-            root = root,
-            silent = declaration == NewestEvidence.DECLARATION,
-        )
+        event = this::class.java.name,
+        entry = (this as? TriggeredEvent<*>)?.resource?.resource ?: about,
+        publication = publication ?: content.publication,
+        declaration = declaration,
+        root = root,
+        silent = declaration == NewestEvidence.DECLARATION,
+    )
 
     /** What the rules run with now for [event], or null when the publication of [lineage] is not the applied one. */
     private fun handling(
@@ -1370,7 +1374,15 @@ class EventRuntime(
                 }
             thoseThatRun(
                 here.starts(),
-            ).forEach { start(it.event, it.context, started, raised(it.event, started, root = it.context.get(ChainRoot::class)), it.key(causedBy, started)) }
+            ).forEach {
+                start(
+                    it.event,
+                    it.context,
+                    started,
+                    raised(it.event, started, root = it.context.get(ChainRoot::class)),
+                    it.key(causedBy, started),
+                )
+            }
             elsewhere.starts().forEach { step ->
                 val raised = raised(step.event, started, root = step.context.get(ChainRoot::class))
                 chains.start(lineage.here, nameOf(step.event), step.key(causedBy, started), evidence = raised) {
