@@ -1,8 +1,8 @@
 //! What each test of a run did and how long it took, in one shape for Gradle's JUnit XML and
 //! Flutter's JSON report, with every test named the way the short list names it ([`TestId`]).
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Result};
@@ -31,12 +31,22 @@ pub struct Broken {
     pub own_check: bool,
 }
 
-/// The Gradle tests whose reports were written since `since`.
-pub fn kotlin(ctx: &Context, since: SystemTime) -> Result<Vec<Ran>> {
+/// The Gradle tests whose reports were written since `since`, and those of the tasks `unchanged` names
+/// (`:realm:testGroup1`), whose reports are older.
+pub fn kotlin(ctx: &Context, since: SystemTime, unchanged: &[&str]) -> Result<Vec<Ran>> {
     let services = ctx.root.join("services");
     let projects = Projects::load(ctx)?;
+    let mut reports: BTreeSet<PathBuf> = junit::reports(&services, since)?.into_iter().collect();
+    for task in unchanged {
+        if let Some((project, task)) = task.rsplit_once(':')
+            && let Some(folder) = projects.folder(project)
+        {
+            let results = services.join(folder).join("build/test-results").join(task);
+            reports.extend(junit::reports(&results, SystemTime::UNIX_EPOCH)?);
+        }
+    }
     let mut ran = Vec::new();
-    for report in junit::reports(&services, since)? {
+    for report in reports {
         let folder = folder_of(&services, &report)
             .with_context(|| format!("{} is in no Gradle project", report.display()))?;
         let project = projects.at(&folder)?;
@@ -265,7 +275,7 @@ mod tests {
              <failure message=\"Timed out\" type=\"kotlinx.coroutines.TimeoutCancellationException\"/></testcase>\
              </testsuite>",
         );
-        let ran = kotlin(&root.ctx, SystemTime::UNIX_EPOCH).unwrap();
+        let ran = kotlin(&root.ctx, SystemTime::UNIX_EPOCH, &[]).unwrap();
         assert_eq!(
             told(&ran),
             [

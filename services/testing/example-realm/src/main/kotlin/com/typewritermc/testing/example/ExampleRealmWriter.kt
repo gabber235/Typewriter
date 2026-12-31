@@ -29,7 +29,8 @@ import kotlin.io.path.writeText
  * Writes the example realm into the directory of the first argument, from the packed artifacts the second names, as a
  * path of the platform. `catalog.bin` and `state.bin` are as the panel receives them, `starts.bin` is how each type
  * starts, and `answers.json` what the Realm answered to a panel at work in the content: lists by the name of their
- * method, each holding pairs of an answer and the questions it was given to.
+ * method, each holding pairs of an answer and the questions it was given to. `sources.json` says which module declares
+ * each part of the catalog, see [CatalogSources].
  *
  * The same catalog types the contents of `large-state.bin`, `values-state.bin` and `troubled-state.bin`;
  * `troubled-review.bin` is why the last cannot be published. The files that start with `conformance` are the same of a
@@ -39,9 +40,14 @@ fun main(args: Array<String>) {
     val directory = Path.of(args[0]).createDirectories()
     val (artifacts, conformance) = args.drop(1).map { paths -> paths.split(File.pathSeparator).map(Path::of) }
     val shipped = exampleCatalog(artifacts)
+    val conforming = exampleCatalog(artifacts + conformance)
     runBlocking {
-        directory.write("", exampleRealm(shipped))
-        directory.write("conformance-", exampleRealm(exampleCatalog(artifacts + conformance), conformanceContent))
+        val realm = exampleRealm(shipped)
+        directory.write("", realm)
+        directory.writeSources("", catalogSources(artifacts, shipped, realm.saved.catalog))
+        val conformanceRealm = exampleRealm(conforming, conformanceContent)
+        directory.write("conformance-", conformanceRealm)
+        directory.writeSources("conformance-", catalogSources(artifacts + conformance, conforming, conformanceRealm.saved.catalog))
         directory.write("large-state.bin", savedContent(shipped, largeContent).state)
         directory.write("values-state.bin", everyValue(shipped).state)
         val troubled = troubledRealm(shipped)
@@ -59,6 +65,11 @@ private fun Path.write(
     resolve("${prefix}starts.bin").writeBytes(Serializers.list(PreparationDraft.serializer).toBytes(realm.starts).toByteArray())
     resolve("${prefix}answers.json").writeText(realm.answers.toJson())
 }
+
+private fun Path.writeSources(
+    prefix: String,
+    sources: CatalogSources,
+) = resolve("${prefix}sources.json").writeText(sources.toJson())
 
 private fun Path.write(
     name: String,

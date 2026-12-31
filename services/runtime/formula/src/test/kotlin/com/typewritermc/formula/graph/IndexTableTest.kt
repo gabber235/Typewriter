@@ -9,8 +9,6 @@ import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.read
 import com.typewritermc.testkit.search
-import de.infix.testBalloon.framework.core.TestConfig
-import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -19,8 +17,7 @@ import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import kotlin.random.Random
 
-// A test scope ends each test after a minute, which is too short for a busy machine that records what a test runs.
-val IndexTableTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+val IndexTableTest by testSuite {
     test("a reader of an index row reruns when a source row starts or stops filing under its key, also a key nothing filed under before") {
         val tables = TableBench()
         val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }

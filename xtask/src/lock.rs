@@ -550,30 +550,7 @@ pub(crate) fn still_wanted() -> Result<bool> {
 
 /// Total physical memory, rounded down to whole gigabytes; 8 when it cannot be read.
 fn total_memory_gb() -> usize {
-    let bytes = if cfg!(target_os = "macos") {
-        std::process::Command::new("sysctl")
-            .args(["-n", "hw.memsize"])
-            .output()
-            .ok()
-            .and_then(|output| String::from_utf8(output.stdout).ok())
-            .and_then(|text| text.trim().parse::<u64>().ok())
-    } else {
-        std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|text| {
-                text.lines()
-                    .find_map(|line| line.strip_prefix("MemTotal:"))
-                    .and_then(|rest| {
-                        rest.trim()
-                            .trim_end_matches("kB")
-                            .trim()
-                            .parse::<u64>()
-                            .ok()
-                    })
-                    .map(|kilobytes| kilobytes * 1024)
-            })
-    };
-    bytes.map_or(8, |bytes| (bytes >> 30) as usize)
+    Machine::now().map_or(8, |machine| (machine.total_mb / 1024) as usize)
 }
 
 #[cfg(test)]

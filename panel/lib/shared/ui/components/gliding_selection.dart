@@ -4,9 +4,13 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// another one takes over, the highlight glides there instead of blinking from
 /// one row to the next.
 class GlidingSelection extends StatefulWidget {
-  const GlidingSelection({required this.child, super.key});
+  const GlidingSelection({required this.child, this.ring, super.key});
 
   final Widget child;
+
+  /// Draws the focus ring on the highlight, so it glides along, for a list that
+  /// has the keyboard as a whole. Null leaves the ring to the rows.
+  final Color? ring;
 
   /// The highlight on what [context] stands on.
   static Color colorOf(BuildContext context) {
@@ -114,6 +118,7 @@ class _GlidingSelectionState extends State<GlidingSelection>
       glide: _glide,
       color: GlidingSelection.colorOf(context),
       radius: context.shapes.medium,
+      ring: widget.ring,
     ),
     child: _SelectionScope(state: this, child: widget.child),
   );
@@ -135,21 +140,32 @@ class _HighlightPainter extends CustomPainter {
     required this.glide,
     required this.color,
     required this.radius,
+    required this.ring,
   }) : super(repaint: glide);
 
   final Rect? Function() rect;
   final Animation<double> glide;
   final Color color;
   final double radius;
+  final Color? ring;
+
+  static const _ringWidth = 2.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = this.rect();
     if (rect == null) return;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-      Paint()..color = color,
-    );
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    canvas.drawRRect(shape, Paint()..color = color);
+    if (ring case final ring?) {
+      canvas.drawRRect(
+        shape.deflate(_ringWidth / 2),
+        Paint()
+          ..color = ring
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = _ringWidth,
+      );
+    }
   }
 
   // The mark may stand somewhere else.
