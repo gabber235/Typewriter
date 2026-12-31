@@ -25,9 +25,11 @@
   start them in the background, one at a time. Never stop another run, and never write a script that
   queues, retries or judges them.
 - Do not commit or edit while `ready` runs. Editing while it waits is fine.
-- GitHub repeats `ready` on a clean machine with the whole short list and adds the key journeys. The night
-  runs everything in full and finds the merge that broke a test. `cargo xtask test --night <date>/<n>`
-  repeats what it found.
+- GitHub checks only the title and the quick part of a pull request, in minutes, so `ready` is what tests
+  it before the merge. After a merge GitHub runs every part with the whole short list and the key journeys
+  on the newest `features/v1`, and reports a failure on Discord. Fix that before merging anything else.
+- The night runs everything in full and finds the merge that broke a test.
+  `cargo xtask test --night <date>/<n>` repeats what it found.
 - The night writes `harness/short-list.toml`. Only the maintainer changes `harness/test-rules.toml` and
   `harness/quarantine.toml`.
 
@@ -52,5 +54,5 @@
 ## Git
 
 - Name branches `<type>/<topic>`. The PR title becomes the squash commit.
-- Keep a PR in draft until `ready` passes, since marking it ready starts the journeys.
+- Keep a PR in draft until `ready` passes. Merge it once `gate` is green.
 - Pin sibling repositories by Git revision, never by local path. Infrastructure's pin follows `main`.

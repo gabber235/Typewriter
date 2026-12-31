@@ -20,10 +20,9 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
   final words = <Offset>[];
   Rect? last;
 
-  void add(Matrix4 at, RRect part, Rect? within) {
+  void addPoints(Matrix4 at, Iterable<Offset> points, Rect? within) {
     final corners = [
-      for (final point in _pointsOf(part))
-        MatrixUtils.transformPoint(at, point),
+      for (final point in points) MatrixUtils.transformPoint(at, point),
     ];
     if (corners.any((point) => !point.isFinite)) return;
     if (corners.every(shape.contains)) return;
@@ -45,6 +44,9 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
     }
     last = bounds;
   }
+
+  void add(Matrix4 at, RRect part, Rect? within) =>
+      addPoints(at, _pointsOf(part), within);
 
   void walk(RenderObject node, Matrix4 at, Rect? within) {
     if (node is RenderBox && !node.hasSize) return;
@@ -70,6 +72,16 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
         return;
       case RenderImage(:final size):
         add(at, RRect.fromRectXY(Offset.zero & size, 0, 0), within);
+      case RenderDecoratedBox(
+            decoration: ShapeDecoration(:final shape, :final color?),
+            :final configuration,
+          )
+          when color.a > 0.02 && !_isRoundBox(shape):
+        final outline = shape.getOuterPath(
+          Offset.zero & node.size,
+          textDirection: configuration.textDirection,
+        );
+        addPoints(at, _pointsAlong(outline), within);
       case RenderBox():
         if (groundOf(node) case (:final shape, :final color)?
             when color.a > 0.02) {
@@ -121,6 +133,24 @@ Rect? _narrowGap(Rect before, Rect next) {
 bool _isAround(Rect line, Rect whole) =>
     line.inflate(0.5).contains(whole.topLeft) &&
     line.inflate(0.5).contains(whole.bottomRight);
+
+/// Whether [groundOf] tells all there is to [shape].
+bool _isRoundBox(ShapeBorder shape) =>
+    shape is RoundedRectangleBorder ||
+    shape is CircleBorder ||
+    shape is StadiumBorder;
+
+Iterable<Offset> _pointsAlong(Path line) sync* {
+  for (final part in line.computeMetrics()) {
+    final steps = max(3, (part.length / 1.5).ceil());
+    for (var step = 0; step < steps; step++) {
+      if (part.getTangentForOffset(part.length * step / steps)
+          case final place?) {
+        yield place.position;
+      }
+    }
+  }
+}
 
 /// Points along [shape], close enough together to look round.
 ///

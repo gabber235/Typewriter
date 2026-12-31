@@ -24,9 +24,11 @@ Future<skir.TypeSelection?> showCreationConcreteTypePicker(
     onBack: onBack,
     cancelled: cancelled,
     candidates: candidates,
-    id: (choice) => typeSelectionSearchId(choice.configuration),
-    label: (choice) => choice.label,
-    display: (choice) => choice.display,
+    entry: (choice) => TypeSearchEntry(
+      id: typeSelectionSearchId(choice.configuration),
+      label: choice.label,
+      display: choice.display,
+    ),
   );
   return chosen?.configuration;
 }

@@ -1,7 +1,8 @@
 //! `cargo xtask ready`: is this change ready to hand in? It fixes the style, brings in the newest base,
 //! compiles, runs the new and edited tests, what failed here before and the short list, and answers
 //! with one verdict. A group that passed with the same files is not run again, so asking twice is
-//! cheap. GitHub asks the same question once per part, on a clean machine, and adds the key journeys.
+//! cheap. GitHub asks only the quick part of a pull request, and after the merge every part, on clean
+//! machines and with the key journeys.
 
 mod newest;
 mod style;
@@ -164,7 +165,7 @@ fn steps_of(
     let paths = changed_paths(ctx)?;
     let shares = match part {
         Some(part) => vec![part],
-        // The journeys build and start a whole stack, so only GitHub runs them before a merge.
+        // The journeys build and start a whole stack, so only GitHub runs them, after the merge.
         None => Share::affected(&paths)
             .into_iter()
             .filter(|share| share.travels().is_empty())

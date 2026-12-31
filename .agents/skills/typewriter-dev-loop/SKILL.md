@@ -13,7 +13,7 @@ Use the wait to review the diff. Never cancel and ask again for a better place i
 
 ## Trust the short list
 
-The short list is a few hundred tests that together reach most of the code. Here `ready` runs the core tests and those of the list that ran a line of the files you changed, by the last night. GitHub runs the whole list, so a green `ready` is early confidence and not proof.
+The short list is a few hundred tests that together reach most of the code. Here `ready` runs the core tests and those of the list that ran a line of the files you changed, by the last night. GitHub runs the whole list right after the merge, so a green `ready` is early confidence and not proof.
 
 `ready` prints how many it chose. It names changed code without lines, which is new, only declares or is run by no test, and counts that through the rest of your change. Run a test yourself when such code is found without a reference, such as a generated registration. The whole list runs when nothing says what the change reaches, or when it touches a build file, an asset, the protocol, the toolchain or `harness/`.
 

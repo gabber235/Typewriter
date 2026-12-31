@@ -2,11 +2,7 @@ package com.typewritermc.elements
 
 import com.typewritermc.authoring.defaultLabel
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.expression.accent
-import com.typewritermc.expression.icon
-import com.typewritermc.expression.label
 import com.typewritermc.expression.literal
-import com.typewritermc.expression.name
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.shortcuts.neq
 import com.typewritermc.expression.shortcuts.orIfBlank
@@ -14,7 +10,6 @@ import com.typewritermc.expression.shortcuts.trim
 import com.typewritermc.library.fields
 import com.typewritermc.library.pageLocation
 import com.typewritermc.presentation.EditorContext
-import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.resource
 import com.typewritermc.presentation.searchDescription
 import skirout.editor.v1.catalog.PresentationRole
@@ -63,12 +58,5 @@ object ElementSearchPresentation : Authoring {
                     separator = { searchDescription(literal("•")) },
                 )
             }
-        }
-}
-
-object ElementGraphNodePresentation : Authoring {
-    val elementView =
-        ElementDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            entryNode(title = appearance.label, icon = appearance.icon, accent = appearance.accent)
         }
 }

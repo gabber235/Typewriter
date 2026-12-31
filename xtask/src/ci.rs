@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
-use crate::graph::{self, Area};
-
 fn repository() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
@@ -92,68 +90,24 @@ const EVERY_PART: [&str; 6] = [
 ];
 
 #[test]
-fn a_ready_pull_request_runs_only_the_parts_its_change_can_touch() {
-    assert_eq!(
-        parts(&["panel/lib/a.dart", "README.md"]),
-        ["fast", "panel", "journeys-browser"]
-    );
-    assert_eq!(
-        parts(&["services/runtime/realm/src/main/kotlin/A.kt"]),
-        ["fast", "kotlin", "journeys-browser", "journeys-game"]
-    );
-    assert_eq!(
-        parts(&["backend/access/src/lib.rs"]),
-        ["fast", "rust", "journeys-browser", "journeys-game"]
-    );
-    assert_eq!(parts(&["documentation/docs/a.mdx"]), ["fast"]);
-    assert_eq!(parts(&["skir-src/kernel/v1/kernel.skir"]), EVERY_PART);
-    assert!(parts(&["docs/design/a.md", "services/AGENTS.md", "LICENSE"]).is_empty());
-}
-
-/// The plan decides without a built xtask, so it has a table of its own; this holds the two together.
-#[test]
-fn the_plan_knows_every_file_the_check_graph_knows() {
-    let part_of = |area: Area| match area {
-        Area::Services => Some("kotlin"),
-        Area::Panel | Area::PanelApp => Some("panel"),
-        Area::Backend | Area::Components => Some("rust"),
-        Area::RealmScale => None,
-        _ => Some("fast"),
-    };
+fn a_ready_pull_request_runs_only_the_quick_part() {
     for file in [
-        "services/build.gradle.kts",
-        "services/protocol/generate.ts",
-        "backend/Cargo.toml",
-        "panel/pubspec.yaml",
-        "documentation/docs/a.md",
-        "rules/a.yml",
-        "rule-tests/a.yml",
-        "sgconfig.yml",
-        "commit-scopes.json",
+        "panel/lib/a.dart",
+        "services/runtime/realm/src/main/kotlin/A.kt",
+        "backend/access/src/lib.rs",
+        "skir-src/kernel/v1/kernel.skir",
         "xtask/src/main.rs",
-        "harness/infrastructure.toml",
-        ".cargo/config.toml",
-        ".github/workflows/ci.yml",
-        "devenv.lock",
-        "nix/default.nix",
-        "skir-src/a.skir",
-        "skir.yml",
-        "package.json",
-        "bun.lock",
-        "docs/a.md",
-        "tools/a",
+        // The site's Markdown is its source.
+        "documentation/docs/a.md",
     ] {
-        let planned = parts(&[file]);
-        for step in graph::affected(graph::select(&[]), &[PathBuf::from(file)]) {
-            if let Some(part) = part_of(step.area) {
-                assert!(planned.iter().any(|it| it == part), "{file} needs {part}");
-            }
-        }
+        assert_eq!(parts(&["README.md", file]), ["fast"], "{file}");
     }
+    assert!(parts(&["docs/design/a.md", "services/AGENTS.md"]).is_empty());
+    assert!(parts(&[]).is_empty());
 }
 
 #[test]
-fn a_draft_runs_no_part_and_a_run_by_hand_runs_them_all() {
+fn a_draft_runs_no_part_and_a_merge_or_a_run_by_hand_runs_them_all() {
     assert!(
         plan(&[("M", "panel/lib/a.dart")], &[("DRAFT", "true")])
             .0
@@ -228,7 +182,13 @@ fn minutes(limited: &serde_json::Value) -> Option<u32> {
 #[test]
 fn a_replaced_run_has_no_gate_and_a_hung_part_still_fails_one() {
     let ci = workflow("ci.yml");
-    assert_eq!(ci["concurrency"]["cancel-in-progress"], "true");
+    let group = ci["concurrency"]["group"].as_str().unwrap();
+    assert!(group.contains("pull_request.draft"), "{group}");
+    // A merge never ends the run of the one before it: under steady merging none would ever finish.
+    assert_eq!(
+        ci["concurrency"]["cancel-in-progress"],
+        "${{ github.event_name == 'pull_request' }}"
+    );
     assert_eq!(ci["jobs"]["gate"]["if"], "${{ !cancelled() }}");
 
     for job in ["title", "ready"] {
@@ -249,7 +209,7 @@ fn a_replaced_run_has_no_gate_and_a_hung_part_still_fails_one() {
 }
 
 #[test]
-fn no_merge_starts_a_run() {
+fn only_the_pull_request_workflow_also_runs_after_a_merge() {
     for entry in fs::read_dir(repository().join(".github/workflows")).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         // The documentation has its own owner, and this only publishes a preview when the site changed.
@@ -257,6 +217,17 @@ fn no_merge_starts_a_run() {
             continue;
         }
         let push = &workflow(&name)["on"]["push"];
+        if name == "ci.yml" {
+            assert_eq!(push["branches"], serde_json::json!(["features/v1"]));
+            // The only sign that a merge broke something.
+            let tell = &workflow(&name)["jobs"]["tell"];
+            assert_eq!(tell["needs"], "gate");
+            assert_eq!(
+                tell["if"],
+                "${{ failure() && github.event_name == 'push' }}"
+            );
+            continue;
+        }
         // Nobody merges version 1 into `develop`; what runs there belongs to 0.9.
         let only_old = push["branches"] == serde_json::json!(["develop"]);
         assert!(push.is_null() || only_old, "{name}: {push}");
