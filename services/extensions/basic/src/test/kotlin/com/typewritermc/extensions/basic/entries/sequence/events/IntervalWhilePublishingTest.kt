@@ -48,9 +48,9 @@ private class ServerTicks : Source<Tick<*>, TickSubscription> {
         this.sink = sink
         return object : Serving<TickSubscription> {
             override fun changed(
-                opened: Map<EventKey, TickSubscription>,
+                toServe: Map<EventKey, TickSubscription>,
                 closed: Set<EventKey>,
-            ) = schedule.changed(opened, closed)
+            ) = schedule.changed(toServe, closed)
 
             override fun close() = Unit
         }

@@ -23,11 +23,11 @@ class TickSchedule {
     /** What the source serves changed, as [com.typewritermc.events.Serving.changed] says. */
     @Synchronized
     fun changed(
-        opened: Map<EventKey, TickSubscription>,
+        toServe: Map<EventKey, TickSubscription>,
         closed: Set<EventKey>,
     ) {
         counting -= closed
-        opened.forEach { (key, subscription) ->
+        toServe.forEach { (key, subscription) ->
             val before = counting[key]?.takeIf { it.subscription.interval == subscription.interval }
             counting[key] = Counting(subscription, if (before == null) current else before.from)
         }

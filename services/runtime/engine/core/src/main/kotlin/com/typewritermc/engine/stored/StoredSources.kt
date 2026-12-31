@@ -69,11 +69,11 @@ internal fun EngineStoredData.sources(
                     }
 
                     override fun changed(
-                        opened: Map<EventKey, StoredSubscription>,
+                        toServe: Map<EventKey, StoredSubscription>,
                         closed: Set<EventKey>,
                     ) {
                         closed.forEach { jobs.remove(it)?.cancel() }
-                        for ((key, subscription) in opened) {
+                        for ((key, subscription) in toServe) {
                             val shape = declarations.getValue(subscription.declaration)
                             val places = shape.queries(key.subject)
                             if (places.isEmpty()) continue
@@ -165,13 +165,13 @@ internal class Heard(
                 }
 
                 override fun changed(
-                    opened: Map<EventKey, S>,
+                    toServe: Map<EventKey, S>,
                     closed: Set<EventKey>,
                 ) {
                     served -= closed
-                    served += opened
+                    served += toServe
                     closed.forNobody().forEach { starts?.leave(it) }
-                    opened.filterKeys { it.subject == null }.forEach { (key, event) ->
+                    toServe.filterKeys { it.subject == null }.forEach { (key, event) ->
                         val id = key.resource ?: return@forEach
                         starts?.serve(id) { sink.decide(seen(event, id, null, it.refused, it.given), null) }
                     }

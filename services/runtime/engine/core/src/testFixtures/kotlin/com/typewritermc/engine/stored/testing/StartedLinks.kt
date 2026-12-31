@@ -34,5 +34,5 @@ private fun <E : Event, S : Any> Source<E, S>.serve(
                 apply: (Outcome<E>) -> Unit,
             ) = started()
         }
-    open(sink).changed(opened = mapOf(EventKey(null, id) to event as S), closed = emptySet())
+    open(sink).changed(toServe = mapOf(EventKey(null, id) to event as S), closed = emptySet())
 }

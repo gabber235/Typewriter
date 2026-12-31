@@ -233,6 +233,36 @@ val EvidenceTest by testSuite {
         }
     }
 
+    test("why a way ended names the publication that way was read from, also when it was applied while the entry before it ran") {
+        val said = plainSource(Said::class)
+
+        fun content(
+            id: String,
+            isOpen: Boolean,
+        ) = FormulaPublication(
+            saidEntry("start", next = listOf("first")),
+            stepEntry("first", triggers = listOf(link("second", Var.Value(isOpen)))),
+            stepEntry("second"),
+        ).content(publication = id)
+        lateinit var publishes: () -> Unit
+        val reached =
+            StepsReached {
+                publishes()
+                it.complete()
+            }
+        EventHarness(said, Event_startHandler(), reached.handler, Permits(), held = setOf(player), workers = 1).use { events ->
+            publishes = { events.publish(content("later", isOpen = false)) }
+            events.publish(content("earlier", isOpen = true))
+            events.page(playerLane)
+            said.fire(Said(player, "hello"), originOf(player))
+            repeat(3) { events.tick() }
+
+            reached.names shouldBe listOf("first")
+            val ended = events.page(playerLane).records.filter { it.reason == EvidenceReasons.LINK_CONDITION_NOT_MET }
+            ended.map { it.publication } shouldBe listOf("later")
+        }
+    }
+
     test("a verdict begins after resolving its inputs and finishes before its outcome is merged") {
         val pokes = plainSource(Poke::class)
         EventHarness(pokes, verdict(Poke::class) { _, _ -> pass() }, Permits(), held = setOf(player)).use { events ->

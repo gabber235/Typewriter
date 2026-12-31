@@ -57,7 +57,7 @@ val VariableEventEntryTest by testSuite {
             val portable =
                 values.mapValues { (name, value) ->
                     val chains = checkNotNull(content.chains)
-                    PortableValue.serializer.toJsonCode(chains.portable(ResourceIdentity<Entry>(ResourceId("hundred")), name, value))
+                    PortableValue.serializer.toJsonCode(checkNotNull(chains.portable(ResourceIdentity<Entry>(ResourceId("hundred")), name, value)))
                 }
 
             for (refused in listOf(null, "The wall is full")) {

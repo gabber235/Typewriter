@@ -61,6 +61,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** A chain that goes into three uses of one book, through the same inlet and out behind each in its own way. */
@@ -218,10 +219,77 @@ val ReusedBookChainTest by testSuite {
 
         stepsAfterHappening(content) shouldContainExactlyInAnyOrder listOf("horn", "bell")
     }
+
+    test("a chain goes into and out of a use by the links that are published by then") {
+        val before = passage(into = "north", behindSouth = "horn")
+        val after = passage(into = "south", behindSouth = "bell")
+
+        stepsAfterHappening(before) shouldBe listOf("knock", "open", "behind north")
+        stepsAfterHappening(before, later = after, during = "knock") shouldBe listOf("knock", "open", "bell")
+        stepsAfterHappening(passage(into = "south", behindSouth = "horn"), later = after, during = "open") shouldBe
+            listOf("knock", "open", "bell")
+    }
 }
 
-/** The name of every step that one happening in [content] reaches. */
-private suspend fun stepsAfterHappening(content: Setup<*>): List<String> {
+/** A town with a gate that two uses make, `north` and `south`. A knock goes [into] one of them, and out of the south one [behindSouth] starts. */
+private fun passage(
+    into: String,
+    behindSouth: String,
+): Setup<*> {
+    val links = listType(LinkDefinition.id.use())
+    return setup("reused-passage") {
+        library {
+            val gate =
+                books.book("gate") {
+                    reuse(Reusable())
+                    pages.sequencePage("inside") {
+                        val sequence = handle
+                        val opened =
+                            this@book.points.outlet("opened") {
+                                name("opened")
+                                page = sequence
+                                placement = GraphPlacement()
+                                gives(emptyList())
+                                connects(Type(links))
+                            }
+                        val open = elements.step("open", next = listOf(Link(Ref(opened.id))))
+                        val inlet =
+                            this@book.points.inlet("open_it") {
+                                name("open_it")
+                                page = sequence
+                                placement = GraphPlacement()
+                                leadsTo = open
+                            }
+                        inlet.id to opened.id
+                    } to handle
+                }
+            val (inlet, opened) = gate.first
+            books.book("city") {
+                imports(Imports(books = listOf(BookImport(Ref(gate.second.id)))))
+                pages.sequencePage("story") {
+                    val behind = listOf("behind north", "horn", "bell").associateWith { elements.step(it) }
+                    val uses =
+                        mapOf("north" to "behind north", "south" to behindSouth).mapValues { (key, next) ->
+                            elements.use(key, gate.second, useOf(connected(opened, links, listOf(Link(Ref(behind.getValue(next).id))))))
+                        }
+                    val knock = elements.step("knock", next = listOf(Link(Ref(uses.getValue(into).id, inlet = inlet))))
+                    elements.happening("start", next = listOf(Link(Ref(knock.id))))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The name of every step that one happening in [content] reaches, in order. With [later], a creator changes the content to
+ * that and publishes it [during] the step of that name.
+ */
+private suspend fun stepsAfterHappening(
+    content: Setup<*>,
+    later: Setup<*>? = null,
+    during: String? = null,
+): List<String> {
+    lateinit var publish: () -> Unit
     val alex = protagonist("alex")
     val steps = CopyOnWriteArrayList<String>()
     val going =
@@ -229,14 +297,23 @@ private suspend fun stepsAfterHappening(content: Setup<*>): List<String> {
             @Suppress("UNCHECKED_CAST")
             val step = values.single() as Triggered<SimpleActionEntry>
             steps += step.event.entry.name
+            if (step.event.entry.name == during) publish()
             step.complete()
         }
     withSetup(content, catalog = chainCatalog) {
         settle()
+        val first = publishToEngine().content
+        val second =
+            later?.let {
+                changeSetup(content, it)
+                settle()
+                publishToEngine().content
+            }
         val happening = plainSource(FixtureHappening::class)
         val rules = arrayOf(Event_startHandler(), TriggeredRandomGateEntry_pickLinksHandler(), going)
         EventHarness(happening, FixtureHappeningEventShape(), *rules).use { events ->
-            events.publish(publishToEngine().content)
+            publish = { events.publish(checkNotNull(second)) }
+            events.publish(first)
             happening.fire(FixtureHappening(alex), originOf(alex))
             repeat(4) { events.tick() }
         }

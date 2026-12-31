@@ -11,25 +11,37 @@ import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.engine.values.testing.fillingIn
+import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.int
+import com.typewritermc.engine.values.testing.link
+import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.engine.values.testing.text
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Param
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.ruleType
+import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
+import com.typewritermc.types.nullable
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Where a chain goes on to when a creator publishes while it is under way: one version of the links, and all of it. */
 val ChainWhilePublishingTest by testSuite {
@@ -123,14 +135,59 @@ val ChainWhilePublishingTest by testSuite {
         }
     }
 
-    test("a step whose link is changed while it chooses among them goes on by one version of that link") {
+    test("a step that is deleted while its action runs starts nothing, also when it gives something or is refused") {
+        val start = saidEntry("start", next = listOf("first"))
+        val writes = AtomicInteger()
+        for (ends in listOf<suspend (Triggered<StepEntry>) -> Unit>({ it.complete() }, { it.refuse("The ferry is full") })) {
+            reached(
+                listOf(start, stepEntry("first", next = listOf("praise"), refused = listOf("full"), changes = Var.Value(paying))) + known,
+                listOf(saidEntry("start")) + known,
+                step = { step, publish ->
+                    publish()
+                    ends(step)
+                },
+                realm = {
+                    writes.incrementAndGet()
+                    Committed
+                },
+            ) shouldBe listOf("first")
+        }
+        writes.get() shouldBe 0
+    }
+
+    for ((later, goesOn) in listOf("let bonus = 5" to listOf("full"), "let bonus = latest" to listOf("praise", "full"))) {
+        test("a value of a let that a creator changes to $later is not there for the links that read it later") {
+            val five = PortableValue(actualType = text, payload = DataValue.StringValueWrapper("five"))
+            val condition = if (later.endsWith("latest")) "bonus == null" else "bonus > 3"
+            val reads = Var.Computed<Boolean, InteractionContext>(formula(condition).reading("bonus", "before", "bonus"))
+
+            fun before(changes: Formula) = stepEntry("before", next = listOf("first"), changes = Var.Computed(changes))
+            val others =
+                listOf(
+                    saidEntry("start", next = listOf("before")),
+                    stepEntry("first", triggers = listOf(link("praise", reads), link("full"))),
+                    variable<Any?>("latest", int.nullable(), null),
+                ) + known
+            reached(
+                others + before(formula("let bonus = \"five\"")),
+                others + before(if (later.endsWith("latest")) formula(later, "latest") else formula(later)),
+                step = { step, publish ->
+                    publish()
+                    step.complete()
+                },
+                realm = { Kept(mapOf("bonus" to five)) },
+            ) shouldContainExactlyInAnyOrder listOf("before", "first") + goesOn
+        }
+    }
+
+    test("a step whose link is changed while it chooses among them goes on to where the chosen link leads by then") {
         val start = saidEntry("start", next = listOf("first"))
         val steps = listOf(stepEntry("praise"), asking)
         reached(
             listOf(start, stepEntry("first", next = listOf("asking")).fillingIn(0, int, "5")) + steps,
             listOf(start, stepEntry("first", next = listOf("praise"))) + steps,
             step = { step, publish -> step.complete(step.triggers()) { possible -> possible.also { publish() } } },
-        ).size shouldBe 2
+        ) shouldBe listOf("first", "praise")
     }
 }
 

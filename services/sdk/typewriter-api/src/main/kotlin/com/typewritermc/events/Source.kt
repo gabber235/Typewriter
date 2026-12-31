@@ -51,13 +51,14 @@ interface Source<E : Event, S : Any> : EnginePart {
 /** An open [Source], as the engine keeps it: told each net change of its keys, closed when none is left. */
 interface Serving<S : Any> : AutoCloseable {
     /**
-     * What the source serves changed: it stops serving [closed], and [opened] has each key it starts serving with the
-     * subscription. A key it already serves is in [opened] again when its entry was published with other content, and is
-     * still the same key: what it counted or remembers goes on, unless the new content says otherwise. Each call is one
-     * net change, so a key is never in both, and a key closed was served.
+     * What the source serves changed: it stops serving [closed], and from now on it serves each key of [toServe] with that
+     * subscription. Such a key is new, or one it serves already whose entry was published with other content. That is still
+     * the same key: what the source counted or remembers for it goes on, unless the new content says otherwise, and a job
+     * it runs for the key takes the place of the one before. Each call is one net change, so a key is never in both, and a
+     * key closed was served.
      */
     fun changed(
-        opened: Map<EventKey, S>,
+        toServe: Map<EventKey, S>,
         closed: Set<EventKey>,
     )
 }

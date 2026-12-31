@@ -54,6 +54,7 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import kotlinx.coroutines.CompletableDeferred
@@ -84,6 +85,68 @@ val StepsElsewhereTest by testSuite {
 
             here.steps.runs shouldContainExactly listOf("first" to killer.protagonist, "own" to killer.protagonist)
             there.steps.runs shouldContainExactlyInAnyOrder listOf("theirs", "behind", "polite").map { it to victim.protagonist }
+        }
+    }
+
+    test("a chain that is on its way while its creator publishes goes on by the links of then, also to a player elsewhere") {
+        val theirs = arrayOf(stepEntry("theirs", inputs = mapOf("protagonist" to player), next = listOf("behind")), stepEntry("behind"))
+        val start = saidEntry("start", next = listOf("first")).fillingIn(0, int, "25")
+        val asks = mapOf("amount" to int)
+        val before = arrayOf(start, stepEntry("first", inputs = asks), *theirs)
+        for ((what, later) in listOf(
+            "with another link" to listOf(start, stepEntry("first", inputs = asks, next = listOf("theirs")).fillingIn(0, player, "partner()")),
+            "without its event" to listOf(stepEntry("first", inputs = asks, next = listOf("theirs")).fillingIn(0, player, "partner()")),
+            "without an input" to
+                listOf(
+                    saidEntry("start", next = listOf("first")),
+                    stepEntry("first", next = listOf("theirs")).fillingIn(0, player, "partner()"),
+                ),
+        )) {
+            Servers(testScope).use { servers ->
+                val (killer, victim) = servers.sessions.player() to servers.sessions.player()
+                val here =
+                    servers.start("engine-a", killer) {
+                        servers.publish(victim.protagonist, *later.toTypedArray(), *theirs)
+                        it.complete()
+                    }
+                val there = servers.start("engine-b", victim)
+                servers.publish(victim.protagonist, *before)
+
+                servers.says(killer, here)
+
+                withClue(what) { there.steps.names shouldContainExactly listOf("theirs", "behind") }
+            }
+        }
+    }
+
+    test("going on for each player of a list goes by the links that are published by then, wherever each of them is") {
+        Servers(testScope).use { servers ->
+            val (killer, victim) = servers.sessions.player() to servers.sessions.player()
+
+            fun publish(next: String) =
+                servers.publish(
+                    victim.protagonist,
+                    saidEntry("start", next = listOf("each")),
+                    stepEntry("each", next = listOf(next)),
+                    stepEntry("first"),
+                    stepEntry("second"),
+                    catalog = FixtureCatalog(dynamics = listOf(ForEachPlayer)),
+                )
+            val each: suspend (Triggered<StepEntry>) -> Unit = {
+                if (it.event.entry.name == "each") {
+                    publish("second")
+                    it.completeForEach(listOf(victim, killer).map(Session::protagonist))
+                } else {
+                    it.complete()
+                }
+            }
+            val (here, there) = listOf(killer, victim).mapIndexed { index, held -> servers.start("engine-$index", held, onStep = each) }
+            publish("first")
+
+            servers.says(killer, here)
+
+            here.steps.runs shouldContainExactly listOf("each", "second").map { it to killer.protagonist }
+            there.steps.runs shouldContainExactly listOf("second" to victim.protagonist)
         }
     }
 

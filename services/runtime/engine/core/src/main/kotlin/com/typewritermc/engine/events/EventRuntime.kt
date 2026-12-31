@@ -43,6 +43,8 @@ import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.NewestPublication
+import com.typewritermc.engine.values.PublicationApplied
 import com.typewritermc.engine.values.PublicationPin
 import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.engine.values.protagonist
@@ -284,7 +286,7 @@ class EventRuntime(
             bindings,
         )
     private val observers =
-        keys.map(graph::observe) + graph.observe(HeldBookConditions) +
+        keys.map(graph::observe) + graph.observe(NewestPublication) + graph.observe(HeldBookConditions) +
             listOfNotNull(observation).flatMap { listOf(graph.observe(ruleWants), graph.observe(OwnAnswers)) }
 
     init {
@@ -417,7 +419,6 @@ class EventRuntime(
         change {
             graph.state.copy(content = published).requireConfigurations()
             graph.publish(published)
-            served.values.forEach(Served::published)
             stored?.publish(published.values)
         }
 
@@ -454,6 +455,8 @@ class EventRuntime(
 
     /** Finds each source's keys, book conditions and followed sessions again. What did not change costs nothing. */
     private fun demandAnew(reads: GraphReader) {
+        // Sources hear of an edited entry before they hear of the keys that come and go with the same publication.
+        reads.read(NewestPublication)
         keys.forEach { reads.read(it) }
         reads.read(HeldBookConditions)
         sessions.settle(reads)
@@ -527,8 +530,9 @@ class EventRuntime(
     }
 
     /**
-     * Tells each source the keys that opened and closed in the graph, opening and closing sources to match, and follows
-     * the sessions of each protagonist the graph demands.
+     * Tells each source the keys that opened and closed in the graph, opening and closing sources to match, and which of
+     * its entries a publication changed. It also follows the sessions of each protagonist the graph demands. The graph
+     * calls this one at a time, so nothing else tells a source anything.
      */
     private fun demandChanged(
         opened: Set<InputKey<*, *>>,
@@ -542,6 +546,7 @@ class EventRuntime(
         if (writers.demandChanged(opened, closed)) rechecks.request()
         if (EngineTime in opened) ticking = scope.launch { followClock() }
         if (EngineTime in closed) ticking?.cancel()
+        if (opened.any { it is PublicationApplied }) served.values.forEach(Served::published)
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
             val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
@@ -598,10 +603,10 @@ class EventRuntime(
             keys: Collection<EventKey>,
             closed: Set<EventKey>,
         ) {
-            val opened = LinkedHashMap<EventKey, Any>()
-            keys.forEach { key -> now(key)?.takeIf { it != told[key] }?.let { opened[key] = it } }
-            told += opened
-            if (opened.isNotEmpty() || closed.isNotEmpty()) serving.changed(opened, closed)
+            val toServe = LinkedHashMap<EventKey, Any>()
+            keys.forEach { key -> now(key)?.takeIf { it != told[key] }?.let { toServe[key] = it } }
+            told += toServe
+            if (toServe.isNotEmpty() || closed.isNotEmpty()) serving.changed(toServe, closed)
         }
 
         private fun now(key: EventKey): Any? {
@@ -1216,7 +1221,13 @@ class EventRuntime(
             field: ValuePath,
         ): Boolean {
             val leaving = step as? GoingOn ?: GoingOn(step)
-            return start { exits(leaving, links(leaving, field)) }
+            var hasLinks = false
+            start {
+                val exits = exits(leaving, links(leaving, field))
+                hasLinks = exits.isNotEmpty()
+                possible(exits)
+            }
+            return hasLinks
         }
 
         /** As [goOn], through those of the [links] stored at these places. */
@@ -1225,7 +1236,7 @@ class EventRuntime(
             links: List<ValuePath>,
         ) {
             val leaving = step as? GoingOn ?: GoingOn(step)
-            start { exits(leaving, links) }
+            start { possible(exits(leaving, links)) }
         }
 
         /** As the other [goOn], through those that [pick] takes of the links whose condition is met. */
@@ -1237,7 +1248,7 @@ class EventRuntime(
             val leaving = step as? GoingOn ?: GoingOn(step)
             val picked = pick(find { possible(exits(leaving, links)).map { it.at } })
             // Where a link leads and what it fills in belong together, so both are read after the choice.
-            start(isPicked = true) { exits(leaving, picked) }
+            start { exits(leaving, picked) }
         }
 
         /**
@@ -1251,7 +1262,7 @@ class EventRuntime(
         ) {
             val leaving = step as? GoingOn ?: GoingOn(step)
             val each = players.map(leaving::givenTo)
-            start { each.flatMap { given -> exits(given, links(given, field)) } }
+            start { possible(each.flatMap { given -> exits(given, links(given, field)) }) }
         }
 
         /** Fails when [step] cannot go on through one of these links, for what has to be known before it changes anything. */
@@ -1266,31 +1277,23 @@ class EventRuntime(
         /** Those of [starts] that run here, as [WaysOn.thoseThatRun] says. */
         suspend fun thoseThatRun(starts: List<Start>): List<Start> = find { thoseThatRun(starts) }
 
-        /** What [look] finds in one read of the graph, with why ways ended recorded once. */
+        /** What [look] finds in one read of the graph, with why ways ended recorded once, under the publication it was found in. */
         private suspend fun <T> find(look: WaysOn.() -> T): T {
             val (found, ways) = reader.atOnce { WaysOn(this, reader).let { it.look() to it } }
-            ways.tell(evidence)
+            ways.tell(evidence.applied(ways.content.publication))
             return found
         }
 
         /**
-         * Starts what is behind the [exits] whose condition is met, or behind all of them when their conditions were asked
-         * before they were [picked][isPicked]. False when there are no exits at all. One for another player this engine does not hold goes to an
-         * engine that does, which asks itself whether it runs. An entry arrived at several times starts that many times, each
+         * Starts what is behind the exits it [takes]. One for another player this engine does not hold goes to an engine that
+         * does, which asks itself whether it runs. An entry arrived at several times starts that many times, each
          * rolling for itself. Right behind an event that a player caused, a start equal to one of another event they caused in
          * the same tick merges into it and rolls as that one does, on whichever engine it runs.
          */
-        private suspend fun start(
-            isPicked: Boolean = false,
-            exits: WaysOn.() -> List<Exit>,
-        ): Boolean {
+        private suspend fun start(takes: WaysOn.() -> List<Exit>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
-            val (all, next, content) =
-                find {
-                    val all = exits()
-                    Triple(all, starts(if (isPicked) all else possible(all), ::isElsewhere), content)
-                }
+            val (next, content) = find { starts(takes(), ::isElsewhere) to content }
             next.here.forEach { start(it.event, it.context, started, raised(it.event, started), it.key(causedBy, started)) }
             next.elsewhere.forEach { step ->
                 val raised = raised(step.event, started)
@@ -1299,7 +1302,6 @@ class EventRuntime(
                     leave(step.event, player, started, raised, Arriving(step.context, content))
                 }
             }
-            return all.isNotEmpty()
         }
 
         private fun isElsewhere(arrival: Arrival): Boolean {

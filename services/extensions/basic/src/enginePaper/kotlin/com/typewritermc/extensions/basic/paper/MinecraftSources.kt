@@ -60,9 +60,9 @@ class TickSource(
             }
         return object : Serving<TickSubscription> {
             override fun changed(
-                opened: Map<EventKey, TickSubscription>,
+                toServe: Map<EventKey, TickSubscription>,
                 closed: Set<EventKey>,
-            ) = schedule.changed(opened, closed)
+            ) = schedule.changed(toServe, closed)
 
             override fun close() = listening.close()
         }

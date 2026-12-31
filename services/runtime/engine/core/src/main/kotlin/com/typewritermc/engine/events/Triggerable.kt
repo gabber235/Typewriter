@@ -133,29 +133,33 @@ suspend fun Candidate<Linking>.follow(
     vararg outputs: Supplied<*>,
 ) {
     checkBegins()
-    producing(outputs.asList()).advance(result)
+    val step = producing(outputs.asList())
+    step.checkGiven(TRIGGERS)
+    step.goOnAfter(result)
 }
 
-private suspend fun Values<Linking>.advance(result: Attempt) {
-    checkGiven(TRIGGERS)
+private suspend fun Values<Linking>.goOnAfter(result: Attempt) =
     advance(result) { leaving -> chain().goOn(leaving, LinkingFields.triggers.path) }
-}
 
-/** As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. */
+/**
+ * As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. The
+ * realm kept them under the publication of that moment, so only what the entry [still gives][stillGiven] goes along.
+ */
 @OptIn(GeneratedSdkApi::class)
 internal suspend fun Candidate<Linking>.follow(
     result: Attempt,
     given: Map<String, String>,
 ) {
     checkBegins()
+    val published = chain().published
     val values =
         if (given.isEmpty()) {
             emptyMap()
         } else {
-            val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
-            given.mapValues { (_, value) -> chains.native(PortableValue.serializer.fromJsonCode(value)) }
+            published.stillGiven(resource, given.mapValues { (_, value) -> PortableValue.serializer.fromJsonCode(value) })
         }
-    Candidate(resource, entry, priority, subject, context.producing(resource, values).givenFrom(resource, null), reader).advance(result)
+    published.chains?.requireGiven(resource, TRIGGERS, values)
+    Candidate(resource, entry, priority, subject, context.producing(resource, values).givenFrom(resource, null), reader).goOnAfter(result)
 }
 
 /**
@@ -266,11 +270,9 @@ private suspend fun Values<*>.made(changes: Changes): Attempt {
     return changes.copy(keeps = keeps).attempt()
 }
 
-/** This step on its way out, with what its changes [kept] beside all it gave. */
-private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> {
-    val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
-    return GoingOn(this, context.producing(resource, given + kept.values.mapValues { (_, value) -> chains.native(value) }))
-}
+/** This step on its way out, with what its changes [kept] and it [still gives][stillGiven], beside all it gave. */
+private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> =
+    GoingOn(this, context.producing(resource, given + chain().published.stillGiven(resource, kept.values)))
 
 private suspend fun Values<Refusable>.advance(
     result: Attempt,

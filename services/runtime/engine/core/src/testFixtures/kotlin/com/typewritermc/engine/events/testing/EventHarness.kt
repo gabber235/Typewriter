@@ -363,11 +363,12 @@ fun <E : Event> after(
 
 /**
  * A plain source the test fires by hand: [served] is what it serves now, [opens] how often it was opened and
- * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
+ * [changes] each change it was told, which it takes in after [telling]; [fire] returns the applied outcome, or null while closed.
  */
 class TestSource<E : Event, S : Any>(
     override val event: KClass<E>,
     override val subscription: KClass<S>,
+    private val telling: () -> Unit = {},
 ) : Source<E, S> {
     private var sink: Sink<E>? = null
     var opens: Int = 0
@@ -382,11 +383,12 @@ class TestSource<E : Event, S : Any>(
         this.sink = sink
         return object : Serving<S> {
             override fun changed(
-                opened: Map<EventKey, S>,
+                toServe: Map<EventKey, S>,
                 closed: Set<EventKey>,
             ) {
-                changes += opened to closed
-                served += opened
+                telling()
+                changes += toServe to closed
+                served += toServe
                 served -= closed
             }
 

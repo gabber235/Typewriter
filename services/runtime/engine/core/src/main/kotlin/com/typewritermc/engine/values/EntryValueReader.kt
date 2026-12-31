@@ -523,7 +523,8 @@ private fun Values<*>.contextValue(
 ): Any? {
     val binding = bindingOf(parameter.type)
     OutputName.of(parameter.name)?.let { name ->
-        val given = output(name)
+        // A `let` can give another type by now than when the chain passed it. That value is not the one this formula reads.
+        val given = output(name)?.takeIf { reads.read(AppliedContent).chains?.takes(parameter.type, it) != false }
         if (given == null && !parameter.mayBeAbsent) {
             val entry = resource.resource.value
             throw FormulaReadException("$entry reads ${name.output} of ${name.producer.value}, which this chain did not bring along.")
