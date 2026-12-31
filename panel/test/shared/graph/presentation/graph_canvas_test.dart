@@ -491,6 +491,43 @@ void main() {
       expect(start.dx, inInclusiveRange(0, 100));
       expect(start.dy, inInclusiveRange(0, 100));
     });
+
+    testWidgets("that is an area in sight leaves the canvas where it is, also "
+        "when the room gets smaller", (tester) async {
+      final panel = await pumpRoom(tester, [
+        graphElement("area", width: 40, height: 30, carries: true),
+      ]);
+      await panel.graph.bring("area", const Offset(-900, -700));
+      Offset fromTheMiddle() =>
+          panel.graph.rectOf("area").topLeft - room(tester).center;
+      final before = fromTheMiddle();
+
+      await select(panel, "area");
+      expect(fromTheMiddle(), offsetMoreOrLessEquals(before, epsilon: 1));
+
+      // Whatever is selected, the canvas keeps its middle.
+      height.value = 400;
+      await panel.settle();
+      expect(fromTheMiddle(), offsetMoreOrLessEquals(before, epsilon: 1));
+    });
+
+    testWidgets("that is an area out of sight comes in", (tester) async {
+      final panel = await pumpRoom(tester, [
+        graphNode("a"),
+        graphElement("area", x: 20, width: 40, height: 30, carries: true),
+      ]);
+      await select(panel, "a");
+      expect(
+        panel.graph.rectOf("a").left + 20 * 50,
+        greaterThan(room(tester).right),
+      );
+
+      await select(panel, "area");
+
+      final start = panel.graph.rectOf("area").topLeft - room(tester).topLeft;
+      expect(start.dx, inInclusiveRange(0, 100));
+      expect(start.dy, inInclusiveRange(0, 100));
+    });
   });
 
   group("a new card is let go for good once a person moves the canvas,", () {

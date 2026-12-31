@@ -1191,8 +1191,9 @@ class _GraphView extends HookConsumerWidget {
   }
 
   /// Brings the one element that is selected wholly into the free part of the
-  /// view, and keeps it there while what belongs to it opens beside it. What
-  /// was selected when the graph was left stays where it was.
+  /// view, and keeps it there while what belongs to it opens beside it. An area
+  /// only comes when none of it is in sight. What was selected when the graph
+  /// was left stays where it was.
   void _useSelectedInView(
     BuildContext context,
     WidgetRef ref,
@@ -1226,8 +1227,11 @@ class _GraphView extends HookConsumerWidget {
         return;
       }
       // What is out of sight comes to the middle, where the eye finds it at
-      // once. What a person sees moves no further than it has to.
-      if (!viewport.visible(size.value).overlaps(placed.bounds)) {
+      // once. What a person sees moves no further than it has to, and an area
+      // not at all, because a person works on what lies on it.
+      final inSight = viewport.visible(size.value).overlaps(placed.bounds);
+      if (inSight && placed.element.carries) return;
+      if (!inSight) {
         viewport.lookAt(placed.bounds.center, size.value, animate: true);
       }
       viewport.keepInView(placed.bounds, size.value, beside: floating());
