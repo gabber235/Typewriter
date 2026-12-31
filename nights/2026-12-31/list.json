@@ -1,0 +1,906 @@
+{
+  "joined": {
+    "kotlin": [
+      {
+        "unit": ":engine-core com.typewritermc.engine.audiences.AudienceMembershipTest",
+        "millis": 1004,
+        "rule": "breadth",
+        "why": "ran 94 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.values.ColdReadTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 11 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":loader-core com.typewritermc.loader.work.WorkDrainTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 14 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":playtest-pool com.typewritermc.playtest.pool.RegionsTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 19 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.RealmProviderArtifactsTest",
+        "millis": 1117,
+        "rule": "breadth",
+        "why": "ran 27 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.checking.RealmCheckRuntimeTest",
+        "millis": 2258,
+        "rule": "breadth",
+        "why": "ran 70 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.HoldsFindingsTest",
+        "millis": 1243,
+        "rule": "breadth",
+        "why": "ran 36 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.publication.AnnotationTest",
+        "millis": 1416,
+        "rule": "breadth",
+        "why": "ran 51 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.FilterReadRoutesTest",
+        "millis": 882,
+        "rule": "breadth",
+        "why": "ran 23 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.RetainedRealmEditorCatalogSourceTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.RetriesTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 10 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.VariableFieldsTest",
+        "millis": 5038,
+        "rule": "breadth",
+        "why": "ran 84 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":typewriter-api com.typewritermc.expression.shortcuts.ShortcutLoweringTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 376 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":typewriter-contracts com.typewritermc.authoring.ValueAdmissionTest",
+        "millis": 351,
+        "rule": "breadth",
+        "why": "ran 8 lines no other unit here ran",
+        "since": "2026-12-31"
+      }
+    ],
+    "panel": [
+      {
+        "unit": "panel/test/app/application/router/route_guards_test.dart",
+        "millis": 8989,
+        "rule": "breadth",
+        "why": "ran 816 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/authoring/application/authoring_workspace_test.dart",
+        "millis": 6307,
+        "rule": "breadth",
+        "why": "ran 296 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/authoring/application/realm_publication_test.dart",
+        "millis": 1996,
+        "rule": "breadth",
+        "why": "ran 175 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/authoring/authoring_placement_test.dart",
+        "millis": 198,
+        "rule": "breadth",
+        "why": "ran 18 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/authoring/presentation/compiled_book_item_test.dart",
+        "millis": 1786,
+        "rule": "breadth",
+        "why": "ran 93 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/features/members/application/join_request_count_test.dart",
+        "millis": 220,
+        "rule": "breadth",
+        "why": "ran 7 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/formula_text_controller_test.dart",
+        "millis": 1530,
+        "rule": "breadth",
+        "why": "ran 53 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/portable_location_reveal_test.dart",
+        "millis": 1569,
+        "rule": "breadth",
+        "why": "ran 95 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/portable_renderer/icon_actions_test.dart",
+        "millis": 1639,
+        "rule": "breadth",
+        "why": "ran 57 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/styled_text_preview_test.dart",
+        "millis": 1016,
+        "rule": "breadth",
+        "why": "ran 26 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/graph/presentation/graph_long_lines_test.dart",
+        "millis": 2779,
+        "rule": "breadth",
+        "why": "ran 680 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/graph/presentation/graph_surface_test.dart",
+        "millis": 2551,
+        "rule": "breadth",
+        "why": "ran 119 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/hooks/refresh_at_test.dart",
+        "millis": 312,
+        "rule": "breadth",
+        "why": "ran 9 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/shell/sign_out_failure_test.dart",
+        "millis": 1909,
+        "rule": "breadth",
+        "why": "ran 495 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/theme/chip_label_alignment_test.dart",
+        "millis": 1618,
+        "rule": "breadth",
+        "why": "ran 140 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/theme/typewriter_theme_test.dart",
+        "millis": 175,
+        "rule": "breadth",
+        "why": "ran 8 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/theme/typography_test.dart",
+        "millis": 1657,
+        "rule": "breadth",
+        "why": "ran 168 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/context_menu_test.dart",
+        "millis": 5694,
+        "rule": "breadth",
+        "why": "ran 240 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/painted_shape_test.dart",
+        "millis": 1580,
+        "rule": "breadth",
+        "why": "ran 113 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/revealed_actions_test.dart",
+        "millis": 1425,
+        "rule": "breadth",
+        "why": "ran 47 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/testkit/test/core/offline_network_test.dart",
+        "millis": 2346,
+        "rule": "breadth",
+        "why": "ran 708 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": "panel/widgetbook/test/apply_controls_story_test.dart",
+        "millis": 2459,
+        "rule": "breadth",
+        "why": "ran 94 lines no other unit here ran",
+        "since": "2026-12-31"
+      }
+    ]
+  },
+  "left": {
+    "kotlin": [
+      {
+        "unit": ":basic-extension com.typewritermc.extensions.basic.entries.sequence.actions.RichMessageActionEntryTest",
+        "millis": 967,
+        "rule": "breadth",
+        "why": "ran 35 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":basic-extension com.typewritermc.extensions.basic.entries.sequence.events.IntervalEventEntryTest",
+        "millis": 915,
+        "rule": "breadth",
+        "why": "ran 6 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":basic-extension com.typewritermc.extensions.basic.events.ShownWorldTest",
+        "millis": 1450,
+        "rule": "breadth",
+        "why": "ran 59 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":basic-extension com.typewritermc.extensions.basic.time.CalendarEventEntryTest",
+        "millis": 2065,
+        "rule": "breadth",
+        "why": "ran 15 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":conformance-extension com.typewritermc.extensions.conformance.PluginItemTest",
+        "millis": 475,
+        "rule": "breadth",
+        "why": "ran 5 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":conformance-extension com.typewritermc.extensions.conformance.SyntheticDiscoveryTest",
+        "millis": 1155,
+        "rule": "breadth",
+        "why": "ran 69 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.audiences.AudienceMembersTest",
+        "millis": 2735,
+        "rule": "breadth",
+        "why": "ran 123 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.audiences.SlowCriterionTest",
+        "millis": 676,
+        "rule": "breadth",
+        "why": "ran 146 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.evidence.EvidenceTest",
+        "millis": 3912,
+        "rule": "breadth",
+        "why": "ran 86 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.overrides.OverrideTest",
+        "millis": 2314,
+        "rule": "breadth",
+        "why": "ran 139 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.runtime.PanelEngineEventsTest",
+        "millis": 5163,
+        "rule": "breadth",
+        "why": "ran 60 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.values.ChainOutputFormulasTest",
+        "millis": 2043,
+        "rule": "breadth",
+        "why": "ran 18 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":engine-core com.typewritermc.engine.values.ReportedFactFormulasTest",
+        "millis": 755,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.ChainDropsTest",
+        "millis": 148,
+        "rule": "breadth",
+        "why": "ran 42 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.EngineOriginsTest",
+        "millis": 322,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.FormulaOutputsTest",
+        "millis": 124,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.OverloadSelectionTest",
+        "millis": 171,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.ThingsTest",
+        "millis": 184,
+        "rule": "breadth",
+        "why": "ran 53 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.check.WrittenValuesTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 186 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.eval.ChangeFormulaTest",
+        "millis": 187,
+        "rule": "breadth",
+        "why": "ran 21 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.eval.InterpreterTest",
+        "millis": 2816,
+        "rule": "breadth",
+        "why": "ran 146 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.eval.RandomFormulaTest",
+        "millis": 381,
+        "rule": "breadth",
+        "why": "ran 6 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.eval.TimeFormulaTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 133 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.graph.WatchTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 21 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.syntax.SyntaxConformanceTest",
+        "millis": 128,
+        "rule": "breadth",
+        "why": "ran 55 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":formula com.typewritermc.formula.values.ConfigurationSourcesTest",
+        "millis": 313,
+        "rule": "breadth",
+        "why": "ran 133 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":loader-core com.typewritermc.loader.ArtifactDistributionTest",
+        "millis": 2169,
+        "rule": "breadth",
+        "why": "ran 292 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":loader-core com.typewritermc.loader.ArtifactHostWorkTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 14 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.RealmLifecycleTest",
+        "millis": 3359,
+        "rule": "breadth",
+        "why": "ran 626 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.RealmSettingsTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 74 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.authoring.AuthoringViewStoreTest",
+        "millis": 354,
+        "rule": "breadth",
+        "why": "ran 41 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.authoring.RealmGraphReadsTest",
+        "millis": 1012,
+        "rule": "breadth",
+        "why": "ran 320 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.checking.EngineCoverageTest",
+        "millis": 1952,
+        "rule": "breadth",
+        "why": "ran 19 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.checking.PortablePatternConformanceTest",
+        "millis": 163,
+        "rule": "breadth",
+        "why": "ran 27 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.BoundTypesTest",
+        "millis": 3154,
+        "rule": "breadth",
+        "why": "ran 66 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.ChainLinksTest",
+        "millis": 1811,
+        "rule": "breadth",
+        "why": "ran 24 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.CollectionEditTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 29 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.ContentTypesTest",
+        "millis": 7456,
+        "rule": "breadth",
+        "why": "ran 39 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.RelationSynchronizationTest",
+        "millis": 199,
+        "rule": "breadth",
+        "why": "ran 194 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.RetypedTargetTest",
+        "millis": 161,
+        "rule": "breadth",
+        "why": "ran 185 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.SparseRecordEditTest",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 12 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.edit.UndoReliedContentTest",
+        "millis": 1697,
+        "rule": "breadth",
+        "why": "ran 22 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.BookNamesInRealmTest",
+        "millis": 1176,
+        "rule": "breadth",
+        "why": "ran 13 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.BookUsesTest",
+        "millis": 1816,
+        "rule": "breadth",
+        "why": "ran 128 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.DeadlineEventFindingsTest",
+        "millis": 2474,
+        "rule": "breadth",
+        "why": "ran 33 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.EntryInputsTest",
+        "millis": 1981,
+        "rule": "breadth",
+        "why": "ran 10 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.ForEachMemberTest",
+        "millis": 1947,
+        "rule": "breadth",
+        "why": "ran 68 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.FormulaFindingsTest",
+        "millis": 2385,
+        "rule": "breadth",
+        "why": "ran 14 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.KeyFindingsTest",
+        "millis": 1427,
+        "rule": "breadth",
+        "why": "ran 48 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.LiveSelfReadsTest",
+        "millis": 1065,
+        "rule": "breadth",
+        "why": "ran 88 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.OverrideFindingsTest",
+        "millis": 11783,
+        "rule": "breadth",
+        "why": "ran 213 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.RefusedValuesTest",
+        "millis": 162,
+        "rule": "breadth",
+        "why": "ran 7 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.ReusedBookChainTest",
+        "millis": 2333,
+        "rule": "breadth",
+        "why": "ran 166 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.ReusedBookValuesTest",
+        "millis": 2194,
+        "rule": "breadth",
+        "why": "ran 56 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.formula.VariableEventFindingsTest",
+        "millis": 6873,
+        "rule": "breadth",
+        "why": "ran 49 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.operation.ConfigurationPreparationTest",
+        "millis": 2726,
+        "rule": "breadth",
+        "why": "ran 25 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.operation.ResourceOperationRuntimeTest",
+        "millis": 662,
+        "rule": "breadth",
+        "why": "ran 353 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.publication.CompiledRootStatusesTest",
+        "millis": 530,
+        "rule": "breadth",
+        "why": "ran 5 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.publication.RegisteredCompiledContentRepositoryTest",
+        "millis": 900,
+        "rule": "breadth",
+        "why": "ran 58 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.AuthoringRoutesTest",
+        "millis": 686,
+        "rule": "breadth",
+        "why": "ran 53 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.EditorCatalogRoutesTest",
+        "millis": 131,
+        "rule": "breadth",
+        "why": "ran 26 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.ProjectedCollectionReadRoutesTest",
+        "millis": 282,
+        "rule": "breadth",
+        "why": "ran 11 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.ReportedReadRoutesTest",
+        "millis": 536,
+        "rule": "breadth",
+        "why": "ran 234 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.ResourceOperationRoutesTest",
+        "millis": 3747,
+        "rule": "breadth",
+        "why": "ran 125 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.routes.SavedSearchRoutesTest",
+        "millis": 551,
+        "rule": "breadth",
+        "why": "ran 120 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.search.ResourceSearchTest",
+        "millis": 444,
+        "rule": "breadth",
+        "why": "ran 5 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.DatabaseProviderTest",
+        "millis": 454,
+        "rule": "breadth",
+        "why": "ran 16 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.ServerReportsTest",
+        "millis": 1298,
+        "rule": "breadth",
+        "why": "ran 6 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.StoredExecutionTest",
+        "millis": 624,
+        "rule": "breadth",
+        "why": "ran 5 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.StoredMaintenanceLivenessTest",
+        "millis": 365,
+        "rule": "breadth",
+        "why": "ran 51 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":realm com.typewritermc.realm.storage.VariableRowsTest",
+        "millis": 7059,
+        "rule": "breadth",
+        "why": "ran 136 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":typewriter-api com.typewritermc.library.FrameworkCatalogCreationTest",
+        "millis": 975,
+        "rule": "breadth",
+        "why": "ran 11 lines no other unit here ran",
+        "since": "2026-12-31"
+      },
+      {
+        "unit": ":typewriter-codegen com.typewritermc.codegen.TypewriterApiTest",
+        "millis": 2036,
+        "rule": "breadth",
+        "why": "ran 260 lines no other unit here ran",
+        "since": "2026-12-31"
+      }
+    ],
+    "panel": [
+      {
+        "unit": "panel/test/authoring/application/surface_sketch_test.dart",
+        "millis": 2035,
+        "rule": "breadth",
+        "why": "ran 162 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/features/auth/presentation/route_test.dart",
+        "millis": 4269,
+        "rule": "breadth",
+        "why": "ran 1055 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/features/members/presentation/invite_ticket_test.dart",
+        "millis": 1640,
+        "rule": "breadth",
+        "why": "ran 81 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/features/members/presentation/role_colors_test.dart",
+        "millis": 1319,
+        "rule": "breadth",
+        "why": "ran 73 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/features/organizations/application/logo_color_test.dart",
+        "millis": 141,
+        "rule": "breadth",
+        "why": "ran 10 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/color_picker_test.dart",
+        "millis": 5313,
+        "rule": "breadth",
+        "why": "ran 346 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/formula_field_test.dart",
+        "millis": 6441,
+        "rule": "breadth",
+        "why": "ran 1579 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/editors/presentation/resource_heading_test.dart",
+        "millis": 2426,
+        "rule": "breadth",
+        "why": "ran 78 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/graph/presentation/graph_arrow_test.dart",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 15 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/graph/presentation/graph_canvas_test.dart",
+        "millis": 8664,
+        "rule": "breadth",
+        "why": "ran 607 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/mutations/telling_failures_test.dart",
+        "millis": 3095,
+        "rule": "breadth",
+        "why": "ran 226 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/mutations/unsaved_work_resource_identity_test.dart",
+        "millis": 1948,
+        "rule": "breadth",
+        "why": "ran 362 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/search/application/core/source/gated_search_source_test.dart",
+        "millis": 100,
+        "rule": "breadth",
+        "why": "ran 21 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/selectables/presentation/selector_context_test.dart",
+        "millis": 3892,
+        "rule": "breadth",
+        "why": "ran 143 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/action_row_test.dart",
+        "millis": 4312,
+        "rule": "breadth",
+        "why": "ran 202 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/gliding_test.dart",
+        "millis": 2383,
+        "rule": "breadth",
+        "why": "ran 83 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/test/shared/ui/components/shape_ring_test.dart",
+        "millis": 2301,
+        "rule": "breadth",
+        "why": "ran 158 lines no other unit here ran",
+        "since": "2026-12-30"
+      },
+      {
+        "unit": "panel/widgetbook/test/configured_actions_story_test.dart",
+        "millis": 5216,
+        "rule": "breadth",
+        "why": "ran 1086 lines no other unit here ran",
+        "since": "2026-12-30"
+      }
+    ]
+  },
+  "complaints": [
+    ":realm com.typewritermc.realm.RealmInvariantsTest > no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish takes 23.3 s, more than the 5 s a core test may take"
+  ]
+}

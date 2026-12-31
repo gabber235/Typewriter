@@ -1,0 +1,52 @@
+[
+  {
+    "id": "2026-12-31/1",
+    "found": "2026-12-31",
+    "section": "kotlin",
+    "commit": "d518100e38186a5a5399f707e29eca5243adda12",
+    "seed": "623584381",
+    "cause": "sometimes",
+    "merge": null,
+    "suspects": [],
+    "runs": [
+      1,
+      3
+    ],
+    "sightings": [
+      {
+        "test": ":formula com.typewritermc.formula.graph.EachTableTest > after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge",
+        "millis": 2172,
+        "message": "kotlinx.coroutines.test.UncompletedCoroutinesError: After waiting for 1m, the test body did not run to completion",
+        "own_check": false
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2026-12-31/2",
+    "found": "2026-12-31",
+    "section": "kotlin",
+    "commit": "d518100e38186a5a5399f707e29eca5243adda12",
+    "seed": "623584381",
+    "cause": "sometimes",
+    "merge": null,
+    "suspects": [],
+    "runs": [
+      1,
+      3
+    ],
+    "sightings": [
+      {
+        "test": ":realm com.typewritermc.realm.RealmInvariantsTest > no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish",
+        "millis": 23279,
+        "message": "kotlinx.coroutines.test.UncompletedCoroutinesError: After waiting for 1m, the test body did not run to completion",
+        "own_check": false
+      }
+    ],
+    "listed": true,
+    "fixed": null,
+    "clean_nights": 0
+  }
+]
