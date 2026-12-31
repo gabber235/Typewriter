@@ -33,7 +33,8 @@ val StoredTrackingTest by testSuite {
         val values = FormulaPublication(saidEntry("start")).content().values
         val codec = StoredCodec(values.catalog, values.bindings)
         val player = protagonist("member")
-        val key = EventKey(player, StoredSubscription("pair"))
+        val subscription = StoredSubscription("pair")
+        val key = EventKey(player, subscription)
         val row = PlaytestContent(player, "record")
         val one = codec.wire(playtestContent(player).place)
         val member = one.keys.single()
@@ -44,7 +45,7 @@ val StoredTrackingTest by testSuite {
         covers(one, pair) shouldBe true
         val queries = setOf(one, one.copy(keys = listOf(second)))
         val view = StoredView(mapOf(pair to codec.encode(row)), emptyMap(), 0, true, StoredDemand(queries))
-        val tracking = StoredTracking()
+        val tracking = StoredTracking(subscription)
         tracking.advance(key, codec, view, queries).size shouldBe 1
         tracking.close(key).size shouldBe 1
     }
@@ -81,7 +82,7 @@ val StoredTrackingTest by testSuite {
         val place = codec.wire(playtestContent(player).place)
         val subscription = StoredSubscription("content")
         val key = EventKey(player, subscription)
-        val tracking = StoredTracking()
+        val tracking = StoredTracking(subscription)
         val first = PlaytestContent(player, "one")
         val second = PlaytestContent(player, "two")
         val row = StoredView(mapOf(place to codec.encode(first)), emptyMap(), 0, true, StoredDemand(setOf(place)))

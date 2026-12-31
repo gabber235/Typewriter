@@ -138,7 +138,7 @@ class _SelectorButton extends StatelessWidget {
   static const _widest = 220.0;
 
   /// Below this width only the icon fits.
-  static const _iconOnly = 56.0;
+  static const _iconOnly = 64.0;
 
   final SelectorFace face;
   final Widget Function(VoidCallback close) content;

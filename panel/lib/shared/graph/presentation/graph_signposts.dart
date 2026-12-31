@@ -289,20 +289,31 @@ class GraphSignpost extends StatelessWidget {
 }
 
 /// Fades [child] in when there is one, and out when there is none or another.
-class ComesAndGoes extends StatelessWidget {
+///
+/// What comes back while it still goes comes anew, beside the one that goes.
+class ComesAndGoes extends HookWidget {
   const ComesAndGoes({required this.child, super.key});
 
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 160),
-    switchInCurve: Curves.easeOut,
-    switchOutCurve: Curves.easeIn,
-    layoutBuilder: (now, before) =>
-        Stack(fit: StackFit.expand, children: [...before, ?now]),
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final shown = useRef<(int, Widget?)>((0, null));
+    final (times, before) = shown.value;
+    final now = child;
+    final stays =
+        before != null && now != null && Widget.canUpdate(before, now);
+    final time = stays ? times : times + 1;
+    shown.value = (time, now);
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (now, before) =>
+          Stack(fit: StackFit.expand, children: [...before, ?now]),
+      child: now == null ? null : KeyedSubtree(key: ValueKey(time), child: now),
+    );
+  }
 }

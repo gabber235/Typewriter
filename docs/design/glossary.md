@@ -266,7 +266,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`EventContext<E>`**: formula context of an event entry's fields, adding `event: E`. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
-**`EventKey<S>`**: one key of a source, the subject an occurrence is for and the subscription it was emitted for (`Unit` for a plain event); a source's demand is the set of keys some handler could run for. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
+**`EventKey`**: one key of a source, the subject an occurrence is for and the subscription it was emitted for (`Unit` for a plain event, the id and use of a published entry, which an edit keeps); a source's demand is the set of keys some handler could run for. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`EventEntry<E>`**: the shared entry for an event that cannot be denied: a `condition` formula plus links. An extension writes only the event and its source. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
@@ -684,7 +684,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`ServerReport`**, **`Reporter`**, **`Reported`**: how a server tells which keys it has, such as worlds and items, and facts about them. The picker, formula completion and the domain check read those reports. See [domains.md](domains.md).
 
-**`Serving<S>`**: an open source as the engine keeps it, told each net change of its keys through `changed(opened, closed)` and closed when none is left. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
+**`Serving<S>`**: an open source as the engine keeps it, told through `changed(toServe, closed)` each net change of its keys and of the published entries behind them, and closed when none is left. An edited entry comes as the key it already serves, with what it is now. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`Session`**: identity for one connection of a protagonist, `Session(protagonist, id: SessionId)`. See [live-data.md](live-data.md#session).
 

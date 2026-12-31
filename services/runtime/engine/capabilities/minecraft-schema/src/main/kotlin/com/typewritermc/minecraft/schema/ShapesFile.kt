@@ -149,6 +149,7 @@ private class ShapesReader(
                 key = key,
                 name = name,
                 note = extras.note.orEmpty(),
+                icon = extras.takeAfter("icon="),
                 span = extras.span,
                 isHandwritten = extras.take("hand"),
                 isAdapted = extras.take("adapted"),
@@ -236,8 +237,9 @@ private class ShapesReader(
         val extras = Extras(line)
         val bare =
             extras.takeAfter("bare<")?.split('=')?.let { (before, field) -> Bare(Release.parse(before), field) }
+        val icon = extras.takeAfter("icon=")
         extras.requireAllTaken(line)
-        return Case(name, wire, extras.note.orEmpty(), extras.span, bare, fields.map(::field))
+        return Case(name, wire, extras.note.orEmpty(), extras.span, bare, icon, fields.map(::field))
     }
 
     private fun field(line: Line): Field {

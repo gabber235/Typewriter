@@ -61,6 +61,28 @@ final class GraphDriver extends ComponentDriver {
     await settle();
   }
 
+  /// Moves the view with a trackpad until the top left corner of the node
+  /// [label] is at [corner] of the graph.
+  Future<void> bring(String label, Offset corner) async {
+    Offset at() =>
+        rectOf(label).topLeft - tester.getTopLeft(find.byType(Graph));
+    final fingers = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    // The view follows exactly once it knows that the fingers mean to move.
+    const start = Offset(60, 60);
+    final middle = tester.getCenter(find.byType(Graph));
+    await fingers.panZoomStart(middle);
+    await fingers.panZoomUpdate(middle, pan: start);
+    await tester.pump(const Duration(milliseconds: 50));
+    await fingers.panZoomUpdate(middle, pan: start + corner - at());
+    // They hold still at the end, so nothing rolls on.
+    await tester.pump(const Duration(milliseconds: 500));
+    await fingers.panZoomEnd();
+    await settle();
+    expect(at(), offsetMoreOrLessEquals(corner, epsilon: 1));
+  }
+
   /// Holds Shift and presses [key], the way a user starts a graph mode such as
   /// move (M) or resize (R), then lets go of Shift.
   Future<void> shiftPress(LogicalKeyboardKey key) async {

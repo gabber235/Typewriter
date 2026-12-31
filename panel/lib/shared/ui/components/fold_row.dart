@@ -28,6 +28,53 @@ class FoldRow extends StatelessWidget {
   );
 }
 
+/// Actions in one line, of which the last ones fold into what [more] makes,
+/// such as a menu with them. What is folded can neither be pressed nor reached
+/// with the keyboard here.
+///
+/// It is as high as one of them, however little room there is, so what stands
+/// below never moves.
+class FoldActions extends HookWidget {
+  const FoldActions({
+    required this.children,
+    required this.more,
+    this.alwaysMore = false,
+    this.spacing = 4,
+    super.key,
+  });
+
+  final List<Widget> children;
+
+  /// What stands for that many of the last [children]. With [alwaysMore] it
+  /// holds others as well, so it also stands beside all of them, for none.
+  final Widget Function(int count) more;
+  final bool alwaysMore;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = children.length;
+    final shows = useState(count);
+    return _Fold(
+      spacing: spacing,
+      count: count,
+      alwaysFolds: alwaysMore,
+      onShown: (stays) {
+        if (context.mounted) shows.value = stays;
+      },
+      children: [
+        for (final (index, child) in children.indexed)
+          ExcludeInteraction(excluding: index >= shows.value, child: child),
+        for (var folded = alwaysMore ? 0 : 1; folded <= count; folded++)
+          ExcludeInteraction(
+            excluding: folded != count - shows.value,
+            child: more(folded),
+          ),
+      ],
+    );
+  }
+}
+
 /// Small things in lines as a [Wrap] has them, of which the last ones fold into
 /// one when a bounded height has no line for them.
 class FoldWrap extends StatelessWidget {
@@ -64,6 +111,8 @@ class _Fold extends MultiChildRenderObjectWidget {
     required this.count,
     required super.children,
     this.lineSpacing,
+    this.alwaysFolds = false,
+    this.onShown,
   });
 
   final double spacing;
@@ -74,9 +123,17 @@ class _Fold extends MultiChildRenderObjectWidget {
   /// How many of the children are the real ones. As many stand for them.
   final int count;
 
+  /// Whether something stands for the rest also when all of them show. It is
+  /// the first of what stands for them then.
+  final bool alwaysFolds;
+
+  /// Is told how many show, after the frame in which that changed. Nobody can
+  /// use the others then, with a screen reader either.
+  final ValueChanged<int>? onShown;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFold(spacing, lineSpacing, count);
+      _RenderFold(spacing, lineSpacing, count, alwaysFolds, onShown);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
@@ -84,6 +141,8 @@ class _Fold extends MultiChildRenderObjectWidget {
         ..spacing = spacing
         ..lineSpacing = lineSpacing
         ..count = count
+        ..alwaysFolds = alwaysFolds
+        ..onShown = onShown
         ..markNeedsLayout();
 }
 
@@ -95,16 +154,28 @@ class _RenderFold extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FoldPlace>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FoldPlace> {
-  _RenderFold(this.spacing, this.lineSpacing, this.count);
+  _RenderFold(
+    this.spacing,
+    this.lineSpacing,
+    this.count,
+    this.alwaysFolds,
+    this.onShown,
+  );
 
   double spacing;
   double? lineSpacing;
   int count;
+  bool alwaysFolds;
+  ValueChanged<int>? onShown;
+  int? _told;
 
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _FoldPlace) child.parentData = _FoldPlace();
   }
+
+  /// Which child stands for that many of the last ones.
+  int _foldOf(int folded) => count + folded - (alwaysFolds ? 0 : 1);
 
   /// Where each one that shows in [room] stands, when they are as large as in
   /// [sizes], and how much they take together.
@@ -116,7 +187,7 @@ class _RenderFold extends RenderBox
       final placed = _lines(
         [
           for (var index = 0; index < stays; index++) index,
-          if (stays < count) count + (count - stays) - 1,
+          if (stays < count || alwaysFolds) _foldOf(count - stays),
         ],
         room.maxWidth,
         sizes,
@@ -130,8 +201,8 @@ class _RenderFold extends RenderBox
     return _lines(
       switch (count) {
         0 => const [],
-        1 => const [0],
-        _ => [2 * count - 1],
+        1 when !alwaysFolds => const [0],
+        _ => [_foldOf(count)],
       },
       room.maxWidth,
       sizes,
@@ -224,6 +295,13 @@ class _RenderFold extends RenderBox
         ..offset = offset;
     }
     size = constraints.constrain(placed.size);
+    if (onShown == null) return;
+    final stays = placed.places.where((place) => place.$1 < count).length;
+    if (stays == _told) return;
+    _told = stays;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached && _told == stays) onShown?.call(stays);
+    });
   }
 
   Iterable<RenderBox> get _shown => getChildrenAsList().where(
@@ -256,7 +334,9 @@ class _RenderFold extends RenderBox
   // Somebody who cannot see it hears every name, and never a number.
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) =>
-      getChildrenAsList().take(count).forEach(visitor);
+      (onShown == null ? getChildrenAsList().take(count) : _shown).forEach(
+        visitor,
+      );
 }
 
 /// A [text] with [details] at the end of the line. The text gets its room

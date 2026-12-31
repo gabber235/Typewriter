@@ -158,7 +158,7 @@ private fun <E : TypewriterEvent> serve(
                 origins += origin
             }
         }
-    source.open(sink).changed(setOf(EventKey(alex.protagonist, Unit)), emptySet())
+    source.open(sink).changed(mapOf(EventKey(alex.protagonist, Unit) to Unit), emptySet())
 }
 
 /** A plugin whose server raises each event to all of [listeners]. */

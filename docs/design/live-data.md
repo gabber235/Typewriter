@@ -97,6 +97,28 @@ fun Removed<InRegion>.leftArena(chat: HasChat) {
 }
 ```
 
+### Whose values
+
+A handler hears a value change whoever or whatever it belongs to, also while no player is here. Who owns a value is its first key that is an identity:
+
+| Owner | Example | Heard for |
+| --- | --- | --- |
+| A player or a session | `Health(@Key player)`, `Shown<PlayerWeather, Weather>` | Everyone on this server |
+| The server | `Watched` of a formula without a player, `ShownHere` of a thing of the game without a player | This server, once |
+| An entry | `GateOpening(@Key gate: ResourceIdentity<GateEntry>)` | Every published entry of that type, once on each server |
+
+```kotlin
+@Rule
+suspend fun Changed<GateOpening>.creak(gate: Candidate<HeavyGateEntry>) { /* runs for this gate, also with nobody here */ }
+```
+
+- **A `Candidate` narrows it.** The handler above follows heavy gates only, so the opening of another gate is not even worked out for it. With `Candidate<HeavyGateEntry>?` it hears every gate, and gets null for the others.
+- **A handler that also takes something of a player**, such as a chat, runs once for each player here that the book of its entry applies to.
+- **An entry that is no longer published** removes its value with `because = Tracking`.
+- **A stored value** whose keys are only entries, or other things that never come and go, is heard on every server for all its rows. Its `owner` is null there, and the value itself names its keys.
+- **A creator variable has no type in Kotlin.** Its changes are followed with a [Variable Event](stored-data.md#reacting-to-a-variable), or by an entry of an extension with a formula field that a handler watches.
+- **What cannot be listed is not heard**, such as a live value whose first key is one thing of a variable with fields.
+
 ### Equality, rate, and threads
 
 - Equality is defined by the mirror type, so a record chooses its own precision. A `Mirror<K, V>` uses the equality of `V`, so every small move of a `PlayerPosition` is a change. That cost is not measured.
@@ -188,7 +210,7 @@ The check runs on the worker and reruns only when the position changes. Entering
 
 ### Demand for subscribed sources
 
-Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
+Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. A published entry is known by its id and use: an edited one keeps its key, and `toServe` tells the source of it again. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
 
 ```kotlin
 interface Source<E : Event, S : Any> : EnginePart {
@@ -196,7 +218,7 @@ interface Source<E : Event, S : Any> : EnginePart {
 }
 
 interface Serving<S : Any> : AutoCloseable {
-    fun changed(opened: Set<EventKey<S>>, closed: Set<EventKey<S>>)
+    fun changed(toServe: Map<EventKey, S>, closed: Set<EventKey>)
 }
 ```
 

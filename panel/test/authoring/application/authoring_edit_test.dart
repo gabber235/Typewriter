@@ -306,6 +306,61 @@ void main() {
     },
   );
 
+  for (final linkedBack in [false, true]) {
+    final name = linkedBack
+        ? "a value stays while the other end of a link in it holds that link too"
+        : "a value is replaced with the links it held";
+    test(name, () {
+      final target = skir.ResourceId(value: "resource:2");
+      final held = valueAt("resource:1", ["reuse", "first"]);
+      final saved = authoredDoc(
+        [
+          authoredRecord("resource:1", {
+            "reuse": namedRecordOf(namedTypeUse("Reusable"), {
+              "first": skir.DataValue.createLink(
+                endpoint: skir.EndpointId(value: "reference.source"),
+                target: skir.LinkTarget(
+                  resource: target,
+                  opposite: null,
+                  inlet: null,
+                ),
+              ),
+            }),
+          }),
+          authoredRecord(target, const {}),
+        ],
+        links: [
+          skir.LinkProjection(
+            contract: skir.RelationId(value: "reference"),
+            first: held.resource,
+            second: target,
+            firstLocation: held.path,
+            secondLocation: linkedBack ? valueAt("", ["back"]).path : null,
+            inlet: null,
+          ),
+        ],
+      );
+      final edit = saved.edit;
+      final reuse = valueAt("resource:1", ["reuse"]);
+      final once = textValue("once");
+
+      final result = edit.set(reuse, once);
+
+      if (linkedBack) {
+        expect(
+          result,
+          const PortablePathUnavailable<skir.AuthoringRecord>(
+            "Link values must be changed through relation operations",
+          ),
+        );
+        expect(edit.links, saved.links);
+      } else {
+        expect(edit.read(reuse), PortablePathValue(once));
+        expect(edit.links, isEmpty);
+      }
+    });
+  }
+
   test(
     "a removed row takes the links of its formula, a moved row keeps them",
     () {
@@ -1677,15 +1732,4 @@ void main() {
       skir.DataValue.unfilled,
     );
   });
-}
-
-extension on AuthoringEdit {
-  /// Removes the value saved at [location], as a prepared edit may.
-  void unset(skir.ValueLocation location) => applyPrepared(
-    skir.PreparedEdit(
-      catalog: generation,
-      expectations: const [],
-      intents: [skir.EditIntent.wrapUnsetField(location)],
-    ),
-  );
 }

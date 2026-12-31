@@ -85,4 +85,56 @@ void main() {
       expect(shown(tester), names, reason: "in a height of $height");
     }
   });
+
+  testWidgets("an action without room is only in what stands for it", (
+    tester,
+  ) async {
+    final focus = {
+      for (final name in ["a", "b", "c"]) name: FocusNode(debugLabel: name),
+    };
+    for (final node in focus.values) {
+      addTearDown(node.dispose);
+    }
+    for (final (always, room, names) in [
+      (false, 160.0, ["a", "b", "c"]),
+      (true, 160.0, ["a", "b", "+1"]),
+      (true, 200.0, ["a", "b", "c", "+0"]),
+      (false, 100.0, ["a", "+2"]),
+      (false, 40.0, ["+3"]),
+    ]) {
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          Center(
+            child: SizedBox(
+              width: room,
+              child: FoldActions(
+                spacing: 5,
+                alwaysMore: always,
+                more: (count) => box("+$count", 30),
+                children: [
+                  for (final MapEntry(key: name, value: node) in focus.entries)
+                    Focus(focusNode: node, child: box(name, 50)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await panel.settle();
+      expect(
+        [
+          for (final name in ["a", "b", "c", "+0", "+1", "+2", "+3"])
+            if (find.byKey(ValueKey(name)).hitTestable().evaluate().isNotEmpty)
+              name,
+        ],
+        names,
+        reason: "in a room of $room",
+      );
+      for (final MapEntry(key: name, value: node) in focus.entries) {
+        expect(node.canRequestFocus, names.contains(name), reason: name);
+      }
+      expect(tester.getSize(find.byType(FoldActions)).height, 20);
+    }
+  });
 }

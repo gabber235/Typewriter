@@ -125,9 +125,10 @@ class EngineGraph(
     fun publish(content: EngineContent) =
         mutate {
             val before = state
-            val next = before.copy(content = content)
+            val next = before.copy(content = content, publications = before.publications + 1)
             val changed = LinkedHashSet<InputKey<EngineState, *>>()
             changed += AppliedContent
+            changed += PublicationCount
             changed += ContentTypes
             changed += ChainsPublished
             changed += PublishedCopies

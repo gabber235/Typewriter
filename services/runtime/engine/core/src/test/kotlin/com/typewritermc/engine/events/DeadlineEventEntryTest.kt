@@ -53,11 +53,13 @@ val DeadlineEventEntryTest by testSuite {
             val portable =
                 values.mapValues { (name, value) ->
                     val chains = checkNotNull(content.chains)
-                    PortableValue.serializer.toJsonCode(chains.portable(ResourceIdentity<Entry>(ResourceId("finished")), name, value))
+                    PortableValue.serializer.toJsonCode(
+                        checkNotNull(chains.portable(ResourceIdentity<Entry>(ResourceId("finished")), name, value)),
+                    )
                 }
 
             for (refused in listOf(null, "The racks are full")) {
-                passed.fire(DeadlinePassed(event, alex, refused, portable))
+                passed.fire(DeadlinePassed(event, ResourceIdentity<Entry>(ResourceId("finished")), alex, refused, portable))
                 events.tick()
                 events.tick()
             }

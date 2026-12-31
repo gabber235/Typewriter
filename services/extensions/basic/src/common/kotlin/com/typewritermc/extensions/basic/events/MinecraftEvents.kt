@@ -1,9 +1,11 @@
 package com.typewritermc.extensions.basic.events
 
+import com.typewritermc.elements.Entry
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.Color
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterRecordContract
@@ -50,11 +52,13 @@ data class PlayerChat(
 @TypewriterType(id = TICK_TYPE_ID)
 data class Tick<S : TickSubscription>(
     override val subscription: S,
+    override val resource: ResourceIdentity<Entry>?,
 ) : SubscribedEvent<S>
 
 /**
  * A subscription of [Tick]: a Kotlin object for a handler written in code, or an entry type for content, one
- * subscription per published entry. The tick source fires each once every [interval] ticks from the tick it went live.
+ * subscription per published entry. The tick source fires each once every [interval] ticks from the tick it went live, also
+ * when the entry is published again with the same interval. Another interval counts from the publication that brought it.
  */
 @TypewriterRecordContract
 interface TickSubscription {
@@ -64,6 +68,7 @@ interface TickSubscription {
 
 /** Every server tick. */
 @TypewriterType(id = EVERY_TICK_TYPE_ID)
+@TypewriterDisplay(name = "Every tick", description = "Twenty times a second.", icon = "mdi:clock-fast")
 data object EveryTick : TickSubscription {
     override val interval: Int get() = 1
 }

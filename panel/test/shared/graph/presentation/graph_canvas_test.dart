@@ -320,7 +320,460 @@ void main() {
     expect({for (final place in at.values) place.$2}, hasLength(1));
   });
 
+  group("a selected card", () {
+    late ValueNotifier<double> height;
+
+    Rect room(WidgetTester tester) => tester.getRect(find.byType(Graph));
+
+    Future<PanelDriver> pumpRoom(
+      WidgetTester tester,
+      List<GraphElement> elements,
+    ) async {
+      height = ValueNotifier(600);
+      addTearDown(height.dispose);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: height,
+            builder: (context, height, _) => SizedBox(
+              width: 800,
+              height: height,
+              child: Graph(
+                data: GraphData(
+                  cellSize: 50,
+                  elements: elements,
+                  edges: const [],
+                ),
+                selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await panel.settle();
+      return panel;
+    }
+
+    Future<void> select(PanelDriver panel, String id) async {
+      panel.container.read(selectionProvider.notifier).selectAll([
+        GraphSelectableIdentifier(id: id),
+      ]);
+      await panel.settle();
+    }
+
+    for (final (side, corner) in const [
+      ("left", Offset(-30, 200)),
+      ("top", Offset(300, -20)),
+      ("right", Offset(770, 200)),
+      ("bottom", Offset(300, 580)),
+    ]) {
+      testWidgets("that sticks out at the $side comes in, and no further", (
+        tester,
+      ) async {
+        final panel = await pumpRoom(tester, [graphNode("a")]);
+        await panel.graph.bring("a", corner);
+        final before = panel.graph.rectOf("a");
+        final seen = before.intersect(room(tester));
+
+        await select(panel, "a");
+
+        final after = panel.graph.rectOf("a");
+        expect(room(tester).expandToInclude(after), room(tester));
+        final moved = after.topLeft - before.topLeft;
+        final hidden = Offset(
+          before.width - seen.width,
+          before.height - seen.height,
+        );
+        // It keeps some air to the edge.
+        expect(moved.dx.abs(), lessThanOrEqualTo(hidden.dx + 24.5));
+        expect(moved.dy.abs(), lessThanOrEqualTo(hidden.dy + 24.5));
+        expect(
+          hidden.dx == 0 ? moved.dx : moved.dy,
+          moreOrLessEquals(0, epsilon: 0.5),
+        );
+      });
+    }
+
+    testWidgets("that shows wholly stays, also close to the edge", (
+      tester,
+    ) async {
+      final panel = await pumpRoom(tester, [graphNode("a")]);
+      await panel.graph.bring("a", const Offset(4, 4));
+      final before = panel.graph.rectOf("a");
+
+      await select(panel, "a");
+
+      expect(panel.graph.rectOf("a"), before);
+    });
+
+    testWidgets("comes along when the room gets smaller, until a person moves "
+        "the canvas", (tester) async {
+      final panel = await pumpRoom(tester, [graphNode("a")]);
+      await panel.graph.bring("a", const Offset(300, 500));
+      await select(panel, "a");
+
+      height.value = 400;
+      await panel.settle();
+      expect(
+        room(tester).expandToInclude(panel.graph.rectOf("a")),
+        room(tester),
+      );
+
+      await panel.graph.bring("a", const Offset(300, 380));
+      final left = panel.graph.rectOf("a");
+      height.value = 380;
+      await panel.settle();
+      expect(
+        panel.graph.rectOf("a").center,
+        offsetMoreOrLessEquals(left.center, epsilon: 1),
+      );
+    });
+
+    testWidgets("never pulls the canvas away under a finger, also one that "
+        "rests", (tester) async {
+      final panel = await pumpRoom(tester, [
+        graphNode("a"),
+        graphNode("b", x: 6, y: 4),
+      ]);
+      await panel.graph.bring("a", const Offset(-30, 200));
+      final finger = await tester.startGesture(
+        room(tester).topLeft + const Offset(400, 60),
+      );
+      await finger.moveBy(const Offset(0, 60));
+      await tester.pump(const Duration(milliseconds: 16));
+      final resting = panel.graph.rectOf("a");
+      expect(resting.left, lessThan(room(tester).left));
+
+      await select(panel, "a");
+      expect(panel.graph.rectOf("a"), resting);
+
+      await finger.moveBy(const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        panel.graph.rectOf("a").topLeft,
+        offsetMoreOrLessEquals(resting.topLeft + const Offset(0, 30)),
+      );
+      await finger.up();
+      await panel.settle();
+
+      // A finger that comes down stops what is still on its way.
+      await select(panel, "b");
+      await panel.graph.bring("a", const Offset(-30, 200));
+      panel.container.read(selectionProvider.notifier).selectAll([
+        GraphSelectableIdentifier(id: "a"),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final other = await tester.startGesture(
+        room(tester).topLeft + const Offset(400, 60),
+      );
+      await tester.pump();
+      final caught = panel.graph.rectOf("a");
+      expect(caught.left, lessThan(room(tester).left));
+      await panel.settle();
+      expect(panel.graph.rectOf("a"), caught);
+      await other.up();
+      await panel.settle();
+    });
+
+    testWidgets("that is larger than the room shows where its name is", (
+      tester,
+    ) async {
+      final panel = await pumpRoom(tester, [
+        graphElement("large", x: 0, y: 0, width: 40, height: 30),
+      ]);
+      await panel.graph.bring("large", const Offset(-900, -700));
+
+      await select(panel, "large");
+
+      final start = panel.graph.rectOf("large").topLeft - room(tester).topLeft;
+      expect(start.dx, inInclusiveRange(0, 100));
+      expect(start.dy, inInclusiveRange(0, 100));
+    });
+
+    testWidgets("that is an area in sight leaves the canvas where it is, also "
+        "when the room gets smaller", (tester) async {
+      final panel = await pumpRoom(tester, [
+        graphElement("area", width: 40, height: 30, carries: true),
+      ]);
+      await panel.graph.bring("area", const Offset(-900, -700));
+      Offset fromTheMiddle() =>
+          panel.graph.rectOf("area").topLeft - room(tester).center;
+      final before = fromTheMiddle();
+
+      await select(panel, "area");
+      expect(fromTheMiddle(), offsetMoreOrLessEquals(before, epsilon: 1));
+
+      // Whatever is selected, the canvas keeps its middle.
+      height.value = 400;
+      await panel.settle();
+      expect(fromTheMiddle(), offsetMoreOrLessEquals(before, epsilon: 1));
+    });
+
+    testWidgets("that is an area out of sight comes in", (tester) async {
+      final panel = await pumpRoom(tester, [
+        graphNode("a"),
+        graphElement("area", x: 20, width: 40, height: 30, carries: true),
+      ]);
+      await select(panel, "a");
+      expect(
+        panel.graph.rectOf("a").left + 20 * 50,
+        greaterThan(room(tester).right),
+      );
+
+      await select(panel, "area");
+
+      final start = panel.graph.rectOf("area").topLeft - room(tester).topLeft;
+      expect(start.dx, inInclusiveRange(0, 100));
+      expect(start.dy, inInclusiveRange(0, 100));
+    });
+  });
+
+  group("a new card is let go for good once a person moves the canvas,", () {
+    // How far the card has to go to stick out of the graph, still in sight.
+    double outOfView(WidgetTester tester, PanelDriver panel) =>
+        tester.getRect(find.byType(Graph)).bottom -
+        panel.graph.rectOf("new").bottom +
+        20;
+    final ways =
+        <
+          String,
+          Future<void> Function(
+            WidgetTester tester,
+            PanelDriver panel,
+            ValueNotifier<double> height,
+          )
+        >{
+          "with a finger": (tester, panel, _) => tester.dragFrom(
+            tester.getRect(find.byType(Graph)).topLeft + const Offset(300, 60),
+            Offset(0, outOfView(tester, panel)),
+          ),
+          "with a finger while the room gets smaller":
+              (tester, panel, height) async {
+                final by = Offset(0, outOfView(tester, panel) / 10);
+                final finger = await tester.startGesture(
+                  tester.getRect(find.byType(Graph)).topLeft +
+                      const Offset(300, 60),
+                );
+                for (var step = 0; step < 10; step++) {
+                  if (step == 5) height.value = 560;
+                  await finger.moveBy(by);
+                  await tester.pump(const Duration(milliseconds: 16));
+                }
+                await finger.up();
+              },
+          "with two fingers": (tester, panel, _) =>
+              panel.graph.pinch(spread: 80, step: 12, steps: 20),
+          "with the wheel": (tester, panel, _) => tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.byType(Graph)),
+              scrollDelta: const Offset(0, -900),
+            ),
+          ),
+        };
+    for (final MapEntry(key: how, value: moves) in ways.entries) {
+      testWidgets(how, (tester) async {
+        final elements = ValueNotifier([graphNode("a")]);
+        final height = ValueNotifier(600.0);
+        addTearDown(elements.dispose);
+        addTearDown(height.dispose);
+        final panel = await tester.pumpPanel(
+          const [],
+          at: PanelLocation.component(
+            ListenableBuilder(
+              listenable: Listenable.merge([elements, height]),
+              builder: (context, _) => SizedBox(
+                width: 800,
+                height: height.value,
+                child: Graph(
+                  data: GraphData(
+                    cellSize: 50,
+                    elements: elements.value,
+                    edges: const [],
+                  ),
+                  selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+                ),
+              ),
+            ),
+          ),
+        );
+        await panel.settle();
+        elements.value = [...elements.value, graphNode("new", x: 3, y: 4)];
+        panel.container.read(selectionProvider.notifier).selectAll([
+          GraphSelectableIdentifier(id: "new"),
+        ]);
+        await panel.settle();
+
+        await moves(tester, panel, height);
+        await panel.settle();
+        final left = panel.graph.rectOf("new");
+        final edge = tester.getRect(find.byType(Graph)).deflate(60);
+        expect(
+          edge.contains(left.topLeft) && edge.contains(left.bottomRight),
+          isFalse,
+          reason: "$left still lies where it would be brought back to",
+        );
+
+        // What opens below takes room, such as the sheet of the inspector. The
+        // graph is in the middle of the window and keeps its own middle, so
+        // nothing moves on the screen.
+        height.value = 500;
+        await panel.settle();
+
+        final after = panel.graph.rectOf("new");
+        expect(after.center, offsetMoreOrLessEquals(left.center, epsilon: 1));
+      });
+    }
+  });
+
+  testWidgets("a card that arrives while a finger moves the canvas leaves the "
+      "canvas to the finger", (tester) async {
+    final elements = ValueNotifier([graphNode("a")]);
+    final height = ValueNotifier(600.0);
+    addTearDown(elements.dispose);
+    addTearDown(height.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        ListenableBuilder(
+          listenable: Listenable.merge([elements, height]),
+          builder: (context, _) => SizedBox(
+            width: 800,
+            height: height.value,
+            child: Graph(
+              data: GraphData(
+                cellSize: 50,
+                elements: elements.value,
+                edges: const [],
+              ),
+              selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.settle();
+    final graph = tester.getRect(find.byType(Graph));
+    var at = graph.topLeft + const Offset(300, 60);
+    final finger = await tester.startGesture(at);
+    Future<void> move(Offset by) async {
+      at += by;
+      await finger.moveBy(by);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    await move(const Offset(60, 0));
+    await move(const Offset(6, 0));
+    Offset grip() => panel.graph.rectOf("a").center - at;
+    final held = grip();
+
+    // It sticks out below, so it would be brought into view.
+    final row = (graph.bottom - panel.graph.rectOf("a").top) ~/ 50;
+    elements.value = [...elements.value, graphNode("new", y: row)];
+    panel.container.read(selectionProvider.notifier).selectAll([
+      GraphSelectableIdentifier(id: "new"),
+    ]);
+    await tester.pump();
+    expect(
+      panel.graph.rectOf("new").bottom,
+      greaterThan(graph.bottom),
+      reason: "it has to stick out for this test to say anything",
+    );
+
+    final slipped = <double>[];
+    for (var step = 0; step < 20; step++) {
+      await move(const Offset(6, 0));
+      slipped.add((grip() - held).distance);
+    }
+
+    // What opens below takes room. The graph keeps its own middle in the middle
+    // of the window, so nothing moves on the screen.
+    height.value = 500;
+    await panel.settle();
+    slipped.add((grip() - held).distance);
+    await finger.up();
+
+    expect(
+      slipped,
+      everyElement(lessThan(1)),
+      reason: "$slipped: each step of the finger, then the smaller room",
+    );
+  });
+
   group("lines", () {
+    testWidgets("can only be drawn from a new card once it stands", (
+      tester,
+    ) async {
+      final elements = ValueNotifier([graphNode("a")]);
+      addTearDown(elements.dispose);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          SizedBox(
+            width: 800,
+            height: 600,
+            child: ValueListenableBuilder(
+              valueListenable: elements,
+              builder: (context, elements, _) => Graph(
+                data: GraphData(
+                  cellSize: 50,
+                  elements: elements,
+                  edges: const [],
+                ),
+                linking: _Linking(targets: const {}),
+                selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await panel.settle();
+
+      final film = await tester.filmChange(() {
+        elements.value = [
+          ...elements.value,
+          graphElement(
+            "new",
+            x: 3,
+            y: 2,
+            width: 2,
+            height: 2,
+            body: const GraphNode("new", color: Colors.black),
+          ),
+        ];
+        panel.container.read(selectionProvider.notifier).selectAll([
+          GraphSelectableIdentifier(id: "new"),
+        ]);
+      });
+
+      final card = panel.graph.rectOf("new");
+      final dot = tester
+          .getRect(
+            find.byWidgetPredicate(
+              (it) =>
+                  it is Semantics &&
+                  (it.properties.label ?? "").startsWith("Drag to connect"),
+            ),
+          )
+          .centerLeft
+          .translate(9, 0);
+      final between =
+          (film.lightAt(0, dot) + film.lightAt(film.length - 1, dot)) / 2;
+      final dotShows = [
+        for (var frame = 0; frame < film.length; frame++)
+          if (film.lightAt(frame, dot) < between) frame,
+      ];
+      // It is nearer until then, so it reaches past its place.
+      final falls = [
+        for (var frame = 0; frame < film.length; frame++)
+          if (film.shows(frame, card.centerLeft - const Offset(2, 0))) frame,
+      ];
+      expect(falls, isNotEmpty);
+      expect(dotShows, contains(film.length - 1));
+      expect(dotShows.first, greaterThan(falls.last));
+    });
+
     testWidgets("drawn to a card that takes them connect both", (tester) async {
       final linking = _Linking(targets: {"b"});
       final panel = await pumpCanvas(tester, [

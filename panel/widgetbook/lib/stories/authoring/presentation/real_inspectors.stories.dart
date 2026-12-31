@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 const _oil = ExampleKind("Minecraft item", {
   "type": "minecraft:potion",
   "amount": 3,
-  "components": ExampleKind("Inherited", {
+  "components": ExampleKind("On top of its type", {
     "overrides": [
       ExampleKind("Custom name", {"text": "<gold>Keeper's lantern oil"}),
       ExampleKind("Lore", {
@@ -60,6 +60,28 @@ const _items = [
     "pay_the_toll",
     fields: {"amount": 2, "matches": ExampleFormula("item.stack.amount > 0")},
   ),
+];
+
+const _kinds = [
+  ExampleResource(
+    "Give Item Action",
+    "sturdy_wings",
+    fields: {
+      "item": ExampleKind("Minecraft item", {
+        "type": "minecraft:elytra",
+        "amount": 1,
+        "components": ExampleKind("On top of its type", {
+          "overrides": [
+            ExampleKind("Unbreakable"),
+            ExampleKind("Repair cost", {"levels": 3}),
+          ],
+          "removed": <Object?>[],
+        }),
+      }),
+    },
+  ),
+  ExampleResource("Remove Item From Slot Action", "hat_off"),
+  ExampleResource("Variable Event", "coins_changed"),
 ];
 
 const _timesAndNumbers = [
@@ -232,6 +254,25 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
   },
 );
 
+/// Values that are one of several kinds. Some kinds hold nothing else, such as
+/// a book that runs once.
+@widgetbook.UseCase(
+  name: "One of several kinds",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget oneOfSeveralKindsUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _kinds,
+  options: {
+    "A book that is reused": "Book: Toll gate",
+    "A book that runs once": "Book: Market days",
+    "A long list, on an item": "Give Item Action: sturdy_wings",
+    "Which slot of a player": "Remove Item From Slot Action: hat_off",
+    "What starts an event": "Variable Event: coins_changed",
+  },
+);
+
 /// Elements the Realm found problems in: each stands at its field, and the
 /// header counts them.
 @widgetbook.UseCase(
@@ -382,6 +423,70 @@ Widget onItsWayUseCase(BuildContext context) => _inspecting(
   traits: const [realmDocumentLoads],
 );
 
+/// Choosing what a link goes to, from the inspector it stands in: what fits by
+/// its name, or why nothing does.
+@widgetbook.UseCase(
+  name: "Choosing what to link",
+  type: InspectorScaffold,
+  path: "Search/Pickers",
+)
+Widget choosingALinkUseCase(BuildContext context) {
+  final opens = context.knobs.object.dropdown(
+    label: "Opens",
+    options: _links.keys.toList(),
+  );
+  final link = _links[opens]!;
+  return _inspecting(
+    context,
+    options: {opens: link.on},
+    document: link.document(),
+    // A narrow window keeps the fields in a sheet that a person pulls up first.
+    presses: StoryWindow.of(context) != StoryWindow.desktop
+        ? const []
+        : context.knobs.startsOpen([
+            for (final opener in link.openers) Press.on(opener),
+          ]),
+  );
+}
+
+final _links =
+    <
+      String,
+      ({String on, List<String> openers, AuthoringDocument Function() document})
+    >{
+      "The parents of a tag": (
+        on: "Tag: Quest",
+        openers: ["Add item", "Choose what to link"],
+        document: () => ExampleRealm.document,
+      ),
+      "The page of an element": (
+        on: "Simple Message Action: welcome",
+        openers: ["Link something else"],
+        document: () => ExampleRealm.document,
+      ),
+      "The page of an element, with two of one name": (
+        on: "Simple Message Action: welcome",
+        openers: ["Link something else"],
+        document: _twoPagesOfOneName,
+      ),
+      "A link with nothing to choose": (
+        on: "Definition: Book import",
+        openers: ["Choose what to link"],
+        document: () => ExampleRealm.values.document,
+      ),
+    };
+
+AuthoringDocument _twoPagesOfOneName() {
+  final document = ExampleRealm.document;
+  final page = _named(document, "Sequence: The keeper's request");
+  final edit = AuthoringEdit.fromDocument(document)
+    ..set(
+      authoredFieldLocation(page, ["name"]),
+      skir.DataValue.wrapStringValue("Arrival at the quay"),
+    );
+  return edit.toDocument();
+}
+
 skir.ResourceId _named(AuthoringDocument document, String name) =>
     ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
 
@@ -396,8 +501,9 @@ Widget _inspecting(
   List<Press> presses = const [],
   String? initial,
   ExampleContent? content,
+  AuthoringDocument? document,
 }) {
-  final document = content?.document ?? exampleRealmWith(adding);
+  document ??= content?.document ?? exampleRealmWith(adding);
   final names = [
     ...several,
     if (several.isEmpty)

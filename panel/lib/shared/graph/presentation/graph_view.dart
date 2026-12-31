@@ -207,6 +207,8 @@ class _GraphView extends HookConsumerWidget {
 
     final latestFocused = useRef(focusedBounds)..value = focusedBounds;
     final latestSize = useRef(size);
+    // Where a pointer is down.
+    final held = useRef<Offset?>(null);
     void followFocused() => WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       final focused = latestFocused.value();
@@ -216,9 +218,23 @@ class _GraphView extends HookConsumerWidget {
           : viewport.lookAt(focused.center, latestSize.value, animate: true);
     });
 
-    _useSize(context, viewport, latestSize, latestFocused);
+    List<Rect> floating() => switch (boxOf(viewerKey)) {
+      final box? => FloatsOver.placesOver(context, box),
+      null => const [],
+    };
+    _useSize(context, viewport, latestSize, latestFocused, floating);
     _useCenterReport(context, viewport);
-    _useCamera(context, ref, viewport, baseLayout, latestSize, left);
+    _useCamera(context, ref, viewport, baseLayout, latestSize);
+    _useSelectedInView(
+      context,
+      ref,
+      viewport,
+      baseLayout,
+      latestSize,
+      left,
+      floating,
+      held,
+    );
     // Over the graph it shows by itself, as long as it is still there.
     bool showsDragged(Offset global) =>
         data.keyedElements.containsKey(
@@ -413,10 +429,9 @@ class _GraphView extends HookConsumerWidget {
       }
     }
 
-    // Where a pointer is down, and where it was put down when what it does is
-    // the graph's. A recognizer of its own for the click would hold back every
-    // drag of the ground until it is sure.
-    final held = useRef<Offset?>(null);
+    // Where a pointer was put down when what it does is the graph's. A
+    // recognizer of its own for the click would hold back every drag of the
+    // ground until it is sure.
     final pressed = useRef<Offset?>(null);
     // A box begins on the scene, so it stays there while the view moves.
     final boxStart = useRef<Offset?>(null);
@@ -604,6 +619,8 @@ class _GraphView extends HookConsumerWidget {
           boxStart.value = toScene(at);
         }
       },
+      // What arrives during the gesture does not take the canvas over either.
+      onInteractionUpdate: (_) => viewport.hold(),
       onInteractionEnd: (_) {
         if (box.value != null) return finishBox();
         boxStart.value = null;
@@ -719,6 +736,8 @@ class _GraphView extends HookConsumerWidget {
       onPointerDown: (down) {
         uses(down);
         held.value = down.position;
+        // What a press on the map just started goes on.
+        if (viewport.kept != null) viewport.hold();
       },
       onPointerMove: (move) {
         final from = pressed.value;
@@ -1112,6 +1131,7 @@ class _GraphView extends HookConsumerWidget {
     GraphViewportController viewport,
     ObjectRef<Size> latest,
     ObjectRef<Rect? Function()> focused,
+    List<Rect> Function() floating,
   ) {
     if (latest.value == size) return;
     final change = Offset(
@@ -1125,6 +1145,16 @@ class _GraphView extends HookConsumerWidget {
       if (!context.mounted) return;
       if (graph.framing == GraphFraming.centered) {
         viewport.keepCenter(sizeChange: change);
+        if (viewport.kept case final kept?) {
+          // The edge that comes in pushes it along, unless it is still on its
+          // way. Then it only goes somewhere else.
+          viewport.reveal(
+            kept,
+            latest.value,
+            animate: viewport.moving,
+            beside: floating(),
+          );
+        }
       } else if (focused.value() case final focused?) {
         // The edge that comes in pushes it along.
         viewport.reveal(focused, latest.value, animate: false);
@@ -1132,44 +1162,98 @@ class _GraphView extends HookConsumerWidget {
     });
   }
 
-  /// Remembers how the graph is left, and shows what gets selected from
-  /// elsewhere, such as by a search. What was selected when it was left stays
-  /// out of sight when it was.
+  /// Remembers how the graph is left.
   void _useCamera(
     BuildContext context,
     WidgetRef ref,
     GraphViewportController viewport,
     GraphLayoutResult layout,
     ObjectRef<Size> size,
-    GraphCamera? left,
   ) {
-    final known = useRef(left?.selected ?? const <GraphIdentifier>{});
-    Set<GraphIdentifier> selected() => {
-      for (final id in ref.read(selectionProvider)) GraphIdentifier(id.id),
-    };
     void remember() => GraphCamera(
       center: viewport.visible(size.value).center,
       scale: viewport.scale,
-      selected: selected(),
+      selected: {
+        for (final id in ref.read(selectionProvider)) GraphIdentifier(id.id),
+      },
     ).leave(context);
     useEffect(() {
       viewport.transformation.addListener(remember);
       return () => viewport.transformation.removeListener(remember);
     }, [viewport]);
-    ref.listen(selectionProvider, (_, _) {
-      final chosen = selected();
-      final one = chosen.length == 1
-          ? layout.placementsById[chosen.single]
-          : null;
-      if (chosen.any(layout.placementsById.containsKey)) remember();
-      if (one == null) return;
-      final wasThere = known.value.contains(one.id);
-      known.value = const {};
-      // What a person clicks stays where it is, also at the edge. What was out
-      // of sight comes to the middle, where the eye finds it at once.
-      if (!wasThere && !viewport.visible(size.value).overlaps(one.bounds)) {
-        viewport.lookAt(one.bounds.center, size.value, animate: true);
+    ref.listen(selectionProvider, (_, chosen) {
+      if (chosen.any(
+        (it) => layout.placementsById.containsKey(GraphIdentifier(it.id)),
+      )) {
+        remember();
       }
+    });
+  }
+
+  /// Brings the one element that is selected wholly into the free part of the
+  /// view, and keeps it there while what belongs to it opens beside it. An area
+  /// only comes when none of it is in sight. What was selected when the graph
+  /// was left stays where it was.
+  void _useSelectedInView(
+    BuildContext context,
+    WidgetRef ref,
+    GraphViewportController viewport,
+    GraphLayoutResult layout,
+    ObjectRef<Size> size,
+    GraphCamera? left,
+    List<Rect> Function() floating,
+    ObjectRef<Offset?> held,
+  ) {
+    // An element that somebody just made can be selected before it is here, but
+    // comes shortly after. What comes later was made by somebody else.
+    const together = Duration(seconds: 1);
+    Duration now() => SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final known = useRef(left?.selected ?? const <GraphIdentifier>{});
+    final awaited = useRef<(GraphIdentifier, Duration)?>(null);
+    final latest = useRef(layout)..value = layout;
+    GraphIdentifier? chosen() => switch (ref.read(selectionProvider).toList()) {
+      [final one] => GraphIdentifier(one.id),
+      _ => null,
+    };
+
+    void follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A finger on the canvas has it for itself.
+      if (!context.mounted || held.value != null) return;
+      final id = chosen();
+      if (id == null) return;
+      final placed = latest.value.placementsById[id];
+      if (placed == null) {
+        awaited.value = (id, now());
+        return;
+      }
+      // What is out of sight comes to the middle, where the eye finds it at
+      // once. What a person sees moves no further than it has to, and an area
+      // not at all, because a person works on what lies on it.
+      final inSight = viewport.visible(size.value).overlaps(placed.bounds);
+      if (inSight && placed.element.carries) return;
+      if (!inSight) {
+        viewport.lookAt(placed.bounds.center, size.value, animate: true);
+      }
+      viewport.keepInView(placed.bounds, size.value, beside: floating());
+    });
+
+    if (awaited.value case (final id, final since)
+        when layout.placementsById.containsKey(id)) {
+      awaited.value = null;
+      if (now() - since <= together) follow();
+    }
+    // It may have been moved since.
+    if (viewport.kept != null) {
+      viewport.kept = layout.placementsById[chosen()]?.bounds;
+    }
+    ref.listen(selectionProvider, (_, _) {
+      viewport.kept = null;
+      awaited.value = null;
+      final id = chosen();
+      if (id == null) return;
+      final wasThere = known.value.contains(id);
+      if (layout.placementsById.containsKey(id)) known.value = const {};
+      if (!wasThere) follow();
     });
   }
 

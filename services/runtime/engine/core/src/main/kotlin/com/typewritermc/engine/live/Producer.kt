@@ -1,11 +1,13 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventBindings
+import com.typewritermc.engine.events.namingItsEntry
 import com.typewritermc.engine.events.takes
 import com.typewritermc.engine.events.valueFor
 import com.typewritermc.events.Event
+import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
-import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.LiveWriter
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
@@ -60,19 +62,22 @@ internal class Producer(
     fun inputs(
         values: Map<String, Any?>,
         event: Event,
+        content: EngineContent,
     ): RuleAnswer<List<Any?>?> =
         when (val answer = layout.peek(values)) {
             RuleAnswer.Pending -> RuleAnswer.Pending
-            is RuleAnswer.Ready -> RuleAnswer.Ready(answer.value?.let { arranged(it, event) })
+            is RuleAnswer.Ready -> RuleAnswer.Ready(answer.value?.let { arranged(it, event, content) })
         }
 
     private fun arranged(
         resolved: List<Any?>,
         event: Event,
+        content: EngineContent,
     ): List<Any?>? {
         val inputs = layout.indices.zip(resolved).toMap()
         return writer.params.mapIndexed { index, param ->
-            if (param is Param.Subscription) param.valueFor(event) ?: if (param.optional) null else return null else inputs[index]
+            if (param !is Param.Subscription) return@mapIndexed inputs[index]
+            param.valueFor(event, content) ?: if (param.optional) null else return null
         }
     }
 
@@ -132,14 +137,12 @@ internal class Producer(
 /** Whether a run speaks of the key it was asked for: of this one, perhaps, or of another. */
 internal enum class Names { This, Unclear, Another }
 
-/** The subscriptions of the writer's event: one for a plain event or an object, one per entry [published] for an entry type. */
-internal fun Producer.subscriptions(published: (HandlerSubscription.Entries) -> List<Any>): List<Any> =
-    when (val subscription = writer.subscription) {
-        null -> listOf(Unit)
-        is HandlerSubscription.Object -> listOf(subscription.instance)
-        is HandlerSubscription.Entries -> published(subscription)
-    }
-
-/** An event to run this writer with before its source raised one, or null when its event cannot be asked for. */
+/**
+ * An event of [subscription], which [key] knows, to run this writer with before its source raised one, or null when its
+ * event cannot be asked for.
+ */
 @Suppress("UNCHECKED_CAST")
-internal fun Producer.firstEvent(subscription: Any): Event? = (source as Source<Event, Any>?)?.first(subscription)
+internal fun Producer.firstEvent(
+    key: EventKey,
+    subscription: Any,
+): Event? = (source as Source<Event, Any>?)?.first(subscription, key.resource)?.namingItsEntry()
