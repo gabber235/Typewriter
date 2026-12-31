@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
+      branch: ${{ env.BRANCH }}
       date: ${{ steps.commit.outputs.date }}
     steps:
       - id: commit
@@ -51,6 +52,7 @@ jobs:
     uses: ./.github/workflows/every-test.yml
     with:
       commit: ${{ needs.start.outputs.commit }}
+      branch: ${{ needs.start.outputs.branch }}
     secrets: inherit
 
   judge:

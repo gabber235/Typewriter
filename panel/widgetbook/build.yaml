@@ -1,0 +1,25 @@
+# See panel/build.yaml for why builders wait for a trigger.
+targets:
+  $default:
+    sources:
+      - $package$
+      - lib/$lib$
+      - lib/**
+      - pubspec.yaml
+    builders:
+      widgetbook_generator:use_case_builder:
+        options:
+          run_only_if_triggered: true
+      widgetbook_generator:app_builder:
+        options:
+          run_only_if_triggered: true
+      widgetbook_generator:addons_configs_builder:
+        options:
+          run_only_if_triggered: true
+triggers:
+  widgetbook_generator:use_case_builder:
+    - annotation UseCase
+  widgetbook_generator:app_builder:
+    - annotation App
+  widgetbook_generator:addons_configs_builder:
+    - annotation App

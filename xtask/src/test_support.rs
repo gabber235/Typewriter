@@ -47,6 +47,7 @@ impl TempRoot {
             sources: None,
             base: None,
             launcher: &[],
+            stand_ins: None,
         };
         Self { dir, ctx }
     }
@@ -723,22 +724,34 @@ touch ../loader
 "#;
 
 /// Writes `services/gradlew` into `root`: a shell script that runs `script` in `services`, as the
-/// stack's one Gradle run. A child process writes it: a child another test forks while this
-/// process holds the script open for writing inherits that descriptor, and running the script
-/// then fails with "Text file busy"; written apart, this process never holds it.
+/// stack's one Gradle run.
 pub fn fake_gradlew(root: &TempRoot, script: &str) {
-    root.dir("services");
+    fake_program(root, "services/gradlew", script);
+}
+
+/// Makes `script` what [`Context::tool`] runs as `program` in `root`.
+pub fn fake_tool(root: &mut TempRoot, program: &str, script: &str) {
+    fake_program(root, &format!("stand-ins/{program}"), script);
+    root.ctx.stand_ins = Some(root.path("stand-ins"));
+}
+
+/// Writes the shell script `file` into `root`. A child process writes it: a child another test forks
+/// while this process holds the script open for writing inherits that descriptor, and running the
+/// script then fails with "Text file busy"; written apart, this process never holds it.
+fn fake_program(root: &TempRoot, file: &str, script: &str) {
+    root.dir(Path::new(file).parent().unwrap().to_str().unwrap());
     let status = Command::new("sh")
         .args([
             "-c",
-            r#"printf '#!/bin/sh\n%s' "$1" > services/gradlew && chmod 755 services/gradlew"#,
+            r#"printf '#!/bin/sh\n%s' "$1" > "$2" && chmod 755 "$2""#,
             "sh",
             script,
+            file,
         ])
         .current_dir(root.path(""))
         .status()
         .unwrap();
-    assert!(status.success(), "cannot write services/gradlew");
+    assert!(status.success(), "cannot write {file}");
 }
 
 /// Records in the stack's root that a build started, as [`MEETS_ANOTHER`] waits for.
