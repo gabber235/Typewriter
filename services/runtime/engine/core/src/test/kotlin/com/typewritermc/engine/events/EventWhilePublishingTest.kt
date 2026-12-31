@@ -1,6 +1,5 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.types.integer
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.testing.EventHarness
@@ -32,6 +31,7 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.integer
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -184,7 +184,8 @@ val EventWhilePublishingTest by testSuite {
         told(first = edit, second = demand) shouldBe
             Pair(listOf(mapOf(EventKey(alex, id) to after) to emptySet(), mapOf(EventKey(steve, id) to after) to emptySet()), both)
         for (comes in listOf(demand, { join(steve) })) {
-            told(first = comes, second = edit) shouldBe Pair(listOf(mapOf(EventKey(steve, id) to before) to emptySet(), both to emptySet()), both)
+            told(first = comes, second = edit) shouldBe
+                Pair(listOf(mapOf(EventKey(steve, id) to before) to emptySet(), both to emptySet()), both)
         }
     }
 

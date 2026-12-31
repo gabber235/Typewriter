@@ -95,7 +95,7 @@ internal class StepCodec(
         return ArrivedStep(TriggeredEvent(entry.id, entry.entry, codec.identity(step.subject)), brought)
     }
 
-    private fun EntryValues.read(chains: PublishedChains): Map<String, Any> = 
+    private fun EntryValues.read(chains: PublishedChains): Map<String, Any> =
         values.filter { chains.knows(it.value) }.associate { it.name to chains.native(it.value) }
 
     private fun entryOf(identity: Identity): ResourceIdentity<*> =

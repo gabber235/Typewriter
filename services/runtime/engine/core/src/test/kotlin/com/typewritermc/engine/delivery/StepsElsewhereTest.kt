@@ -94,7 +94,8 @@ val StepsElsewhereTest by testSuite {
         val asks = mapOf("amount" to int)
         val before = arrayOf(start, stepEntry("first", inputs = asks), *theirs)
         for ((what, later) in listOf(
-            "with another link" to listOf(start, stepEntry("first", inputs = asks, next = listOf("theirs")).fillingIn(0, player, "partner()")),
+            "with another link" to
+                listOf(start, stepEntry("first", inputs = asks, next = listOf("theirs")).fillingIn(0, player, "partner()")),
             "without its event" to listOf(stepEntry("first", inputs = asks, next = listOf("theirs")).fillingIn(0, player, "partner()")),
             "without an input" to
                 listOf(
