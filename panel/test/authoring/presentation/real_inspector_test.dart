@@ -235,6 +235,10 @@ void main() {
         "The book itself runs, and books that import it see everything in it.";
     expect(find.text("Runs once"), findsOneWidget);
     expect(find.text("Reusable"), findsOneWidget);
+    expect(
+      tester.getCenter(find.text("Runs once")).dx,
+      lessThan(tester.getCenter(find.text("Reusable")).dx),
+    );
     expect(find.text(reusable), findsOneWidget);
     expect(find.text("Filled"), findsOneWidget);
 

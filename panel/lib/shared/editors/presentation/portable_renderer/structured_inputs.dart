@@ -1,5 +1,8 @@
 part of "../portable_presentation_renderer.dart";
 
+/// How many kinds stand side by side. More of them are searched.
+const _sideBySideAtMost = 3;
+
 extension _PortableStructuredInputRendering
     on PortablePresentationNodeRenderer {
   Widget _renderTypedField(
@@ -239,7 +242,7 @@ extension _PortableStructuredInputRendering
                   null,
                 ),
                 trailing: _entrySuffix(control.inputContent, childScope),
-                child: choices.length < 2 || choices.length > 3
+                child: choices.length < 2 || choices.length > _sideBySideAtMost
                     ? search()
                     : LayoutBuilder(
                         builder: (context, constraints) =>
@@ -301,7 +304,7 @@ extension _PortableStructuredInputRendering
     _ => null,
   };
 
-  /// The kinds a value at [reference] can be, by name. Each shows by its own
+  /// The kinds a value at [reference] can be. Each shows by its own
   /// default presentation, but one without fields is all said by its name.
   List<skir.ConcreteTypePresentation> _knownConcreteTypes(
     skir.BindingRef reference,
@@ -315,9 +318,11 @@ extension _PortableStructuredInputRendering
     }
     String nameOf(skir.NamedTypeUse use) =>
         catalog.typeUseName(skir.TypeUse.wrapNamed(use));
-    final kinds = catalog
-        .kindsOf(declared.value, holding: actual)
-        .sortedBy(nameOf);
+    final offered = catalog.kindsOf(declared.value, holding: actual);
+    // A few are read at a glance, many are looked up by name.
+    final kinds = offered.length > _sideBySideAtMost
+        ? offered.sortedBy(nameOf)
+        : offered;
     return [
       for (final use in kinds)
         skir.ConcreteTypePresentation(

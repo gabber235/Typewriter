@@ -802,12 +802,22 @@ final class CheckedEditorCatalog {
   /// extension adds is a choice too. A kind with type arguments of its own has
   /// those of the value it is [holding], or none while they are still to be
   /// chosen.
+  ///
+  /// They come in the order a closed type declares them, so what its author
+  /// puts first is first here too. An open type says no order, so its kinds come
+  /// by name.
   List<skir.NamedTypeUse> kindsOf(
     skir.NamedTypeUse declared, {
     skir.NamedTypeUse? holding,
   }) {
     if (!hasKinds(declared.definition)) return [declared];
     final expected = skir.TypeUse.wrapNamed(declared);
+    final declaredKinds = _declaredKinds(declared.definition);
+    int place(skir.NamedTypeUse kind) {
+      final index = declaredKinds.indexOf(kind.definition);
+      return index < 0 ? declaredKinds.length : index;
+    }
+
     return [
       for (final kind in kindSelections(selectionOfUse(declared)))
         if (completeUse(kind) case final complete?) ...[
@@ -817,8 +827,25 @@ final class CheckedEditorCatalog {
           holding
         else
           skir.NamedTypeUse(definition: kind.definition, arguments: const []),
-    ];
+    ].sorted((one, other) {
+      final byPlace = place(one).compareTo(place(other));
+      return byPlace != 0
+          ? byPlace
+          : typeUseName(skir.TypeUse.wrapNamed(one))
+                .compareTo(typeUseName(skir.TypeUse.wrapNamed(other)));
+    });
   }
+
+  /// The kinds the closed type [id] lists, each followed by those it lists
+  /// itself.
+  List<skir.TypeDefinitionId> _declaredKinds(skir.TypeDefinitionId id) => [
+    for (final kind
+        in published(id)?.definition.representation.closedCases ??
+            const <skir.NamedTypeTemplate>[]) ...[
+      kind.definition,
+      ..._declaredKinds(kind.definition),
+    ],
+  ];
 
   /// Those of [kindSelections] that are records, as every resource is.
   List<skir.TypeSelection> concreteRecordSelections(

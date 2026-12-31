@@ -154,6 +154,35 @@ void main() {
     );
   });
 
+  test("the kinds of a closed type come as Kotlin declares them, those of an "
+      "open type by name", () {
+    final catalog = ExampleRealm.catalog;
+    List<String> kinds(String named) {
+      final type = catalog.snapshot.types.singleWhere(
+        (type) =>
+            catalog.hasKinds(type.definition.id) &&
+            catalog.typeDefinitionName(type.definition.id) == named,
+      );
+      return [
+        for (final kind in catalog.kindsOf(
+          skir.NamedTypeUse(
+            definition: type.definition.id,
+            arguments: const [],
+          ),
+        ))
+          catalog.typeDefinitionName(kind.definition),
+      ];
+    }
+
+    expect(kinds("Reuse"), ["Runs once", "Reusable"]);
+    expect(kinds("Configuration scope"), [
+      "Everywhere",
+      "Chosen content",
+      "One owner",
+    ]);
+    expect(kinds("Tick subscription"), ["Every tick", "Interval Event"]);
+  });
+
   for (final (name, definitions) in [
     ("shipped", ExampleRealm.shipped),
     ("conformance", ExampleRealm.conformance),
