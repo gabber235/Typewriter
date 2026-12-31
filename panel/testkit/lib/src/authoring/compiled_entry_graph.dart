@@ -54,6 +54,7 @@ extension CompiledEntryGraph on WidgetTester {
               )!
               .portableTemplate,
         ),
+        onlyWithWorkspace: false,
       ),
     );
     host.update(

@@ -1268,11 +1268,14 @@ enum GraphDirection(84190161) {
 /// of the library. Every member renders through its item presentation. Adding and removing
 /// members edits the link. [order] is evaluated with [item_binding] bound to each member's
 /// link and sorts the members by its result; without it members keep link order.
+/// [only_with_workspace] leaves out, in every layout, the members whose type declares no workspace
+/// presentation, itself or through a parent. They stay linked, so this never edits the link.
 struct ResourcesElement(84190162) {
   control: BoundControl = 0;
   layout: ResourcesLayout = 1;
   order: ExpressionNode? = 2;
   item_binding: BindingDeclaration = 3;
+  only_with_workspace: bool = 4;
 }
 
 /// How a resources element arranges its members.
