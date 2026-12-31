@@ -72,44 +72,51 @@ extension BookUses on PortableAuthoringView {
           ?.authoredLink
           ?.endpoint;
 
+  /// The entry of its book that a use fills in with the value [at], or null when
+  /// [at] is no such value. An outlet is no such entry: a use gives it links.
+  skir.ResourceId? filledEntryAt(
+    skir.ValueLocation at,
+    CheckedEditorCatalog catalog,
+  ) {
+    if (at.path.segments.toList(growable: false)
+        case [
+          skir.PathSegment_fieldWrapper(value: final first),
+          skir.PathSegment_fieldWrapper(value: final second),
+          ...,
+        ]
+        when first.name == "values" && isUse(at.resource, catalog)) {
+      final entry = skir.ResourceId(value: second.name);
+      return isOutlet(entry, catalog) ? null : entry;
+    }
+    return null;
+  }
+
   /// Where the book of a use lets it fill in the value [at], or null when [at]
   /// is no such value or the book does not let it.
   skir.ValueLocation? letInAt(
     skir.ValueLocation at,
     CheckedEditorCatalog catalog,
   ) {
-    final segments = at.path.segments.toList(growable: false);
-    if (segments
-        case [
-          skir.PathSegment_fieldWrapper(
-            value: skir.FieldPathSegment(name: "values"),
-          ),
-          skir.PathSegment_fieldWrapper(value: final entry),
-          ...,
-        ]
-        when isUse(at.resource, catalog)) {
-      final book = bookOfUse(at.resource, catalog);
-      if (book == null) return null;
-      final setting = catalog.snapshot.reuse.setting.field;
-      for (final item
-          in resource(book)
-                  ?.authoredField(setting)
-                  ?.authoredField("filled")
-                  ?.authoredItems ??
-              const <skir.ListItem>[]) {
-        final lets = item.value.authoredField("entry")?.authoredLink?.target;
-        if (lets?.resource.value != entry.name) continue;
-        return skir.ValueLocation(
-          resource: book,
-          path: skir.ValuePath(
-            segments: [
-              skir.PathSegment.createField(name: setting),
-              skir.PathSegment.createField(name: "filled"),
-              skir.PathSegment.createItem(id: item.id),
-            ],
-          ),
-        );
-      }
+    final entry = filledEntryAt(at, catalog);
+    final book = entry == null ? null : bookOfUse(at.resource, catalog);
+    if (book == null) return null;
+    final setting = catalog.snapshot.reuse.setting.field;
+    final filled = resource(book)
+        ?.authoredField(setting)
+        ?.authoredField("filled")
+        ?.authoredItems;
+    for (final item in filled ?? const <skir.ListItem>[]) {
+      final lets = item.value.authoredField("entry")?.authoredLink?.target;
+      if (lets?.resource != entry) continue;
+      return skir.ValueLocation(
+        resource: book,
+        path: skir.ValuePath(
+          segments: [
+            ...editorRootPath.field(setting).field("filled").segments,
+            skir.PathSegment.createItem(id: item.id),
+          ],
+        ),
+      );
     }
     return null;
   }

@@ -11,6 +11,7 @@ part "authoring_link_staging.dart";
 part "authoring_expectations.dart";
 part "resource_counterpart_catalog.dart";
 part "authoring_defaults.dart";
+part "closed_values.dart";
 
 /// An atomic pair of saved facts and the working overlay sent for preparation.
 @freezed
@@ -68,12 +69,14 @@ final class RealmEditModel
       );
     }
     final conflicts = onto.facts.conflicts(edit.request.expectations);
-    if (_fillsInNothing(edit.request, conflicts, onto)) {
-      return EditReplay(
-        kind: EditReplayKind.satisfied,
-        observation: onto,
-        edit: edit,
-      );
+    if (edit.withoutClosedValues(conflicts, onto) case final left?) {
+      return left.request.intents.isEmpty
+          ? EditReplay(
+              kind: EditReplayKind.satisfied,
+              observation: onto,
+              edit: left,
+            )
+          : replay(onto, left);
     }
     try {
       for (final intent in edit.request.intents) {
@@ -144,33 +147,6 @@ final class RealmEditModel
         ],
       );
     }
-  }
-
-  /// Whether [edit] only fills in values that the book of a use no longer lets
-  /// it, as after the change that asked for them was discarded. Such a value has
-  /// no field left to show it or to let go of it, so it goes with its field.
-  bool _fillsInNothing(
-    skir.PreparedEdit edit,
-    List<skir.ExpectationConflict> conflicts,
-    AuthoringDocument onto,
-  ) {
-    final checked = onto.catalog;
-    final setting = checked.snapshot.reuse.setting.field;
-    final closed = {
-      for (final conflict in conflicts)
-        if (conflict.expected
-            case skir.EditExpectation_existsWrapper(:final value)
-            when value.expected &&
-                value.at.path.segments.firstOrNull ==
-                    skir.PathSegment.createField(name: setting))
-          value.at.resource,
-    };
-    return closed.isNotEmpty &&
-        edit.editedResources.every(
-          (edited) =>
-              onto.isUse(edited, checked) &&
-              closed.contains(onto.bookOfUse(edited, checked)),
-        );
   }
 
   RealmPreparedEdit compose(

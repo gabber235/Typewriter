@@ -103,6 +103,46 @@ void main() {
       expect(realm.saves, isEmpty);
     });
 
+    test("goes alone, and what else its edit changed is saved", () async {
+      final world = testWorld([...adaServing(closed.document), heldSaves]);
+      final editing = await world.openRealmEditing();
+      final realm = world.requireRealm;
+      final book = editing.attach(
+        closed.book,
+        policy: EditorCommitPolicy.applyResource,
+      );
+      addTearDown(book.detach);
+      book
+          .edit(
+            label: "Let each use fill in width",
+            apply: (edit) => edit.insert(closed.filled, null, closed.asks),
+          )
+          .requireAccepted();
+      final name = valueAt(north, ["name"]);
+      editing
+          .edit(
+            label: "Fill in and rename",
+            apply: (edit) => edit
+              ..set(
+                valueAt(north, ["values", closed.width.value]),
+                textValue("5"),
+              )
+              ..set(name, textValue("north gate")),
+          )
+          .requireAccepted();
+
+      expect(book.discard(), isTrue);
+
+      expect(editing.document.filledBy(north, closed.width), isNull);
+      expect(editing.document.valueAt(name)?.authoredString, "north gate");
+      await eventually(() => expect(realm.saves, hasLength(1)));
+      realm.saves.single.confirm();
+      await eventually(() => expect(editing.state.groups, isEmpty));
+      final saved = editing.workspace.confirmed;
+      expect(saved.valueAt(name)?.authoredString, "north gate");
+      expect(saved.filledBy(north, closed.width), isNull);
+    });
+
     test("goes when the book is applied without asking for it", () async {
       final (editing, book, realm) = await typed();
       book
