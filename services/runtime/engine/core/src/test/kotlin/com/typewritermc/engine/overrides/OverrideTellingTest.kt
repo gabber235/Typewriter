@@ -253,7 +253,7 @@ val OverrideTellingTest by testSuite {
         runTest {
             val shop = listOf(Parameter("shop", Type(text)))
             Telling(this).use { server ->
-                val smith = override("smith", "damage", int, formula("value + 1"), lines = mapOf(0 to (text to "\"smith\"")))
+                val smith = override("smith", "damage", int, formula("value + 1"), lines = mapOf(0 to (text to formula("\"smith\""))))
                 server.publish(variable("damage", int, 1, shop), raised(5), follows("damage"))
                 server.told shouldBe emptyMap()
                 // The one for the smith says which shop to look at, where the other one counts as well.

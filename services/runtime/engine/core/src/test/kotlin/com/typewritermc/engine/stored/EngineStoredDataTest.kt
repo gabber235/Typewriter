@@ -5,6 +5,7 @@ import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.testing.awaitBlockedOrEnded
 import com.typewritermc.engine.runtime.ManagedRuntimeScope
 import com.typewritermc.engine.runtime.testing.RefusingSharedArtifacts
 import com.typewritermc.engine.runtime.testing.connectedDeploymentContext
@@ -50,7 +51,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +70,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val server = Engine(EngineId("server"))
@@ -164,10 +163,6 @@ private suspend fun EngineStoredData.usedContent(scope: CoroutineScope): Publish
         looking.cancel()
     }
 }
-
-/** Waits until this thread waits for a lock somebody else has, or is done. */
-private suspend fun Thread.awaitBlockedOrEnded() =
-    withTimeout(10.seconds) { while (state != Thread.State.BLOCKED && isAlive) delay(1.milliseconds) }
 
 /** An engine with nobody on it, that tells so only once [answers] is open. */
 private class SlowHolding : Holding {

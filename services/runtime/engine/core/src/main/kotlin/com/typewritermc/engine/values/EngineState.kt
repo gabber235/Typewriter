@@ -80,6 +80,8 @@ data class EngineState(
     internal val stays: Stays = Stays(),
     internal val moment: Long = 0,
     internal val goingOn: Set<OverrideAt> = emptySet(),
+    /** How many publications this engine applied, the one that runs now included. */
+    internal val publications: Long = 0,
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys
@@ -126,6 +128,27 @@ internal data object EngineTime : InputKey<EngineState, kotlin.time.Instant> {
 /** The applied content, which changes with each publication. */
 internal data object AppliedContent : InputKey<EngineState, EngineContent> {
     override fun read(environment: EngineState): EngineContent = environment.content
+}
+
+/** How many publications were applied, so the same content applied again is another one. */
+internal data object PublicationCount : InputKey<EngineState, Long> {
+    override fun read(environment: EngineState): Long = environment.publications
+}
+
+/** That publication [number] was applied. Its value never changes: a read of it is what opens it, as [NewestPublication] says. */
+internal data class PublicationApplied(
+    val number: Long,
+) : InputKey<EngineState, Unit> {
+    override fun read(environment: EngineState) = Unit
+}
+
+/**
+ * Demands the newest publication as an input of its own. Whoever hears what opens and closes in the graph so hears of each
+ * publication there too, in one order with the keys that come and go.
+ */
+internal data object NewestPublication : Query<EngineState, Unit> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute() = reads.read(PublicationApplied(reads.read(PublicationCount)))
 }
 
 /** The subjects this engine holds: each session it claims and each protagonist of one. */

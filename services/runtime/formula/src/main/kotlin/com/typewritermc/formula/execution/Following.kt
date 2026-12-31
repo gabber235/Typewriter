@@ -37,7 +37,10 @@ import skirout.kernel.v1.resource_id.ResourceId
 internal data class AboutVariable(
     val variable: ResourceId,
     val fields: List<ValuePath>,
-    /** Whether what they call `value` is the thing itself when the variable holds fields, and not one of those. */
+    /**
+     * Whether what they call `value` is the thing itself when the variable holds fields. When not, `value` is one of those
+     * fields, and the name of the key Typewriter fills in is the thing.
+     */
     val asThing: Boolean = true,
 )
 

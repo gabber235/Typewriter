@@ -58,7 +58,14 @@ abstract class AppBarFit with _$AppBarFit {
 /// The width the navigation keeps while the controls collapse.
 const _minimumNavigationExtent = 48.0;
 
+/// The width below which the primary control has no room for more than its icon.
+const _leastPrimaryExtent = 160.0;
+
 /// Fits the canonical controls by collapsing ordered groups once each.
+///
+/// The primary control gives way before the navigation is cut off: it takes the
+/// room that is left while its label can be read, and is compact below that.
+/// The actions only shorten once the navigation would have hardly any room.
 @freezed
 abstract class AppBarMeasurements with _$AppBarMeasurements {
   const factory AppBarMeasurements({
@@ -75,12 +82,14 @@ abstract class AppBarMeasurements with _$AppBarMeasurements {
   }) {
     final items = [primary, ...actions];
     final collapsed = <int>{};
+    var primaryWidth = primary.width;
     final orders =
         items.map((item) => item.policy.order).nonNulls.toSet().toList()
           ..sort();
     final navigationMinimum = min(navigationWidth, _minimumNavigationExtent);
     List<AppBarItemAllocation> resolve() => [
-      for (final item in items) item.allocate(collapsed, compactExtent),
+      for (final item in [primary.copyWith(width: primaryWidth), ...actions])
+        item.allocate(collapsed, compactExtent),
     ];
     double widthWithGaps(List<AppBarItemAllocation> allocation) {
       final count =
@@ -90,6 +99,19 @@ abstract class AppBarMeasurements with _$AppBarMeasurements {
           max(0, count - 1) * spacing;
     }
 
+    if (primary.policy case AdaptiveAppBarItem(:final collapseOrder)) {
+      final left =
+          availableWidth -
+          navigationWidth -
+          (widthWithGaps(resolve()) - primaryWidth);
+      if (left < primaryWidth) {
+        if (left >= _leastPrimaryExtent) {
+          primaryWidth = left;
+        } else {
+          collapsed.add(collapseOrder);
+        }
+      }
+    }
     for (final order in orders) {
       if (widthWithGaps(resolve()) + navigationMinimum <= availableWidth) {
         break;

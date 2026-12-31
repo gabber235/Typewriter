@@ -34,6 +34,7 @@ import com.typewritermc.formula.execution.AboutVariable
 import com.typewritermc.formula.execution.HoldsOf
 import com.typewritermc.formula.execution.VariableHolds
 import com.typewritermc.formula.execution.aboutVariable
+import com.typewritermc.formula.execution.namesItself
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
@@ -125,6 +126,7 @@ private fun FormulaSite.inside(): FormulaSite {
 /**
  * This formula of a requirement, an event or an override [about] a variable, which also reads the keys of that by name. With fields its
  * value is a thing, which has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
+ * In an override `value` is one field of that, and the name of the key Typewriter fills in is the thing.
  * From outside the reusable book of the variable, it also reads which use it is about.
  */
 context(reads: QueryReads<ValueSource>)
@@ -133,10 +135,14 @@ private fun ValueReads.about(
     site: FormulaSite,
 ): FormulaSite {
     val variable = about.variable
-    val isThing = about.asThing && reads.read(HoldsOf(variable)) is VariableHolds.Things
+    val holds = reads.read(HoldsOf(variable))
+    val isThing = about.asThing && holds is VariableHolds.Things
+    val itself = if (about.asThing) null else namesItself(variable, holds)
     val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
     val keys =
-        variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) } +
+        variableKeys(variable.toResourceId()).map { key ->
+            FunctionParameterUse(name = key.name, type = if (key == itself) thingType(variable) else key.type)
+        } +
             listOfNotNull(useAsKey(variable, site.at.resource)?.let { FunctionParameterUse(name = it.name, type = it.type) })
     return site.copy(expected = site.expected.copy(context = own + keys.filter { key -> own.none { it.name == key.name } }))
 }

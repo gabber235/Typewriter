@@ -118,76 +118,77 @@ class _InspectorSheet extends HookConsumerWidget {
   final ValueChanged<double> onHeaderHeight;
   final Widget child;
 
-  void _move(
-    BuildContext context,
-    DraggableScrollableController controller,
-    double size,
-  ) {
-    final shown = size > 0;
-    final motion = _paneMotion(context, shown: shown);
-    if (motion == Duration.zero) return controller.jumpTo(size);
-    unawaited(
-      controller.animateTo(size, duration: motion, curve: Curves.easeOutCubic),
-    );
-  }
+  /// The part of the height it takes at most.
+  static const _highest = 0.9;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSelection = ref.watch(hasInspectableSelectionProvider);
     final controller = useDraggableScrollableController();
-    // What a move that starts later goes to, as the height may change until then.
-    final low = useRef(peek)..value = peek;
+    final latest = useRef((peek: peek, hasSelection: hasSelection))
+      ..value = (peek: peek, hasSelection: hasSelection);
 
-    // Ensure that after a resize the modal will show up. Reads the selection
-    // when it fires: one captured at mount would close a sheet the user
-    // opened in the meantime, and closing clears the selection.
-    useTimer(
-      200.ms,
-      (timer) => _move(
-        context,
-        controller,
-        ref.read(hasInspectableSelectionProvider) ? low.value : 0,
-      ),
-      repeat: false,
+    // Only this moves the sheet by itself. Flutter keeps a move of its own going
+    // when the sheet is built again and another one starts, and then the one
+    // that ends last decides whether the sheet is there.
+    final motion = useAnimationController();
+    final way = useRef((from: 0.0, to: 0.0));
+    final byItself = useRef(false);
+    void put(double size) {
+      byItself.value = true;
+      controller.jumpTo(size);
+      byItself.value = false;
+    }
+
+    useEffect(() {
+      void follow() {
+        if (!controller.isAttached) return;
+        final (:from, :to) = way.value;
+        put(lerpDouble(from, to, Curves.easeOutCubic.transform(motion.value))!);
+      }
+
+      motion.addListener(follow);
+      return () => motion.removeListener(follow);
+    }, [motion, controller]);
+
+    // The sheet is there for as long as something is selected. Flutter lets it
+    // go to the stop that is nearest after a frame in which its stops changed,
+    // which may be the wrong one. So each move comes right after that, and goes
+    // by what is selected then.
+    void settle() => WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (!context.mounted || !controller.isAttached) return;
+        final (:peek, :hasSelection) = latest.value;
+        motion.stop();
+        final to = hasSelection ? peek : 0.0;
+        final takes = _paneMotion(context, shown: hasSelection);
+        if (takes == Duration.zero) return put(to);
+        way.value = (from: controller.size, to: to);
+        motion.duration = takes;
+        unawaited(motion.forward(from: 0));
+      }),
     );
 
-    useEffect(
-      () {
-        if (controller.isAttached) {
-          _move(context, controller, hasSelection ? peek : 0);
-        }
-        return null;
-      },
-      [
-        controller,
-        controller.isAttached,
-        hasSelection,
-        MediaQuery.of(context).size.width,
-      ],
-    );
+    useEffect(() {
+      settle();
+      return null;
+    }, [controller, hasSelection, MediaQuery.widthOf(context)]);
 
-    // Only a sheet that was open can be closed by pulling it down.
-    final opened = useRef(false);
-
-    // A sheet that is down goes along when what it shows gets taller or lower.
+    // One that a person pulled up stays there when what it shows gets taller or
+    // lower. One that is still on its way goes to its new place.
     final before = usePrevious(peek);
     useEffect(() {
-      if (before != null &&
+      final pulledUp =
           hasSelection &&
+          before != null &&
+          !motion.isAnimating &&
           controller.isAttached &&
-          controller.size <= before + 0.01) {
-        // After this frame the sheet goes to the stop that is nearest, which is
-        // closed while it still opens, so this comes right after that.
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => scheduleMicrotask(() {
-            if (context.mounted && controller.isAttached) {
-              _move(context, controller, low.value);
-            }
-          }),
-        );
-      }
+          controller.size > before + 0.01;
+      if (!pulledUp) settle();
       return null;
     }, [peek]);
+
+    final stops = useMemoized(() => [peek, _highest], [peek]);
 
     return Stack(
       children: [
@@ -205,78 +206,92 @@ class _InspectorSheet extends HookConsumerWidget {
         ),
         NotificationListener<DraggableScrollableNotification>(
           onNotification: (notification) {
-            if (notification.extent >= peek * 0.9) opened.value = true;
-            if (opened.value &&
-                notification.extent <= notification.minExtent &&
-                notification.shouldCloseOnMinExtent) {
-              opened.value = false;
-              ref.read(selectionProvider.notifier).clear();
+            if (byItself.value) return false;
+            final down = notification.extent <= notification.minExtent;
+            if (latest.value.hasSelection) {
+              // A person pulled it all the way down.
+              if (down) ref.read(selectionProvider.notifier).clear();
+            } else if (!down && !motion.isAnimating) {
+              // A hand that was still on it cannot hold it open.
+              settle();
             }
             return false;
           },
-          child: DraggableScrollableSheet(
-            initialChildSize: 0.0,
-            minChildSize: 0.0,
-            maxChildSize: 0.9,
-            shouldCloseOnMinExtent: true,
-            snapSizes: [peek, 0.9],
-            snap: true,
-            controller: controller,
-            snapAnimationDuration: 200.ms,
-            builder: (context, scrollController) {
-              final surfaceColor = Theme.of(context).colorScheme.surface;
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: (start) {
+              // From here on the sheet goes where the hand goes, unless there
+              // is nothing left to show.
+              if (start.depth == 0 &&
+                  start.dragDetails != null &&
+                  latest.value.hasSelection) {
+                motion.stop();
+              }
+              return false;
+            },
+            child: DraggableScrollableSheet(
+              initialChildSize: 0.0,
+              minChildSize: 0.0,
+              maxChildSize: _highest,
+              shouldCloseOnMinExtent: true,
+              snapSizes: stops,
+              snap: true,
+              controller: controller,
+              snapAnimationDuration: 200.ms,
+              builder: (context, scrollController) {
+                final surfaceColor = Theme.of(context).colorScheme.surface;
 
-              return Semantics(
-                label: InspectorScaffold.semanticsLabel,
-                container: true,
-                explicitChildNodes: true,
-                child: Surface(
-                  color: surfaceColor,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: surfaceColor,
-                      borderRadius: context.shapes.mediumBorderRadius,
-                    ),
-                    child: Section(
-                      margin: MobileInspector._marginOf(context),
-                      child: CustomScrollView(
-                        controller: scrollController,
-                        slivers: [
-                          const SliverPersistentHeader(
-                            pinned: true,
-                            delegate: DraggableSheetHandleDelegate(
-                              extent: MobileInspector._handle,
+                return Semantics(
+                  label: InspectorScaffold.semanticsLabel,
+                  container: true,
+                  explicitChildNodes: true,
+                  child: Surface(
+                    color: surfaceColor,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: context.shapes.mediumBorderRadius,
+                      ),
+                      child: Section(
+                        margin: MobileInspector._marginOf(context),
+                        child: CustomScrollView(
+                          controller: scrollController,
+                          slivers: [
+                            const SliverPersistentHeader(
+                              pinned: true,
+                              delegate: DraggableSheetHandleDelegate(
+                                extent: MobileInspector._handle,
+                              ),
                             ),
-                          ),
-                          PinnedHeaderSliver(
-                            child: Builder(
-                              builder: (context) => ColoredBox(
-                                color: Surface.colorOf(context),
-                                child: _HeightTold(
-                                  onHeight: onHeaderHeight,
-                                  child: const _InspectorHeader(topRoom: 0),
+                            PinnedHeaderSliver(
+                              child: Builder(
+                                builder: (context) => ColoredBox(
+                                  color: Surface.colorOf(context),
+                                  child: _HeightTold(
+                                    onHeight: onHeaderHeight,
+                                    child: const _InspectorHeader(topRoom: 0),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                context.spacing.space4,
-                                context.spacing.space2,
-                                context.spacing.space4,
-                                context.spacing.space4,
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  context.spacing.space4,
+                                  context.spacing.space2,
+                                  context.spacing.space4,
+                                  context.spacing.space4,
+                                ),
+                                child: const _InspectorContent(),
                               ),
-                              child: const _InspectorContent(),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -602,7 +617,8 @@ class _InspectorContent extends HookConsumerWidget {
                     key: ValueKey((selection, index)),
                     host: hosts[index],
                   ),
-                if (session.header == null) const InspectorOperations(),
+                if (session.header == null)
+                  const InspectorOperations.atTheEnd(),
                 SizedBox(height: context.spacing.space6),
               ],
             );
@@ -626,8 +642,17 @@ class _InspectorContent extends HookConsumerWidget {
 /// It goes by the selection, not by what has the focus, and leaves out what
 /// does not work for all of it. The first few stand as buttons, and the rest is
 /// one press further, so that what is edited starts high.
+///
+/// Above what is edited it takes one line at every width, and has it before it is
+/// known what can be done, so nothing below ever moves.
 class InspectorOperations extends HookConsumerWidget {
-  const InspectorOperations({super.key});
+  const InspectorOperations({super.key}) : _staysOneLine = true;
+
+  /// For below all that is read, where more lines push nothing away, so they
+  /// can all stand there.
+  const InspectorOperations.atTheEnd({super.key}) : _staysOneLine = false;
+
+  final bool _staysOneLine;
 
   /// What assistive technology calls the buttons together.
   static const semanticsLabel = "Actions";
@@ -635,54 +660,120 @@ class InspectorOperations extends HookConsumerWidget {
   /// What opens the menu with the rest.
   static const moreLabel = "More actions";
 
-  /// How many buttons fit on one line of a narrow inspector.
+  /// How many stand as buttons at most.
   static const _shown = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(inspectedSelectionProvider).value ?? [];
-    final operations = selected.isEmpty
+    final offered = selected.isEmpty
         ? const <SelectionOperation>[]
         : SelectionOperationsRoot.of(context)
               .operationsFor(ref, selected)
               .where((operation) => operation.showInInspector)
               .toList();
+    final pending = offered.any((operation) => operation.isPending);
+    final ready = offered.whereNot((operation) => operation.isPending).toList();
 
-    if (operations.isEmpty) return const SizedBox.shrink();
+    // Until it is known what can be done with this, what could be done with the
+    // one before stands there, as most of it is the same. It cannot be used.
+    final settled = useRef(const <SelectionOperation>[]);
+    if (!pending) settled.value = ready;
+    final before = pending ? settled.value : const <SelectionOperation>[];
+    final operations = before.isEmpty
+        ? ready
+        : [
+            for (final one in before)
+              ready.firstWhereOrNull((it) => it.name == one.name) ?? one,
+          ];
+
+    if (operations.isEmpty) {
+      return Visibility.maintain(
+        visible: false,
+        child: pending
+            ? const Button.icon(
+                label: moreLabel,
+                icon: Icon(Icons.more_horiz_rounded),
+                size: ButtonSize.small,
+                onPressed: null,
+              )
+            : const SizedBox.shrink(),
+      );
+    }
     // What has a key of its own is what people do all day.
-    final shown = [
+    final byUse = [
       ...operations.whereType<ShortcutableOperation>(),
       ...operations.whereNot((it) => it is ShortcutableOperation),
-    ].take(_shown).toList();
-    final rest = operations.whereNot(shown.contains);
+    ];
+    final first = byUse.take(_shown);
+    final buttons = [
+      ...first.whereNot((operation) => operation.destroys),
+      ...first.where((operation) => operation.destroys),
+    ];
+    bool waits(SelectionOperation operation) =>
+        pending && !ready.contains(operation);
+    Widget control(SelectionOperation operation) => _Waits(
+      waits: waits(operation),
+      child: operation.inspectorButton(selected),
+    );
 
+    Widget more(int count) {
+      final stands = buttons.take(buttons.length - count);
+      final folded = operations.whereNot(stands.contains);
+      return _Waits(
+        waits: folded.any(waits),
+        child: ContextMenuRegion(
+          enableGestures: false,
+          items: selectionOperationMenuItems(folded, ref),
+          builder: (context, controller, _) => Button.icon(
+            label: moreLabel,
+            icon: const Icon(Icons.more_horiz_rounded),
+            size: ButtonSize.small,
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
+      );
+    }
+
+    final hasMore = operations.length > buttons.length;
+    final space = context.spacing.space1;
     return Semantics(
       label: semanticsLabel,
       container: true,
       explicitChildNodes: true,
-      child: Wrap(
-        spacing: context.spacing.space1,
-        runSpacing: context.spacing.space1,
-        children: [
-          for (final operation in [
-            ...shown.where((operation) => !operation.destroys),
-            ...shown.where((operation) => operation.destroys),
-          ])
-            operation.inspectorButton(selected),
-          if (rest.isNotEmpty)
-            ContextMenuRegion(
-              enableGestures: false,
-              items: selectionOperationMenuItems(rest, ref),
-              builder: (context, controller, _) => Button.icon(
-                label: moreLabel,
-                icon: const Icon(Icons.more_horiz_rounded),
-                size: ButtonSize.small,
-                onPressed: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-              ),
+      child: _staysOneLine
+          ? FoldActions(
+              spacing: space,
+              alwaysMore: hasMore,
+              more: more,
+              children: buttons.map(control).toList(),
+            )
+          : Wrap(
+              spacing: space,
+              runSpacing: space,
+              children: [...buttons.map(control), if (hasMore) more(0)],
             ),
-        ],
-      ),
     );
   }
+}
+
+/// An action that cannot be used until it is known whether it is there. Only
+/// when that takes long does it look like it.
+class _Waits extends StatelessWidget {
+  const _Waits({required this.waits, required this.child});
+
+  final bool waits;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeInteraction(
+    excluding: waits,
+    child: AnimatedOpacity(
+      opacity: waits ? 0.45 : 1,
+      duration: Duration(milliseconds: waits ? 700 : 140),
+      curve: waits ? const Interval(0.6, 1) : Curves.easeOut,
+      child: child,
+    ),
+  );
 }

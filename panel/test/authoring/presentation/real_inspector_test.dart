@@ -45,8 +45,12 @@ void main() {
     final panel = await _inspect(
       tester,
       "Simple Message Action: keeper_thanks",
+      traits: [window(const Size(1800, 900))],
     );
 
+    // The letters of a test are wide, and all of the buttons need their line.
+    panel.container.read(inspectorSizeProvider.notifier).size(520);
+    await panel.settle();
     expect(panel.field("Name").value, "keeper_thanks");
     expect(
       panel.inspector.texts.join("\n"),
@@ -64,6 +68,111 @@ void main() {
     await panel.inspector.run("More actions");
     expect(find.text("Move to"), findsOneWidget);
     expect(find.text("Unlink"), findsOneWidget);
+  });
+
+  testWidgets("what a person reads stays in its place while the actions of "
+      "another element are still asked for", (tester) async {
+    const answer = Duration(milliseconds: 400);
+    final panel = await _inspect(
+      tester,
+      "Simple Message Action: keeper_thanks",
+      traits: [latency(answer)],
+    );
+    await panel.eventually(
+      () => expect(panel.inspector.operations, contains("Duplicate")),
+    );
+    final message = find.text("Message");
+
+    panel.container.read(selectionProvider.notifier).selectAll([
+      AuthoringResourceIdentifier.inScope(
+        _scope,
+        _named("Simple Message Action: ask_about_the_light"),
+      ),
+    ]);
+    final places = <double>{};
+    for (var waited = Duration.zero; waited < answer * 3;) {
+      await tester.pump(ArrivalFilm.frame);
+      waited += ArrivalFilm.frame;
+      expect(find.textContaining("Loading"), findsNothing);
+      if (panel.field("Name").value != "ask_about_the_light") continue;
+      places.add(tester.getTopLeft(message.first).dy);
+    }
+
+    expect(places, hasLength(1), reason: "the fields jumped");
+    expect(panel.inspector.operations, contains("Duplicate"));
+  });
+
+  for (final width in [390.0, 1000.0, 1100.0, 1440.0]) {
+    testWidgets("in a window $width wide the actions stand on one line, and "
+        "none is lost", (tester) async {
+      final panel = await _inspect(
+        tester,
+        "Simple Message Action: keeper_thanks",
+        traits: [window(Size(width, 844))],
+      );
+      await panel.eventually(
+        () => expect(panel.inspector.operations, contains("More actions")),
+      );
+      await panel.settle();
+
+      final shown = panel.inspector.operations;
+      expect({
+        for (final place in panel.inspector.operationPlaces) place.center.dy,
+      }, hasLength(1));
+      final pane = panel.inspector.rect;
+      for (final place in panel.inspector.operationPlaces) {
+        expect(place.right, lessThanOrEqualTo(pane.right));
+      }
+      await panel.inspector.run("More actions");
+      for (final name in ["Open", "Duplicate", "Delete", "Move to"]) {
+        expect(
+          shown.contains(name) || find.text(name).evaluate().isNotEmpty,
+          isTrue,
+          reason: "$name is neither a button nor in the menu",
+        );
+      }
+    });
+  }
+
+  for (final size in const [Size(390, 844), Size(800, 700)]) {
+    testWidgets("in a window ${size.width.round()} wide the sheet is only "
+        "there for something that is selected", (tester) async {
+      final panel = await _inspect(
+        tester,
+        "Simple Message Action: keeper_thanks",
+        traits: [window(size)],
+      );
+      await panel.settle();
+      expect(panel.inspector.isOpen, isTrue);
+
+      panel.container.read(selectionProvider.notifier).clear();
+      await panel.settle();
+      expect(panel.inspector.isOpen, isFalse, reason: "it stays open, empty");
+    });
+
+    testWidgets("a page opens without an empty sheet in a window "
+        "${size.width.round()} wide", (tester) async {
+      final panel = await _inspect(
+        tester,
+        "Simple Message Action: keeper_thanks",
+        all: const [],
+        traits: [window(size)],
+      );
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(ArrivalFilm.frame);
+        expect(panel.inspector.isOpen, isFalse, reason: "in frame $frame");
+      }
+    });
+  }
+
+  testWidgets("a name that stands in the header leaves no empty part behind", (
+    tester,
+  ) async {
+    final panel = await _inspect(tester, "Saved search: Harbour stories");
+
+    expect(panel.field("Name").value, "Harbour stories");
+    expect(find.text("Color"), findsWidgets);
+    expect(find.text("Name"), findsNothing);
   });
 
   testWidgets("a new name in the header counts once typing ends", (

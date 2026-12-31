@@ -263,16 +263,19 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     return host?.location(reference, context: invocation);
   }
 
-  /// Whether the place around the presentation already shows this field, or
-  /// has no use for it.
+  /// The fields that the place around the presentation already shows, or has no
+  /// use for.
+  Set<skir.ValueLocation> get _leftOut => {
+    ?hostContext.titledField,
+    ...hostContext.withheldFields,
+  };
+
+  /// Whether the value at [reference] is one of them.
   bool isLeftOut(skir.BindingRef reference) {
-    if (hostContext.titledField == null && hostContext.withheldFields.isEmpty) {
-      return false;
-    }
+    final leftOut = _leftOut;
+    if (leftOut.isEmpty) return false;
     final at = location(reference);
-    return at != null &&
-        (at == hostContext.titledField ||
-            hostContext.withheldFields.contains(at));
+    return at != null && leftOut.contains(at);
   }
 
   /// Whether everything a person fills in within [node] is left out, so what
@@ -281,11 +284,11 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     if (node.sole.boundControl case final control?) {
       return isLeftOut(control.binding);
     }
-    final withheld = hostContext.withheldFields;
+    final leftOut = _leftOut;
     final record = authoredAliases[configuredValueBindingId];
-    if (withheld.isEmpty || record == null) return false;
+    if (leftOut.isEmpty || record == null) return false;
     final names = {
-      for (final at in withheld)
+      for (final at in leftOut)
         if (at.resource == resource)
           if (at.path.segments.singleOrNull case skir.PathSegment_fieldWrapper(
             :final value,

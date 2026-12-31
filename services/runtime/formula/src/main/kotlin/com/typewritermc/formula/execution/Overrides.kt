@@ -95,8 +95,6 @@ class VariablePart internal constructor(
     /** Where the value is that it starts with. */
     val default: ValueLocation,
     val field: String = "",
-    /** What a formula reads as a key of the variable. */
-    internal val keyOf: (VariableKey) -> Any?,
 )
 
 /**
@@ -113,7 +111,7 @@ internal class OverrideReader(
     private val declared = values.variableKeys(part.variable)
     private val copy = values.copyOf(part.variable, part.place.usePath)
     private val context by lazy {
-        environment.useOf(part.variable, copy) + declared.associate { it.name to part.keyOf(it) } + formulas.engine
+        environment.useOf(part.variable, copy) + environment.keysInOverride(part.place) + formulas.engine
     }
 
     /** The players among the keys, by the name of their key. */

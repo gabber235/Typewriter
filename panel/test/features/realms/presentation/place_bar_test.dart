@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -50,6 +52,49 @@ void main() {
         reason: step,
       );
     }
+  });
+
+  testWidgets("the problems of a place stand clear of what can be made there", (
+    tester,
+  ) async {
+    final (_, opened) = ExampleRealm.named.firstWhere(
+      (it) => it.$1.startsWith("Book: "),
+    );
+    final document =
+        (AuthoringEdit.fromDocument(ExampleRealm.document)..set(
+              authoredFieldLocation(opened, ["name"]),
+              skir.DataValue.wrapStringValue(""),
+            ))
+            .toDocument();
+    final panel = await tester.pumpPanel(
+      [
+        signedIn(ada, organization: acme),
+        exampleRealm(content: document),
+        window(const Size(1440, 900)),
+      ],
+      at: PanelLocation.route(
+        const RealmRouteTree().surface(
+          AuthoringScope(
+            organizationId: acme.organizationId,
+            realmId: skir.recordId("realm_instance:main"),
+          ),
+          document.open(opened),
+        ),
+      ),
+    );
+    await panel.settle();
+
+    final extras = find.byType(PlaceExtras);
+    final count = tester.getRect(
+      find.descendant(of: extras, matching: find.byType(ResourceIssueBadge)),
+    );
+    expect(count.width, greaterThan(0));
+    final buttons = find.descendant(of: extras, matching: find.byType(Button));
+    expect(buttons, findsWidgets);
+    expect(
+      tester.getRect(buttons.first).left - count.right,
+      greaterThanOrEqualTo(8),
+    );
   });
 
   testWidgets("a trail without room folds its middle into a menu", (

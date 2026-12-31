@@ -160,7 +160,11 @@ class EventHarness(
     fun stored(
         asked: Set<StoredPlace>,
         rows: Map<StoredPlace, DataValue>,
-    ) = runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
+    ) {
+        runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
+        // Everything the runtime worked out is looked at again after a change, which following the graph itself does not ask.
+        runtime.tick()
+    }
 
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
@@ -362,36 +366,39 @@ fun <E : Event> after(
     }
 
 /**
- * A plain source the test fires by hand: [keys] are the keys it serves now, [opens] how often it was opened and
- * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
+ * A plain source the test fires by hand: [served] is what it serves now, [opens] how often it was opened and
+ * [changes] each change it was told, which it takes in after [telling]; [fire] returns the applied outcome, or null while closed.
  */
 class TestSource<E : Event, S : Any>(
     override val event: KClass<E>,
     override val subscription: KClass<S>,
+    private val telling: () -> Unit = {},
 ) : Source<E, S> {
     private var sink: Sink<E>? = null
     var opens: Int = 0
         private set
     val open: Boolean get() = sink != null
-    val keys: MutableSet<EventKey<S>> = linkedSetOf()
-    val changes: MutableList<Pair<Set<EventKey<S>>, Set<EventKey<S>>>> = mutableListOf()
+    val served: MutableMap<EventKey, S> = linkedMapOf()
+    val keys: Set<EventKey> get() = served.keys
+    val changes: MutableList<Pair<Map<EventKey, S>, Set<EventKey>>> = mutableListOf()
 
     override fun open(sink: Sink<E>): Serving<S> {
         opens++
         this.sink = sink
         return object : Serving<S> {
             override fun changed(
-                opened: Set<EventKey<S>>,
-                closed: Set<EventKey<S>>,
+                toServe: Map<EventKey, S>,
+                closed: Set<EventKey>,
             ) {
-                changes += opened to closed
-                keys += opened
-                keys -= closed
+                telling()
+                changes += toServe to closed
+                served += toServe
+                served -= closed
             }
 
             override fun close() {
                 this@TestSource.sink = null
-                keys.clear()
+                served.clear()
             }
         }
     }

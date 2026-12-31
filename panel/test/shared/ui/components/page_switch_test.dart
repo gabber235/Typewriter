@@ -139,4 +139,36 @@ void main() {
       expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
     },
   );
+
+  for (final still in [false, true]) {
+    testWidgets(
+      "two pages never show at one place${still ? ", with reduced motion" : ""}",
+      (tester) async {
+        final next = ValueNotifier(false);
+        addTearDown(next.dispose);
+        final pages = ColoredBox(
+          color: Colors.white,
+          child: ValueListenableBuilder(
+            valueListenable: next,
+            builder: (context, next, _) => PageSwitch(
+              page: next,
+              child: StripedPage(before: !next),
+            ),
+          ),
+        );
+        await tester.pumpPanel(
+          const [],
+          at: PanelLocation.component(
+            still ? ReducedMotion(child: pages) : pages,
+          ),
+        );
+        final place = tester.getRect(find.byType(PageSwitch));
+
+        final film = await tester.filmChange(() => next.value = true);
+
+        expect(film.length, greaterThan(5));
+        expect(film.mixedIn(place), isEmpty);
+      },
+    );
+  }
 }
