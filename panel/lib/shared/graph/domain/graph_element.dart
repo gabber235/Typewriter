@@ -20,6 +20,10 @@ abstract class GraphSketch with _$GraphSketch {
     /// Its outline.
     required ShapeBorder shape,
 
+    /// Whether it only holds words for who reads the graph, so no line leads to
+    /// it. They stay readable on a [GraphTrail].
+    @Default(false) bool written,
+
     /// The color of a [ProblemSign] on it, however far away.
     Color? mark,
   }) = _GraphSketch;

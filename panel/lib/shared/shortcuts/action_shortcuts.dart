@@ -98,7 +98,7 @@ sealed class ActionShortcut with _$ActionShortcut {
   };
 
   /// What pressing [bound] runs, or null when nothing answers it.
-  ActionInvoke? _invokeFor(BoundChord bound) => switch (this) {
+  ActionInvoke? invokeFor(BoundChord bound) => switch (this) {
     PlainActionShortcut(:final onInvoke) => onInvoke,
     DirectionActionShortcut(:final onDirection) => switch (bound.argument) {
       final TraversalDirection direction => (ref) => onDirection(
@@ -286,7 +286,7 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       if (command case ModeCommand(mode: final own) when own != mode) continue;
       for (final bound in bindings.boundChordsOf(command)) {
         final invoke = action.heldFor == null
-            ? action._invokeFor(bound)
+            ? action.invokeFor(bound)
             : (_) => holds.press(action);
         if (invoke == null) continue;
         // The letter belongs to the text for as long as somebody types.

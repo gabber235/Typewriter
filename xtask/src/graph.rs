@@ -190,9 +190,6 @@ const PANEL_SOURCES: &[&str] = &["panel/widgetbook"];
 const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
 /// What the panel's short list and edited tests read: those of all three packages.
 const PANEL_TEST_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
-/// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
-/// app's tests alone took 13 minutes there.
-pub const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
 
 /// One program invocation in the graph.
 pub struct Step {
@@ -505,23 +502,17 @@ pub const CHECKS: &[Step] = &[
         PANEL_TEST_SOURCES,
         Some(PANEL_ANALYZE),
     ),
-    program(
-        "panel:app",
-        Area::PanelApp,
-        "panel",
-        "flutter",
-        &["test", PANEL_TEST_CONCURRENCY],
-    )
-    .heavy()
-    .reads(PANEL_APP_SOURCES)
-    .after(PANEL_ANALYZE)
-    .at_night(),
+    program("panel:app", Area::PanelApp, "panel", "flutter", &["test"])
+        .heavy()
+        .reads(PANEL_APP_SOURCES)
+        .after(PANEL_ANALYZE)
+        .at_night(),
     program(
         "panel:testkit",
         Area::Panel,
         "panel/testkit",
         "flutter",
-        &["test", PANEL_TEST_CONCURRENCY],
+        &["test"],
     )
     .heavy()
     .reads(PANEL_SOURCES)
@@ -532,7 +523,7 @@ pub const CHECKS: &[Step] = &[
         Area::Panel,
         "panel/widgetbook",
         "flutter",
-        &["test", PANEL_TEST_CONCURRENCY],
+        &["test"],
     )
     .heavy()
     .reads(PANEL_SOURCES)
@@ -1049,7 +1040,10 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
     let mut file = unit_tests::log(log)?;
     let mut command = match &step.run {
         Run::Program { cwd, program, args } => {
-            let command = ctx.tool(cwd, program, args);
+            let mut command = ctx.tool(cwd, program, args);
+            if *program == "flutter" && *args == ["test"] {
+                command.arg(panel::test_concurrency(&[]));
+            }
             writeln!(file, "$ cd {cwd} && {}", display(&command))?;
             command
         }

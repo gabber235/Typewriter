@@ -86,6 +86,27 @@ void main() {
     expect(_visit(times: 3).said(after(200)), "3 times, last 3 min ago");
   });
 
+  test("a replay counts from the start only while it has the start", () {
+    String said(Duration into, {bool cut = false, bool failed = false}) {
+      final visit = _visit(failed: failed);
+      return visit
+          .copyWith(
+            into: into,
+            path: visit.path.copyWith.path(cut: cut),
+          )
+          .said(_noon);
+    }
+
+    const later = Duration(seconds: 4);
+    expect(said(Duration.zero), "At the start");
+    expect(said(later), "After 4 s");
+    expect(said(later, failed: true), "Went wrong after 4 s");
+
+    expect(said(Duration.zero, cut: true), "At 0:00");
+    expect(said(later, cut: true), "At 0:04");
+    expect(said(later, cut: true, failed: true), "Went wrong at 0:04");
+  });
+
   test("what keeps happening is one thing", () {
     expect(_visit(runs: 40).said(after(1)), "40 times, about 10 a second");
     expect(
@@ -93,6 +114,12 @@ void main() {
       "3 times, about 1 every 2 s",
     );
     expect(_visit(runs: 40).said(after(200)), "40 times, last 3 min ago");
+  });
+
+  test("a ruler counts on a clock from the first event", () {
+    expect(Duration.zero.onClock, "0:00");
+    expect(const Duration(seconds: 306).onClock, "5:06");
+    expect(const Duration(seconds: 3750).onClock, "1:02:30");
   });
 
   test("how long something took fits in a few signs", () {

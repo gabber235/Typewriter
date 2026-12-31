@@ -19,7 +19,6 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.openResource,
     this.routedResource,
     this.part,
-    this.partName,
     this.conflictShownElsewhere = false,
     super.key,
   });
@@ -36,11 +35,7 @@ final class AuthoredResourceInspection extends StatefulWidget {
   final skir.ResourceId? routedResource;
 
   /// The value inside the resource that is inspected instead of all of it.
-  final skir.ValuePath? part;
-
-  /// What assistive technology reads for [part], for a parent that names it on
-  /// screen itself.
-  final String? partName;
+  final ResourcePart? part;
 
   /// Whether the page beside this already asks which values stay, so it is not
   /// asked twice.
@@ -143,7 +138,7 @@ final class _AuthoredResourceInspectionState
             nameOf: _binding.document.nameOf,
             offered: () => offeredRealmTypes(
               editing: widget.workspace,
-              offer: widget.commands.offerTypes,
+              offer: widget.commands.types.offer,
               at: skir.ValueLocation(
                 resource: widget.resource,
                 path: editorRootPath,
@@ -268,7 +263,6 @@ final class _AuthoredResourceInspectionState
     key: ValueKey(role),
     resource: widget.resource,
     part: widget.part,
-    partName: widget.partName,
     document: _binding.document,
     edit: _binding,
     role: role,

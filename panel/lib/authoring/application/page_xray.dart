@@ -26,6 +26,10 @@ abstract class XRayVisit with _$XRayVisit {
     /// Whether the page shows nothing of the path before this.
     required bool first,
 
+    /// How long after the first event of the path [moment] came, while a person
+    /// looks back at that path.
+    Duration? into,
+
     /// Where the path came from and went on to, beyond the page.
     @Default(<skir.ResourceId>[]) List<skir.ResourceId> before,
     @Default(<skir.ResourceId>[]) List<skir.ResourceId> after,
@@ -57,6 +61,10 @@ abstract class PageXRay with _$PageXRay {
 
     /// Where the page is, for a scene that plays.
     TimelinePlayhead? playhead,
+
+    /// The run that a person looks back at. Then all the rest is as it was at
+    /// that moment.
+    XRayReplay? replay,
   }) = _PageXRay;
 
   PageXRay._();
@@ -68,6 +76,7 @@ abstract class PageXRay with _$PageXRay {
     required String player,
     required skir.ResourceId page,
     required bool Function(skir.ResourceId entry) owns,
+    XRayReplay? replay,
   }) {
     final paths = <RememberedPath>[];
     final doors = <(XRayTrigger, skir.ResourceId, skir.ResourceId)>{};
@@ -96,6 +105,7 @@ abstract class PageXRay with _$PageXRay {
       paths: paths.sorted((a, b) => b.last.compareTo(a.last)),
       doors: doors,
       playhead: told.scenes[page],
+      replay: replay,
     );
   }
 
@@ -116,6 +126,12 @@ abstract class PageXRay with _$PageXRay {
             moment: moment,
             times: moments.length,
             first: entry == path.moments.first.entry,
+            into: switch (replay) {
+              final replay? => moment.at.difference(
+                replay.steps.first.moment.at,
+              ),
+              null => null,
+            },
             causes: [for (final cause in moment.causes) ?byId[cause]],
             before: [
               for (final (trigger, from, to) in doors)
@@ -141,33 +157,20 @@ abstract class PageXRay with _$PageXRay {
     return {...?moment?.gave, ...?state?.gave};
   }
 
-  /// Says what the parts of the formulas in [entry] gave, for a formula that is
-  /// open.
-  ///
-  /// It answers with the same watcher as long as nothing changed, so a formula
-  /// asks again only for something new.
-  FormulaWatcher? valuesOf(skir.ResourceId entry) {
-    final gave = gaveOf(entry);
-    if (gave == null) return null;
-    return _watchers[entry] ??= (source, part) async =>
-        gave[part.textInside(source)];
-  }
-
-  late final Map<skir.ResourceId, FormulaWatcher> _watchers = {};
-
   /// How this looks on the graph of the page, which has these [lines].
   GraphTrail trail(Iterable<PortableResourceEdge> lines) {
     final between = <(skir.ResourceId, skir.ResourceId), List<String>>{};
     for (final line in lines) {
       (between[(line.source, line.target)] ??= []).add(line.id);
     }
-    return GraphTrail.of(
+    final trail = GraphTrail.of(
       holds: {
         for (final state in states.values)
           if (state.holds) GraphIdentifier(state.entry.value),
       },
       ways: [for (final path in paths) _wayOf(path, between)],
     );
+    return replay?.over(trail, between) ?? trail;
   }
 
   GraphWay _wayOf(
@@ -210,6 +213,32 @@ abstract class PageXRay with _$PageXRay {
   }
 }
 
+/// Says what the parts of the formulas in [entry] gave the last time, for a
+/// formula that is open, or null when it did nothing for the player.
+///
+/// It is the same watcher as long as nothing changed, so a formula asks again
+/// only for something new.
+@riverpod
+FormulaWatcher? xRayValues(
+  Ref ref,
+  AuthoringScope scope,
+  skir.ResourceId page,
+  skir.ResourceId entry,
+) {
+  final gave = ref.watch(
+    pageXRayProvider(scope, page).select((page) => _Gave(page?.gaveOf(entry))),
+  );
+  final values = gave.values;
+  if (values == null) return null;
+  return (source, part) async => values[part.textInside(source)];
+}
+
+/// Equal to another one with the same [values].
+@freezed
+abstract class _Gave with _$Gave {
+  const factory _Gave(Map<String, String>? values) = __Gave;
+}
+
 /// Forgets every path that came by [page]. What is so now stays.
 void clearPageXRay(WidgetRef ref, AuthoringScope scope, skir.ResourceId page) {
   final player = ref.read(chosenPlayerProvider(scope));
@@ -234,14 +263,20 @@ PageXRay? pageXRay(Ref ref, AuthoringScope scope, skir.ResourceId page) {
         .select((document) => document.value?.relations),
   );
   if (relations == null) return null;
-  return PageXRay.of(
-    told,
-    ref.watch(xRayMemoriesProvider(scope, player.player)),
-    player:
-        ref.watch(chosenTargetProvider(scope))?.name ??
-        player.name ??
-        "this player",
-    page: page,
-    owns: (entry) => relations.ownerOf(entry) == page,
-  );
+  final name =
+      ref.watch(chosenTargetProvider(scope))?.name ??
+      player.name ??
+      "this player";
+  bool owns(skir.ResourceId entry) => relations.ownerOf(entry) == page;
+  final replay = ref.watch(xRayReplayingProvider(scope));
+  final shown =
+      replay?.on(page, player: name, owns: owns) ??
+      PageXRay.of(
+        told,
+        ref.watch(xRayMemoriesProvider(scope, player.player)),
+        player: name,
+        page: page,
+        owns: owns,
+      );
+  return ref.watch(xRaySaidProvider(scope))?.on(shown) ?? shown;
 }

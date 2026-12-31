@@ -27,17 +27,27 @@ abstract class PortableGraphCompanion with _$PortableGraphCompanion {
     /// Lets a person draw, lead and cut the lines.
     GraphLinking? linking,
 
-    /// The way something took through the members.
-    GraphTrail? trail,
-
-    /// What stands under a member while the [trail] shows.
-    Widget? Function(BuildContext context, skir.ResourceId member)? noteOf,
+    /// Lights up the graph.
+    PortableGraphLights? lights,
 
     /// What is wrong with the members, beyond what their own values tell.
     @Default(<skir.ResourceId, List<PortablePresentationDiagnostic>>{})
     Map<skir.ResourceId, List<PortablePresentationDiagnostic>> problems,
   }) = _PortableGraphCompanion;
 }
+
+/// What stands under a member of a graph while a trail shows on it.
+typedef PortableGraphNote = Widget? Function(
+  BuildContext context,
+  skir.ResourceId member,
+);
+
+/// Builds a graph with the trail of what something took through the members. The
+/// trail changes often, so this listens to it by itself, and the members stay
+/// as they are.
+typedef PortableGraphLights = Widget Function(
+  Widget Function(GraphTrail? trail, PortableGraphNote? noteOf) graph,
+);
 
 /// One group of a tree layout: the hierarchy path [field] its members are
 /// grouped by, the group's [path], and every member at or below it.

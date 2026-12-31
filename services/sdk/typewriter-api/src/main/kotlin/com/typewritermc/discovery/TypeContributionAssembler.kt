@@ -409,16 +409,16 @@ private fun CheckedCatalog.isRealmStructure(id: TypeDefinitionId): Boolean =
     id == RealmRootDefinition.id || isNominalSubtype(id, RealmRootDefinition.id) || isNominalSubtype(id, RealmSectionDefinition.id)
 
 /** The name of a declaration codegen did not supply one for, from its type id: the last part of a qualified name, a case's name. */
-private fun TypeDefinitionId.derivedName(): String =
+internal fun TypeDefinitionId.derivedName(): String =
     when (val id = typeId) {
         is TypeId.QualifiedWrapper -> id.value.name.substringAfterLast('.')
-        is TypeId.DeclaredWrapper -> "Type"
+        is TypeId.DeclaredWrapper, is TypeId.ContentWrapper -> "Type"
         is TypeId.MemberWrapper -> id.value.name
         else -> unknownVariant(id)
     }
 
 /** The display of a declaration codegen did not supply one for: its derived name, default icon and color. */
-private fun TypeDefinitionId.derivedDisplay(): TypeDisplay =
+internal fun TypeDefinitionId.derivedDisplay(): TypeDisplay =
     TypeDisplay(name = derivedName(), description = "", icon = TypeDisplay.DEFAULT_ICON, color = TypeDisplay.DEFAULT_COLOR)
 
 /**

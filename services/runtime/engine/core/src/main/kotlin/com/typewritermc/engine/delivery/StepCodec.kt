@@ -8,12 +8,16 @@ import com.typewritermc.engine.events.Seen
 import com.typewritermc.engine.events.givenFrom
 import com.typewritermc.engine.events.keptType
 import com.typewritermc.engine.events.seen
+import com.typewritermc.engine.evidence.toWire
 import com.typewritermc.events.Context
 import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import skirout.editor.v1.event.ChainStep
 import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.event.EntryValues
@@ -66,6 +70,7 @@ internal class StepCodec(
             chainSeed = seed.chain,
             stepSeed = seed.step,
             seen = context.seen,
+            root = context.get(ChainRoot::class)?.toWire(),
         )
     }
 
@@ -86,6 +91,7 @@ internal class StepCodec(
                 .with(occurrence)
                 .with(ChainSeed(step.chainSeed, step.stepSeed))
                 .with(Seen(step.seen))
+                .let { context -> step.root?.let { context.with(ChainRoot(it.entry.toResourceId(), it.event, it.declaration)) } ?: context }
         val given =
             step.outputs.fold(start) { context, of ->
                 val producer = entryOf(codec.identity(of.entry))

@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Lets light go along what is new on a [GraphTrail], once: from each step to
 /// those it led to, all that one step led to at the same time. Then everything
 /// is still.
-class GraphTrailMotion extends ChangeNotifier {
+class GraphTrailMotion extends ChangeNotifier implements GraphTrailMoves {
   GraphTrailMotion(TickerProvider provider) {
     _ticker = provider.createTicker(_tick);
   }
@@ -23,6 +23,7 @@ class GraphTrailMotion extends ChangeNotifier {
   final _plays = <String, GraphPlay>{};
 
   Iterable<GraphPlay> get plays => _plays.values;
+  @override
   bool get moves => _ticker.isActive;
 
   /// Plays what [trail] has that it did not have before. What is there when a
@@ -85,8 +86,7 @@ class GraphTrailMotion extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// How long ago, in seconds, the light came to [element], below zero while it
-  /// is on its way, or null when it stands there already.
+  @override
   double? sinceArrival(GraphIdentifier element) {
     double? last;
     for (final play in plays) {
@@ -103,7 +103,7 @@ class GraphTrailMotion extends ChangeNotifier {
     return last;
   }
 
-  /// Every line that light is on now, with how far it is.
+  @override
   Iterable<(String line, double gone)> get travels sync* {
     for (final play in plays) {
       for (final step in play.way.steps) {

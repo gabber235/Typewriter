@@ -14,7 +14,6 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     required this.budget,
     this.edit,
     this.part,
-    this.partName,
     this.openResource,
     this.routedResource,
     this.commands,
@@ -29,11 +28,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   final skir.ResourceId resource;
 
   /// The value inside [resource] this editor is for, or null for all of it.
-  final skir.ValuePath? part;
-
-  /// What assistive technology reads for [part], where nothing on screen in
-  /// this editor names it.
-  final String? partName;
+  final ResourcePart? part;
   final AuthoringDocument document;
   final RealmEditingBinding? edit;
   final skir.PresentationRole role;
@@ -177,18 +172,25 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
     final page = observation.relations.ownerOf(resource);
-    final xray = scope == null || page == null
+    final gave = scope == null || page == null
         ? null
-        : ref.watch(pageXRayProvider(scope, page));
+        : ref.watch(xRayValuesProvider(scope, page, resource));
     final formulas = scope == null
         ? const AuthoredFormulas()
         : ref
               .watch(authoredResourceCommandsProvider(scope))
               .formulas
-              .withValues((entry) => xray?.valuesOf(entry));
+              .withValues((entry) => entry == resource ? gave : null);
     Future<skir.OfferTypesResponse> offerTypes(
       skir.OfferTypesRequest request,
-    ) => ref.read(authoredResourceCommandsProvider(scope!)).offerTypes(request);
+    ) =>
+        ref.read(authoredResourceCommandsProvider(scope!)).types.offer(request);
+    final contentTypes = scope == null
+        ? null
+        : ref.watch(realmContentTypesProvider(scope));
+    final asking = scope == null
+        ? null
+        : ref.watch(realmContentTypesProvider(scope).notifier);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -197,10 +199,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               edit: edit,
               material: switch (part) {
                 null => selected.material,
-                final part => selected.material.withLayoutOf(
-                  part,
-                  name: partName,
-                ),
+                final part => selected.material.withLayoutOf(part),
               },
               role: selected.resolvedRole,
               budget: budget,
@@ -217,7 +216,6 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         resource,
         edit,
         part,
-        partName,
         switch (selected) {
           SelectedEditorPresentation(:final material) => material,
           _ => null,
@@ -229,7 +227,15 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         budget,
       ],
     );
-    useEffect(() => host?.dispose, [host]);
+    useEffect(
+      () => () {
+        if (host == null) return;
+        asking?.leave(host);
+        host.dispose();
+      },
+      [host],
+    );
+    void shown(skir.ResourceId resource) => asking?.show(host!, resource);
     host?.update(
       source: observation,
       issues: issues,
@@ -241,6 +247,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       readCollection: scope == null ? null : readCollection,
       formulas: formulas,
       offerTypes: scope == null ? null : offerTypes,
+      contentTypes: contentTypes == null
+          ? null
+          : AuthoredContentTypes(
+              known: contentTypes,
+              onShown: shown,
+              describe: (value) => value.describe(observation),
+            ),
     );
     if (record == null) {
       return _diagnostic(context, "This was deleted");
@@ -362,34 +375,73 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   }
 }
 
-extension on skir.PresentationMaterial {
-  /// This material with the default editor of the value at [part] as its whole
-  /// layout, which assistive technology reads as [name].
-  skir.PresentationMaterial withLayoutOf(
-    skir.ValuePath part, {
-    required String? name,
-  }) =>
-      (toMutable()
-            ..layout = skir.PresentationNode(
-              nodeId: "part",
-              properties: skir.PresentationProperties.defaultInstance,
-              element: skir.PresentationElement.createDefaultPresentation(
-                control: skir.BoundControl(
-                  binding: skir.BindingRef(
-                    bindingId: configuredValueBindingId,
-                    path: part,
-                  ),
-                  label: null,
-                  description: null,
-                  prefix: null,
-                  semanticLabel: name?.portableExpression,
-                ),
-                presentationId: null,
-              ),
-              header: null,
-            ))
-          .toFrozen();
+/// The value inside a resource that is shown instead of all of it.
+@immutable
+final class ResourcePart {
+  const ResourcePart(this.path, {this.name, this.leftOut});
+
+  final skir.ValuePath path;
+
+  /// What assistive technology reads for it, for a parent that names it on
+  /// screen itself.
+  final String? name;
+
+  /// What counts while it is left out, for one that may be.
+  final String? leftOut;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ResourcePart &&
+      other.path == path &&
+      other.name == name &&
+      other.leftOut == leftOut;
+
+  @override
+  int get hashCode => Object.hash(path, name, leftOut);
 }
+
+extension on skir.PresentationMaterial {
+  /// This material with the default editor of [part] as its whole layout.
+  skir.PresentationMaterial withLayoutOf(ResourcePart part) {
+    final ResourcePart(:path, :name, :leftOut) = part;
+    final binding = skir.BindingRef(
+      bindingId: configuredValueBindingId,
+      path: path,
+    );
+    skir.PresentationNode node(String id, skir.PresentationElement element) =>
+        skir.PresentationNode(
+          nodeId: id,
+          properties: skir.PresentationProperties.defaultInstance,
+          element: element,
+          header: null,
+        );
+    skir.PresentationElement editor({String? name}) =>
+        skir.PresentationElement.createDefaultPresentation(
+          control: _controlOf(binding, name: name),
+          presentationId: null,
+        );
+    final element = leftOut == null
+        ? editor(name: name)
+        : skir.PresentationElement.createNullableInput(
+            control: _controlOf(binding, name: name),
+            emptyText: leftOut.portableExpression,
+            clearLabel: null,
+            valuePresentation: node("part.present", editor(name: name)),
+          );
+    return (toMutable()..layout = node("part", element)).toFrozen();
+  }
+}
+
+skir.BoundControl _controlOf(
+  skir.BindingRef binding, {
+  required String? name,
+}) => skir.BoundControl(
+  binding: binding,
+  label: null,
+  description: null,
+  prefix: null,
+  semanticLabel: name?.portableExpression,
+);
 
 extension on LocalWorkScope {
   String? get searchHistoryNamespace => when((user, organization) {

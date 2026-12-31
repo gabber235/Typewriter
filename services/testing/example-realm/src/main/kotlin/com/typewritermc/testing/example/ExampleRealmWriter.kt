@@ -8,6 +8,8 @@ import kotlinx.coroutines.runBlocking
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.catalog.EditorCatalog
 import skirout.editor.v1.catalog.PreparationDraft
+import skirout.editor.v1.content_types.ResolveContentTypesRequest
+import skirout.editor.v1.content_types.ResolveContentTypesResponse
 import skirout.editor.v1.formula.CompleteFormulaRequest
 import skirout.editor.v1.formula.CompleteFormulaResponse
 import skirout.editor.v1.formula.DisplayFormulaRequest
@@ -84,6 +86,7 @@ private fun PanelAnswers.toJson(): String =
         "ResolveResourceOperations" to
             operations.toJson(ResolveResourceOperationsRequest.serializer, ResolveResourceOperationsResult.serializer),
         "ResolveDropCandidates" to drops.toJson(ResolveDropCandidatesRequest.serializer, ResolveDropCandidatesResult.serializer),
+        "ResolveContentTypes" to contentTypes.toJson(ResolveContentTypesRequest.serializer, ResolveContentTypesResponse.serializer),
     ).joinToString(",", "{", "}") { (method, answers) -> "\"$method\":$answers" }
 
 private fun <Q, A> List<PanelAnswer<Q, A>>.toJson(

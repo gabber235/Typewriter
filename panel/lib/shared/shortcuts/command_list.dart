@@ -116,6 +116,11 @@ const commandGroups = [
         GeneralCommands.followPlayer,
         GeneralCommands.clearXRay,
       ], title: "Players"),
+      CommandSection([
+        ReplayCommands.step,
+        ReplayCommands.play,
+        ReplayCommands.again,
+      ], title: "Replaying what happened"),
     ],
   ),
   CommandGroup(
@@ -296,6 +301,36 @@ abstract final class GeneralCommands {
     label: "Clear what happened",
     description: "Take the outlines of the X-ray off this page and wait for something new.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyX, shift: true)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+}
+
+/// Commands for the bar of a replay.
+abstract final class ReplayCommands {
+  static const step = ItemCommand(
+    place: CommandPlace.replay,
+    id: "replay_step",
+    label: "Go from event to event",
+    description: "Look at what happened just before or after this moment.",
+    keys: DirectionKeys(),
+    reach: CommandReach.page,
+  );
+  static const play = ItemCommand(
+    place: CommandPlace.replay,
+    id: "replay_play",
+    label: "Play or pause",
+    description: "Let a replay go on by itself, or hold it where it is.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const again = ItemCommand(
+    place: CommandPlace.replay,
+    id: "replay_again",
+    label: "Go to the newest run",
+    description: "Look at what happened again while a replay was open.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.keyR)]),
     repeats: false,
     reach: CommandReach.page,
   );
