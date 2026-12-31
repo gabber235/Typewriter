@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.minecraft.item.InventorySlot
@@ -13,6 +14,9 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -42,3 +46,7 @@ class SetItemActionEntry(
 
 @Rule
 suspend fun Triggered<SetItemActionEntry>.put(player: HasInventory) = conclude(player.put(item(), slot()))
+
+object SetItemActionEntryAbout : Authoring {
+    val about = SetItemActionEntryDefinition.about { summary(item.input.formulaSource()) }
+}

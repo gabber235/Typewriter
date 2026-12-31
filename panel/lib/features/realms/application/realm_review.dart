@@ -181,7 +181,7 @@ final class RealmReview {
       });
 
   String labelOf(skir.ResourceId id) =>
-      appearanceOf(id)?.label ??
+      appearanceOf(id)?.name ??
       (document == null ? "Loading" : "Removed resource");
 
   /// Every field of [reviewed] that is not what the players have. Something
@@ -221,7 +221,7 @@ final class RealmReview {
         if (reviewed.kind == ReviewedKind.changed) {
           return toldParts(found, document, record.configuration);
         }
-        final label = labelOf(reviewed.id);
+        final label = appearanceOf(reviewed.id)?.label;
         return toldParts(
           found.where(
             (it) => (it.after ?? it.before)?.describe(document) != label,
@@ -326,6 +326,7 @@ final class RealmReview {
       final (:book, :page) = placeOf(reviewed.id);
       return [
         labelOf(reviewed.id),
+        ?appearanceOf(reviewed.id)?.label,
         if (page != null) labelOf(page),
         if (book != null) labelOf(book),
         for (final finding in reviewed.findings) finding.message,

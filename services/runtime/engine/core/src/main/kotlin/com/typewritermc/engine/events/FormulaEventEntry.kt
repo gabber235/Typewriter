@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.values.player
 import com.typewritermc.events.Candidate
@@ -11,6 +12,9 @@ import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.Watched
 import com.typewritermc.live.WatchedEntry
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Ref
@@ -38,4 +42,8 @@ data class FormulaEventEntry(
 @Rule
 suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>) {
     if (new.value) entry.fire(protagonistOutput.of(entry.player()))
+}
+
+object FormulaEventEntryAbout : Authoring {
+    val about = FormulaEventEntryDefinition.about { summary(formula.input.formulaSource()) }
 }

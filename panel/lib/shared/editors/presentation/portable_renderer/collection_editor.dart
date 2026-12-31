@@ -444,10 +444,17 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
     if (owner == null) {
       throw const FormatException("The collection item address is unavailable");
     }
-    return PortablePresentationNodeRenderer(
+    final child = PortablePresentationNodeRenderer(
       node: authored ?? defaultChild(itemBindingId, "defaultItem"),
       scope: itemScope,
     ).prepareCollectionContinuation(owner: owner, sourceOwner: owner);
+    // The items of a collection, and the key and value of a map, share one
+    // node. Its key would clash where they stand beside each other.
+    return child.copyWith(
+      render: (context, headerBuilder) => Builder(
+        builder: (context) => child.renderSafely(context, headerBuilder),
+      ),
+    );
   }
 
   EditorSelection? selectTransparentBoundary(PortablePresentationScope scope) =>
@@ -483,18 +490,26 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
         _ => false,
       };
 
-  Widget nodeEnvelope(Widget child, bool available) => Semantics(
-    container: true,
-    enabled: available,
-    child: IgnorePointer(
-      ignoring: !available,
-      child: AnimatedOpacity(
-        opacity: available ? 1 : 0.55,
-        duration: const Duration(milliseconds: 120),
-        child: KeyedSubtree(key: ValueKey(node.nodeId), child: child),
+  Widget nodeEnvelope(Widget child, bool available) {
+    final key = ValueKey(node.nodeId);
+    if (node.properties.enabledIf == null) {
+      return node.onlyArranges
+          ? KeyedSubtree(key: key, child: child)
+          : Semantics(key: key, container: true, enabled: true, child: child);
+    }
+    return Semantics(
+      container: true,
+      enabled: available,
+      child: IgnorePointer(
+        ignoring: !available,
+        child: AnimatedOpacity(
+          opacity: available ? 1 : 0.55,
+          duration: const Duration(milliseconds: 120),
+          child: KeyedSubtree(key: key, child: child),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget intrinsicCollectionBody(
     BuildContext context,

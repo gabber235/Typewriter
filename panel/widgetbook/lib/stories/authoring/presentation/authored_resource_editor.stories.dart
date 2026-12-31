@@ -110,6 +110,7 @@ Widget authoredResourceEditorUseCase(BuildContext context) {
       gameValue: skir.TypeDefinitionId.defaultInstance,
       presentations: [
         skir.PresentationDescriptor(
+          pieces: false,
           id: presentationId,
           owner: skir.DeclarationOwner.defaultInstance,
           target: target,

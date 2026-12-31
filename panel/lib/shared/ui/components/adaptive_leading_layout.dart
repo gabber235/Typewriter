@@ -24,9 +24,14 @@ class AdaptiveLeadingLayout
     this.compactPadding,
     this.minCenterWidth = 30.0,
     this.gap = 8.0,
+    this.alignment = CrossAxisAlignment.center,
     super.key,
   }) : assert(minCenterWidth >= 0 && minCenterWidth != double.infinity),
-       assert(gap >= 0 && gap != double.infinity);
+       assert(gap >= 0 && gap != double.infinity),
+       assert(
+         alignment == CrossAxisAlignment.center ||
+             alignment == CrossAxisAlignment.start,
+       );
 
   final Widget leading;
   final Widget? center;
@@ -36,13 +41,17 @@ class AdaptiveLeadingLayout
   final double minCenterWidth;
   final double gap;
 
+  /// Whether the slots stand beside each other in the middle or at the top.
+  final CrossAxisAlignment alignment;
+
   @override
   Iterable<_ElementSlot> get slots => _ElementSlot.values;
 
   @override
   Widget? childForSlot(_ElementSlot slot) {
     return switch (slot) {
-      _ElementSlot.leading => _AdaptiveSlot(visible: true, child: leading),
+      // It always shows.
+      _ElementSlot.leading => leading,
       _ElementSlot.center =>
         center == null
             ? null
@@ -65,6 +74,7 @@ class AdaptiveLeadingLayout
       compactPadding: compactPadding ?? padding,
       minCenterWidth: minCenterWidth,
       gap: gap,
+      alignment: alignment,
     );
   }
 
@@ -77,7 +87,8 @@ class AdaptiveLeadingLayout
       ..padding = padding
       ..compactPadding = compactPadding ?? padding
       ..minCenterWidth = minCenterWidth
-      ..gap = gap;
+      ..gap = gap
+      ..alignment = alignment;
   }
 }
 
@@ -88,6 +99,7 @@ class _RenderAdaptiveLeadingLayout extends RenderBox
     required this._compactPadding,
     required this._minCenterWidth,
     required this._gap,
+    required this._alignment,
   });
 
   EdgeInsets _padding;
@@ -122,6 +134,14 @@ class _RenderAdaptiveLeadingLayout extends RenderBox
     markNeedsLayout();
   }
 
+  CrossAxisAlignment _alignment;
+  CrossAxisAlignment get alignment => _alignment;
+  set alignment(CrossAxisAlignment value) {
+    if (_alignment == value) return;
+    _alignment = value;
+    markNeedsLayout();
+  }
+
   bool _showCenter = false;
   bool _showSuffix = false;
 
@@ -140,58 +160,40 @@ class _RenderAdaptiveLeadingLayout extends RenderBox
     final leadingChild = childForSlot(_ElementSlot.leading);
     final centerChild = childForSlot(_ElementSlot.center);
     final suffixChild = childForSlot(_ElementSlot.suffix);
-
-    final looseConstraints = BoxConstraints(
-      maxWidth: constraints.maxWidth,
-      maxHeight: constraints.maxHeight,
-    );
-
-    final leadingSize = leadingChild != null
-        ? (leadingChild..layout(looseConstraints, parentUsesSize: true)).size
-        : Size.zero;
-
-    final centerSize = centerChild != null
-        ? (centerChild..layout(looseConstraints, parentUsesSize: true)).size
-        : Size.zero;
-
-    final suffixSize = suffixChild != null
-        ? (suffixChild..layout(looseConstraints, parentUsesSize: true)).size
-        : Size.zero;
-
     final availableWidth = constraints.maxWidth;
 
-    final minWidthForAllThree =
-        _padding.horizontal +
-        leadingSize.width +
-        (centerChild != null ? _gap + _minCenterWidth : 0) +
-        (suffixChild != null ? _gap + suffixSize.width : 0);
+    Size layOut(RenderBox? child, double width) => child == null
+        ? Size.zero
+        : (child..layout(
+                BoxConstraints(
+                  maxWidth: width,
+                  maxHeight: constraints.maxHeight,
+                ),
+                parentUsesSize: true,
+              ))
+              .size;
 
-    final minWidthForLeadingCenter =
-        _padding.horizontal +
-        leadingSize.width +
-        (centerChild != null ? _gap + _minCenterWidth : 0);
+    final leadingSize = layOut(leadingChild, availableWidth);
+    final suffixSize = layOut(suffixChild, availableWidth);
+    final besideLeading =
+        availableWidth - _padding.horizontal - leadingSize.width - _gap;
+    final besideSuffix = besideLeading - suffixSize.width - _gap;
 
     final previousShowCenter = _showCenter;
     final previousShowSuffix = _showSuffix;
-    _showCenter = false;
-    _showSuffix = false;
-    EdgeInsets activePadding;
+    _showCenter = centerChild != null && besideLeading >= _minCenterWidth;
+    _showSuffix =
+        suffixChild != null && _showCenter && besideSuffix >= _minCenterWidth;
+    final centerSize = layOut(
+      centerChild,
+      _showSuffix
+          ? besideSuffix
+          : _showCenter
+          ? besideLeading
+          : availableWidth,
+    );
+    final activePadding = _showCenter ? _padding : _compactPadding;
 
-    if (suffixChild != null &&
-        centerChild != null &&
-        minWidthForAllThree <= availableWidth) {
-      _showCenter = true;
-      _showSuffix = true;
-      activePadding = _padding;
-    } else if (centerChild != null &&
-        minWidthForLeadingCenter <= availableWidth) {
-      _showCenter = true;
-      activePadding = _padding;
-    } else {
-      activePadding = _compactPadding;
-    }
-
-    (leadingChild as _RenderAdaptiveSlot?)?.visible = true;
     (centerChild as _RenderAdaptiveSlot?)?.visible = _showCenter;
     (suffixChild as _RenderAdaptiveSlot?)?.visible = _showSuffix;
     if (previousShowCenter != _showCenter ||
@@ -203,128 +205,50 @@ class _RenderAdaptiveLeadingLayout extends RenderBox
       leadingSize.height,
       if (_showCenter) centerSize.height,
       if (_showSuffix) suffixSize.height,
-    ].fold(0.0, (height, candidate) => candidate > height ? candidate : height);
-    final resolvedHeight = constraints.hasTightHeight
-        ? constraints.maxHeight
-        : visibleHeight + activePadding.vertical;
-    size = constraints.constrain(Size(availableWidth, resolvedHeight));
+    ].reduce(max);
+    size = constraints.constrain(
+      Size(
+        availableWidth,
+        constraints.hasTightHeight
+            ? constraints.maxHeight
+            : visibleHeight + activePadding.vertical,
+      ),
+    );
 
-    final contentWidth = size.width - activePadding.horizontal;
-    final verticalCenter = size.height / 2;
-
-    if (_showCenter && _showSuffix) {
-      final leadingX = activePadding.left;
-      final suffixX = size.width - activePadding.right - suffixSize.width;
-      final centerStartX = leadingX + leadingSize.width + _gap;
-      final centerEndX = suffixX - _gap;
-      final centerAvailableWidth = centerEndX - centerStartX;
-
-      if (centerChild != null) {
-        if (centerAvailableWidth < centerSize.width) {
-          centerChild.layout(
-            BoxConstraints(
-              maxWidth: centerAvailableWidth,
-              maxHeight: constraints.maxHeight,
-            ),
-            parentUsesSize: true,
-          );
-        }
-      }
-
-      final actualCenterWidth = centerChild?.size.width ?? 0;
-      final centerX = _centerXWithinBounds(
-        centerWidth: actualCenterWidth,
-        startX: centerStartX,
-        endX: centerEndX,
+    void place(RenderBox? child, double x) {
+      if (child == null) return;
+      (child.parentData! as BoxParentData).offset = Offset(
+        x,
+        _alignment == CrossAxisAlignment.start
+            ? activePadding.top
+            : (size.height - child.size.height) / 2,
       );
-
-      if (leadingChild != null) {
-        (leadingChild.parentData! as BoxParentData).offset = Offset(
-          leadingX,
-          verticalCenter - leadingSize.height / 2,
-        );
-      }
-
-      if (centerChild != null) {
-        (centerChild.parentData! as BoxParentData).offset = Offset(
-          centerX,
-          verticalCenter - centerChild.size.height / 2,
-        );
-      }
-
-      if (suffixChild != null) {
-        (suffixChild.parentData! as BoxParentData).offset = Offset(
-          suffixX,
-          verticalCenter - suffixSize.height / 2,
-        );
-      }
-    } else if (_showCenter) {
-      final leadingX = activePadding.left;
-      final centerStartX = leadingX + leadingSize.width + _gap;
-      final centerEndX = size.width - activePadding.right;
-      final centerAvailableWidth = centerEndX - centerStartX;
-
-      if (centerChild != null) {
-        if (centerAvailableWidth < centerSize.width) {
-          centerChild.layout(
-            BoxConstraints(
-              maxWidth: centerAvailableWidth,
-              maxHeight: constraints.maxHeight,
-            ),
-            parentUsesSize: true,
-          );
-        }
-      }
-
-      final actualCenterWidth = centerChild?.size.width ?? 0;
-      final centerX = _centerXWithinBounds(
-        centerWidth: actualCenterWidth,
-        startX: centerStartX,
-        endX: centerEndX,
-      );
-
-      if (leadingChild != null) {
-        (leadingChild.parentData! as BoxParentData).offset = Offset(
-          leadingX,
-          verticalCenter - leadingSize.height / 2,
-        );
-      }
-
-      if (centerChild != null) {
-        (centerChild.parentData! as BoxParentData).offset = Offset(
-          centerX,
-          verticalCenter - centerChild.size.height / 2,
-        );
-      }
-    } else {
-      final leadingX =
-          activePadding.left + (contentWidth - leadingSize.width) / 2;
-
-      if (leadingChild != null) {
-        (leadingChild.parentData! as BoxParentData).offset = Offset(
-          leadingX,
-          verticalCenter - leadingSize.height / 2,
-        );
-      }
-
-      // The hidden center still labels the layout, so it sits over the
-      // leading control rather than wherever it was last shown.
-      if (centerChild != null) {
-        (centerChild.parentData! as BoxParentData).offset = Offset(
-          leadingX,
-          verticalCenter - centerChild.size.height / 2,
-        );
-      }
     }
-  }
 
-  double _centerXWithinBounds({
-    required double centerWidth,
-    required double startX,
-    required double endX,
-  }) {
-    final centeredX = (size.width - centerWidth) / 2;
-    return centeredX.clamp(startX, endX - centerWidth);
+    if (_showCenter) {
+      final start = activePadding.left + leadingSize.width + _gap;
+      final end = _showSuffix
+          ? size.width - activePadding.right - suffixSize.width - _gap
+          : size.width - activePadding.right;
+      place(leadingChild, activePadding.left);
+      place(
+        centerChild,
+        ((size.width - centerSize.width) / 2).clamp(
+          start,
+          max(start, end - centerSize.width),
+        ),
+      );
+      place(suffixChild, size.width - activePadding.right - suffixSize.width);
+      return;
+    }
+    final middle =
+        activePadding.left +
+        (size.width - activePadding.horizontal - leadingSize.width) / 2;
+    place(leadingChild, middle);
+    // The hidden center still labels the layout, so it sits over the leading
+    // control rather than wherever it was last shown.
+    place(centerChild, middle);
+    place(suffixChild, middle);
   }
 
   @override

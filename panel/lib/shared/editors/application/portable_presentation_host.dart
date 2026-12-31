@@ -281,19 +281,16 @@ abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
     required PortableResourceProjection resourceProjection,
-    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
     resourceProjection: resourceProjection,
-    kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
     required PortableResourceProjection resourceProjection,
-    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;

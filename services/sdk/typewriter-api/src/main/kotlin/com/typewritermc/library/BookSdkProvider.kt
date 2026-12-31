@@ -7,9 +7,9 @@ import com.typewritermc.expression.Handled
 import com.typewritermc.expression.accent
 import com.typewritermc.expression.emptyListExpression
 import com.typewritermc.expression.icon
-import com.typewritermc.expression.label
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.map
+import com.typewritermc.expression.name
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.shortcuts.take
@@ -181,7 +181,7 @@ object BookItemPresentation : Authoring {
                                 column(main = MainAxisAlignment.SPACE_BETWEEN, cross = CrossAxisAlignment.START, spacing = Spacing(8.0)) {
                                     fixed {
                                         row(cross = CrossAxisAlignment.START, spacing = Spacing(8.0)) {
-                                            flexible(fit = FlexFit.TIGHT) { bookTitle(appearance.label) }
+                                            flexible(fit = FlexFit.TIGHT) { bookTitle(appearance.name) }
                                             fixed { cardCount(expressions.pages.size.orElse(literal(0))) }
                                         }
                                     }

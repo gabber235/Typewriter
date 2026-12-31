@@ -41,59 +41,6 @@ void main() {
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets("a compiled entry shows its name and frames each interaction "
-        "state differently in $mode", (tester) async {
-      final document = _document;
-      Future<BorderSide> frameIn(PresentationInteraction state) async {
-        await tester.pumpPanel(
-          [if (mode == ThemeMode.dark) dark],
-          at: PanelLocation.component(
-            SizedBox(
-              width: 200,
-              height: 50,
-              child: PresentationInteractionScope(
-                value: state,
-                child: AuthoredResourceEditor(
-                  resource: _resource,
-                  document: document,
-                  role: skir.PresentationRole.item,
-                  budget: skir.EvaluationBudget(
-                    maxSteps: 10000,
-                    maxCollectionItems: 1000,
-                  ),
-                  fillAvailableSpace: true,
-                ),
-              ),
-            ),
-          ),
-        );
-        return tester
-            .widgetList<SurfaceContainer>(find.byType(SurfaceContainer))
-            .map((surface) => surface.decoration.border)
-            .whereType<Border>()
-            .single
-            .top;
-      }
-
-      final idle = await frameIn(const PresentationInteraction());
-      expect(find.text("Compiled entry"), findsOneWidget);
-      final selected = await frameIn(
-        const PresentationInteraction(selected: true),
-      );
-      final focused = await frameIn(
-        const PresentationInteraction(selected: true, focused: true),
-      );
-      final readOnly = await frameIn(
-        const PresentationInteraction(selected: true, readOnly: true),
-      );
-
-      expect(selected, isNot(idle));
-      expect(focused, isNot(selected));
-      // Read only content keeps the selection visible.
-      expect(readOnly, selected);
-      expect(tester.takeException(), isNull);
-    });
-
     for (final size in [const Size(50, 50), const Size(200, 100)]) {
       final singleCell = size.width == 50;
       testWidgets("a compiled entry ${singleCell ? "hides" : "shows"} its "

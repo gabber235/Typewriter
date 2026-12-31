@@ -412,6 +412,20 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
             onPart,
           );
         }
+      case skir.PresentationElement_partReadWrapper(:final value):
+        yield* value.child.authoredBindingUses(
+          {
+            ...aliases,
+            value.binding.id: AuthoredBindingAddress(
+              root: AuthoredBindingRoot.local(value.binding.id, origin: nodeId),
+              path: const [],
+            ),
+          },
+          sources,
+          onEditableBinding,
+          true,
+          onPart,
+        );
       case skir.PresentationElement_repeatedWrapper(:final value):
         final source = switch (value.source) {
           skir.ExpressionNode_inputWrapper(:final value) => aliases.resolve(

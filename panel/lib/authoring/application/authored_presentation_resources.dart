@@ -505,9 +505,6 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
     return PortableTimelineCueProjection(
       resourceProjection: projected,
-      kind: resourceKind(
-        authored.catalog.typeSelectionName(record.configuration),
-      ),
       placement: placement,
       children: children,
     );

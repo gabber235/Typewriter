@@ -252,7 +252,8 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                   sketch: _sketchOf(
                     context,
                     member,
-                    problemColor(problemsOf(member)),
+                    view,
+                    mark: problemColor(problemsOf(member)),
                   ),
                   builder: (context) {
                     final presentation = _resourceItem(
@@ -625,11 +626,28 @@ Widget _resourceItem(
   final navigates = parent.role == skir.PresentationRole.navigator;
   final selected = navigates ? null : _itemOf(view, member);
   final card = _isCard(view, member);
+  final composed = card || view.layout != PortableResourcesLayoutKind.graph
+      ? null
+      : _composedCard(context, member, view);
   final content = switch (selected) {
     _ when card => _resourceNode(
       parent,
       member,
       problems ?? projected.diagnostics,
+    ),
+    SelectedEditorPresentation() when composed != null => _framed(
+      context,
+      member,
+      composed,
+      _withSummaryProblem(
+        problems ?? projected.diagnostics,
+        composed.scope.summary.problem,
+      ),
+      PortablePresentationNodeRenderer(
+        node: selected.material.layout,
+        scope: composed.scope,
+        fillAvailableSpace: true,
+      ),
     ),
     SelectedEditorPresentation() => _WrittenItem(
       member: member,
@@ -663,7 +681,9 @@ Widget _resourceItem(
         value: projected.value,
       ),
     ],
-    child: navigates || card ? content : _ItemRing(child: content),
+    child: navigates || card || composed != null
+        ? content
+        : _ItemRing(child: content),
   );
 }
 
@@ -699,6 +719,142 @@ class _WrittenItem extends StatelessWidget {
   }
 }
 
+/// An item presentation that lies on the ground of its resource, or gives
+/// itself a shape, and with that says it is a card on the page. [box] is what
+/// it fills itself with then.
+typedef _ComposedCard = ({
+  PortablePresentationScope scope,
+  skir.ContainerLayout? box,
+  PresentationOutline outline,
+});
+
+/// The card [member] draws itself, or null when it is drawn in another way or
+/// has a problem, which its own presentation shows.
+_ComposedCard? _composedCard(
+  BuildContext context,
+  PortableResourceMember member,
+  PortableResourcesView view,
+) {
+  final selected = _itemOf(view, member);
+  if (selected is! SelectedEditorPresentation) return null;
+  final ground = _cardGround(selected.material.layout);
+  if (ground == null) return null;
+  final scope = view.scope.forResourcePresentation(
+    member.resourceProjection,
+    selected,
+  );
+  try {
+    return switch (ground) {
+      skir.PresentationElement_containerWrapper(:final value) => (
+        scope: scope,
+        box: value,
+        outline: _outlineOf(context, value, scope, member.flow)!,
+      ),
+      skir.PresentationElement_resourceGroundWrapper(:final value) => (
+        scope: scope,
+        box: null,
+        outline: PresentationOutline(
+          shape: scope.givenShape(value.shape),
+          flow: member.flow,
+        ),
+      ),
+      _ => null,
+    };
+  } on PresentationValueFailure {
+    return null;
+  }
+}
+
+/// The outermost ground of a resource in [node], or container that gives itself
+/// a shape.
+skir.PresentationElement? _cardGround(skir.PresentationNode node) {
+  switch (node.element) {
+    case final skir.PresentationElement_resourceGroundWrapper ground:
+      return ground;
+    case final skir.PresentationElement_containerWrapper box
+        when box.value.shape is skir.PresentationContainerShape_ownWrapper ||
+            box.value.shape is skir.PresentationContainerShape_partWrapper:
+      return box;
+    default:
+  }
+  for (final child in node.presentationBodyNodes) {
+    if (_cardGround(child) case final found?) return found;
+  }
+  return null;
+}
+
+Widget _framed(
+  BuildContext context,
+  PortableResourceMember member,
+  _ComposedCard card,
+  List<PortablePresentationDiagnostic> problems,
+  Widget child,
+) => Semantics(
+  container: true,
+  hint: problemWords(problems),
+  child: ResourceCardFrame(
+    outline: card.outline,
+    ink: _colorsOf(context, member, card).ink,
+    problems: problems,
+    child: CardEnds(flow: card.outline.flow, child: child),
+  ),
+);
+
+/// What a card fills itself with, and the color of what it says on that.
+({Color ground, Color ink}) _colorsOf(
+  BuildContext context,
+  PortableResourceMember member,
+  _ComposedCard card,
+) {
+  final look = AccentGround.of(context, member.appearance.accentColor);
+  final own = (ground: look.ground, ink: look.content);
+  final box = card.box;
+  if (box == null) return own;
+  try {
+    final fill = switch (box.backgroundColor) {
+      final color? => PresentationValueEnvironment.of(
+        context,
+        appearance: Surface.appearanceOf(context),
+      ).resolve(color, card.scope),
+      null => null,
+    };
+    return (
+      ground: fill ?? own.ground,
+      ink: fill == null && box.foregroundColor == null
+          ? own.ink
+          : (fill ?? own.ground).on(context),
+    );
+  } on PresentationValueFailure {
+    return own;
+  }
+}
+
+/// What [member] looks like when it is too far away to read.
+GraphSketch _sketchOf(
+  BuildContext context,
+  PortableResourceMember member,
+  PortableResourcesView view, {
+  Color? mark,
+}) {
+  if (member.carries) {
+    return groundSketch(context, member.appearance, mark: mark);
+  }
+  if (member.authoringOnly) {
+    return sheetSketch(context, member.appearance, mark: mark);
+  }
+  final sketch = ResourceNode.sketchOf(
+    context,
+    member.appearance,
+    flow: member.flow,
+    mark: mark,
+  );
+  if (_isCard(view, member)) return sketch;
+  final card = _composedCard(context, member, view);
+  if (card == null) return sketch;
+  final (:ground, :ink) = _colorsOf(context, member, card);
+  return sketch.copyWith(shape: card.outline, ground: ground, ink: ink);
+}
+
 /// Shows where the keyboard is, close around the item whatever it looks like.
 /// An item presentation says nothing about it.
 class _ItemRing extends StatelessWidget {
@@ -721,18 +877,21 @@ EditorPresentationSelection? _itemOf(
   skir.PresentationRole.item,
 );
 
-/// Whether [member] is drawn as a card. A type that says how it looks itself is
-/// drawn that way. What it only takes over from a wider type says less than a
-/// card can.
-bool _isCard(PortableResourcesView view, PortableResourceMember member) =>
-    switch (view.layout) {
-      PortableResourcesLayoutKind.graph ||
-      PortableResourcesLayoutKind.timeline => !_hasOwnItem(
-        _itemOf(view, member),
-        member.resourceProjection.configuration,
-      ),
-      _ => false,
-    };
+/// Whether [member] is drawn as a card of the panel. A type that says how it
+/// looks itself, or how a piece of its card looks on a graph, is drawn that
+/// way. What it only takes over from a wider type says less than this card can.
+bool _isCard(PortableResourcesView view, PortableResourceMember member) {
+  final graph = view.layout == PortableResourcesLayoutKind.graph;
+  if (!graph && view.layout != PortableResourcesLayoutKind.timeline) {
+    return false;
+  }
+  final type = member.resourceProjection.configuration;
+  final selected = _itemOf(view, member);
+  if (_hasOwnItem(selected, type)) return false;
+  return !graph ||
+      selected is! SelectedEditorPresentation ||
+      !view.scope.catalog!.changesPieces(type, selected);
+}
 
 bool _hasOwnItem(
   EditorPresentationSelection? selected,
@@ -748,44 +907,116 @@ bool _hasOwnItem(
   _ => false,
 };
 
-GraphSketch _sketchOf(
-  BuildContext context,
-  PortableResourceMember member,
-  Color? mark,
-) => switch (member) {
-  PortableResourceMember(carries: true) => groundSketch(
-    context,
-    member.appearance,
-    mark: mark,
-  ),
-  PortableResourceMember(authoringOnly: true) => sheetSketch(
-    context,
-    member.appearance,
-    mark: mark,
-  ),
-  _ => ResourceNode.sketchOf(
-    context,
-    member.appearance,
-    flow: member.flow,
-    mark: mark,
-  ),
-};
-
 Widget _resourceNode(
   PortablePresentationScope parent,
   PortableResourceMember member,
   List<PortablePresentationDiagnostic> problems,
 ) {
   final projected = member.resourceProjection;
-  final type = projected.configuration;
+  final (:value, :problem) = parent.forResource(projected).summary;
   return ResourceNode(
     appearance: member.appearance,
-    named: parent.catalog?.isNamed(type, member.appearance) ?? true,
-    kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
-    fact: resourceFact(projected.value),
+    named:
+        parent.catalog?.isNamed(projected.configuration, member.appearance) ??
+        true,
+    summary: value,
     flow: member.flow,
-    problems: problems,
+    problems: _withSummaryProblem(problems, problem),
   );
+}
+
+/// A summary nobody can read is one more thing that is wrong with a card.
+List<PortablePresentationDiagnostic> _withSummaryProblem(
+  List<PortablePresentationDiagnostic> problems,
+  String? problem,
+) => problem == null
+    ? problems
+    : [
+        ...problems,
+        PortablePresentationDiagnostic(
+          code: "summary_unavailable",
+          message: problem,
+          severity: skir.DiagnosticSeverity.warning,
+        ),
+      ];
+
+extension _ResourceParts on PortablePresentationScope {
+  /// The one line the type of the presented resource tells about it.
+  ({String? value, String? problem}) get summary => line(aboutSummaryId);
+
+  /// The words its type tells for [key].
+  ({String? value, String? problem}) line(skir.PresentationPartId key) {
+    final (:value, :problem) = about(key);
+    return (value: value?.authoredString?.nullIfEmpty, problem: problem);
+  }
+
+  skir.ResourceAppearance get _shownAppearance =>
+      resourceAppearanceFrom(
+        bindings[presentationSubjectAppearanceBindingId]?.value,
+      ) ??
+      (throw const PresentationValueFailure(
+        "Only the presentation of a resource can show its appearance",
+      ));
+}
+
+extension _PortableResourceParts on PortablePresentationNodeRenderer {
+  Widget _renderResourceGround(
+    BuildContext context,
+    skir.ResourceGroundElement element,
+    PortablePresentationScope childScope,
+  ) {
+    final appearance = childScope._shownAppearance;
+    final look = AccentGround.of(context, appearance.accentColor);
+    return ResourceGround(
+      appearance: appearance,
+      outline: PresentationOutline(
+        shape: childScope.givenShape(element.shape),
+        flow: CardEnds.of(context),
+      ),
+      child: Surface(
+        color: look.ground,
+        foreground: look.content,
+        secondaryForeground: look.contentSecondary,
+        child: PortablePresentationNodeRenderer(
+          node: element.child,
+          scope: childScope,
+        ),
+      ),
+    );
+  }
+
+  Widget _renderResourceMark(
+    skir.ResourceMarkElement element,
+    PortablePresentationScope childScope,
+  ) => ResourceMark(
+    appearance: childScope._shownAppearance,
+    size: _displayDimension(childScope, element.size, positive: true),
+  );
+
+  Widget _renderResourceLabel(
+    skir.ResourceLabelElement element,
+    PortablePresentationScope childScope,
+  ) {
+    final appearance = childScope._shownAppearance;
+    final type = childScope.configuredSelection;
+    return switch (_string(childScope, element.title)) {
+      _ResolvedFailure(:final message) => _diagnostic(message),
+      _ResolvedValue(value: final title) => () {
+        final named =
+            title != appearance.name ||
+            type == null ||
+            (childScope.catalog?.isNamed(type, appearance) ?? true);
+        return ResourceLabel(
+          title: named ? title : appearance.kind,
+          named: named,
+          detail: switch (element.detail) {
+            final key? => childScope.line(key).value,
+            null => null,
+          },
+        );
+      }(),
+    };
+  }
 }
 
 /// Adds the application's member interaction, or keyboard and pointer
@@ -1379,11 +1610,11 @@ TimelineElement? _timelineElement(
           fillAvailableSpace: true,
         )
       : null;
+  final summary = scope.forResource(projected).summary;
   Widget build(BuildContext _, TimelineElementBuildData data) => TimelineCue(
     data: data,
     appearance: cue.appearance,
-    kind: cue.kind,
-    fact: resourceFact(projected.value),
+    summary: summary.value ?? summary.problem,
     body: body,
     selectableId: selectable,
     onOpen: open,

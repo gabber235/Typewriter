@@ -104,10 +104,11 @@ void main() {
                 ),
                 row: searchRowContext(),
                 density: density,
-                appearance: skir.ResourceAppearance(
+                appearance: appearanceCalled(
                   label: "Main story",
                   accent: accent.toSkirColor(),
                   icon: icon,
+                  kind: "Thing",
                 ),
                 kindLabel: "Book",
               ),
@@ -211,10 +212,11 @@ void main() {
             ),
             row: searchRowContext(),
             density: SearchResultDensity.row,
-            appearance: skir.ResourceAppearance(
+            appearance: appearanceCalled(
               label: "Lost tag",
               accent: const Color(0xff9e9e9e).toSkirColor(),
               icon: skir.Icon.wrapIconify("material-symbols:book"),
+              kind: "Thing",
             ),
             kindLabel: "Tag",
           ),
