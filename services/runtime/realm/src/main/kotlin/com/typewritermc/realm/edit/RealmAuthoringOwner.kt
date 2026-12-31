@@ -607,8 +607,9 @@ private val BINDING_FAILED = ErrorSlug.of("realm-commit-binding-failed")
 
 /**
  * Logs [message] on [scope] once [after] has passed while [block] still runs, also when the caller is cancelled
- * meanwhile. The warning ends with [block], and nobody waits for it to end. It runs on [Dispatchers.Default], so a [block]
- * that blocks a single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
+ * meanwhile. Nothing is logged after this returns, so the caller may close [scope] right away. It runs on
+ * [Dispatchers.Default], so a [block] that blocks a single threaded dispatcher still gets its line. The one helper for a
+ * call that may hang under a lock.
  */
 internal fun <T> logWhenSlow(
     scope: MainSpanScope,
@@ -616,14 +617,18 @@ internal fun <T> logWhenSlow(
     message: () -> String,
     block: () -> T,
 ): T {
+    val lock = Any()
+    var running = true
     val warning =
         CoroutineScope(Dispatchers.Default).launch {
             delay(after)
-            scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
+            val projection = EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}")
+            synchronized(lock) { if (running) scope.event("realm.slow", projection) }
         }
     try {
         return block()
     } finally {
+        synchronized(lock) { running = false }
         warning.cancel()
     }
 }
