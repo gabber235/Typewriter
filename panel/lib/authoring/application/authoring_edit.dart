@@ -134,14 +134,62 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.DataValue value,
   ) => _recordResult(_set(location, value));
 
+  /// Puts back a [value] that stood at [location] before, with its links. One
+  /// to what is gone meanwhile stays open.
+  void restore(skir.ValueLocation location, skir.DataValue value) {
+    final branch = fork();
+    final held = _linksIn(
+      value,
+      editorRootPath,
+    ).where((it) => !it.inFormula).toList();
+    var open = value;
+    for (final (:at, link: _, inFormula: _) in held) {
+      final link = open.readAt(at);
+      if (link is! PortablePathValue<skir.DataValue>) continue;
+      final emptied = open.replaceAt(
+        at,
+        link.value.withAuthoredPayload(skir.DataValue.unfilled),
+      );
+      if (emptied case PortablePathValue(:final value)) open = value;
+    }
+    if (branch._set(location, open) case PortablePathUnavailable(
+      :final message,
+    )) {
+      throw StateError(message);
+    }
+    for (final (:at, :link, inFormula: _) in held) {
+      if (!branch._resources.containsKey(link.target.resource)) continue;
+      branch._connect(
+        skir.LinkOccurrence(
+          id: skir.LinkOccurrenceId(
+            endpoint: link.endpoint,
+            location: skir.ValueLocation(
+              resource: location.resource,
+              path: skir.ValuePath(
+                segments: [...location.path.segments, ...at.segments],
+              ),
+            ),
+          ),
+          source: location.resource,
+          target: skir.LinkTarget.defaultInstance,
+        ),
+        link.target.resource,
+        inlet: link.target.inlet,
+      );
+    }
+    _adopt(branch);
+  }
+
+  /// Takes away what is stored at [location], so its default counts again.
+  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location) =>
+      _recordResult(_unset(location));
+
   PortablePathResult<skir.AuthoringRecord> _unset(skir.ValueLocation location) {
     final record = _resources[location.resource];
     if (record == null) {
       return const PortablePathUnavailable("The resource is absent");
     }
-    final current = record.readAt(location.path);
-    if (current case PortablePathValue(:final value)
-        when _containsLink(value)) {
+    if (_replacesLink(location, record.readAt(location.path))) {
       return const PortablePathUnavailable(
         "Link values must be changed through relation operations",
       );
@@ -265,13 +313,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
         _sameExpectedValue(current.value, value)) {
       return PortablePathValue(record);
     }
-    final replacesLink = switch (current) {
-      PortablePathValue(value: final replaced) =>
-        replaced.authoredPayload is skir.DataValue_linkWrapper ||
-            _containsLink(replaced) && _isLinkedBackTo(location),
-      PortablePathUnavailable() => false,
-    };
-    if (_containsLink(value) || replacesLink) {
+    if (_containsLink(value) || _replacesLink(location, current)) {
       return const PortablePathUnavailable(
         "Link values must be changed through relation operations",
       );
@@ -299,11 +341,24 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (updated case PortablePathValue(value: final stagedRecord)) {
       _resources[location.resource] = stagedRecord;
       _dropLostLinks(location, record);
+      _addFormulaLinks(location, value);
       _intents.add(skir.EditIntent.createSetValue(at: location, value: value));
       return updated;
     }
     return rollback(updated);
   }
+
+  /// Whether a write over [current] at [location] would change a link that only
+  /// relation operations may.
+  bool _replacesLink(
+    skir.ValueLocation location,
+    PortablePathResult<skir.DataValue> current,
+  ) => switch (current) {
+    PortablePathValue(:final value) =>
+      value.authoredPayload is skir.DataValue_linkWrapper ||
+          _containsLink(value) && _isLinkedBackTo(location),
+    PortablePathUnavailable() => false,
+  };
 
   /// Whether what a link at or below [location] leads to holds that link too, so
   /// that a write here alone would leave the other end behind.
@@ -339,6 +394,35 @@ final class AuthoringEdit implements PortableAuthoringEdit {
           lost(link.first, link.firstLocation) ||
           lost(link.second, link.secondLocation),
     );
+  }
+
+  /// Knows the links that the formulas in a [value] put at [location] bring
+  /// along, such as those of one that comes back.
+  void _addFormulaLinks(skir.ValueLocation location, skir.DataValue value) {
+    for (final (:at, :link, :inFormula) in _linksIn(value, location.path)) {
+      if (!inFormula || !_resources.containsKey(link.target.resource)) continue;
+      final relation = catalog?.snapshot.relations.firstWhereOrNull(
+        (it) => it.first.id == link.endpoint || it.second.id == link.endpoint,
+      );
+      if (relation == null) continue;
+      final first = relation.first.id == link.endpoint;
+      final known = _links.any(
+        (it) => first
+            ? it.first == location.resource && it.firstLocation == at
+            : it.second == location.resource && it.secondLocation == at,
+      );
+      if (known) continue;
+      _links.add(
+        skir.LinkProjection(
+          contract: relation.id,
+          first: first ? location.resource : link.target.resource,
+          second: first ? link.target.resource : location.resource,
+          firstLocation: first ? at : link.target.opposite,
+          secondLocation: first ? link.target.opposite : at,
+          inlet: link.target.inlet,
+        ),
+      );
+    }
   }
 
   Future<PortablePathResult<skir.AuthoringRecord>> _setWithInitialization(
@@ -786,7 +870,12 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       case skir.EditIntent_moveWrapper(:final value):
         result = _move(value.at, value.item, value.after);
       case skir.EditIntent_connectRelationWrapper(:final value):
-        connect(value.source, value.target, counterpart: value.counterpart);
+        connect(
+          value.source,
+          value.target,
+          counterpart: value.counterpart,
+          inlet: value.inlet,
+        );
       case skir.EditIntent_disconnectRelationWrapper(:final value):
         _disconnect(value);
       case skir.EditIntent_retagWrapper(:final value):
@@ -1347,3 +1436,52 @@ bool _containsLink(skir.DataValue value) => switch (value) {
   ),
   _ => false,
 };
+
+/// Every link in [value], which stands at [at], each with its place.
+Iterable<({skir.ValuePath at, skir.LinkValue link, bool inFormula})> _linksIn(
+  skir.DataValue value,
+  skir.ValuePath at, {
+  bool inFormula = false,
+}) sync* {
+  Iterable<({skir.ValuePath at, skir.LinkValue link, bool inFormula})> below(
+    skir.DataValue value,
+    List<skir.PathSegment> segments,
+  ) => _linksIn(
+    value,
+    skir.ValuePath(segments: [...at.segments, ...segments]),
+    inFormula: inFormula,
+  );
+  switch (value) {
+    case skir.DataValue_linkWrapper(:final value):
+      yield (at: at, link: value, inFormula: inFormula);
+    case skir.DataValue_namedWrapper(:final value):
+      yield* _linksIn(
+        value.payload,
+        at,
+        inFormula:
+            inFormula ||
+            value.actualType.definition == skir.formulaUse.definition,
+      );
+    case skir.DataValue_recordWrapper(:final value):
+      for (final field in value.fields) {
+        yield* below(field.value, [
+          skir.PathSegment.createField(name: field.name),
+        ]);
+      }
+    case skir.DataValue_listValueWrapper(:final value):
+      for (final item in value.items) {
+        yield* below(item.value, [skir.PathSegment.createItem(id: item.id)]);
+      }
+    case skir.DataValue_setValueWrapper(:final value):
+      for (final item in value.items) {
+        yield* below(item.value, [skir.PathSegment.createItem(id: item.id)]);
+      }
+    case skir.DataValue_mapValueWrapper(:final value):
+      for (final row in value.rows) {
+        final item = skir.PathSegment.createItem(id: row.id);
+        yield* below(row.key, [item, skir.PathSegment.mapKey]);
+        yield* below(row.value, [item, skir.PathSegment.mapValue]);
+      }
+    default:
+  }
+}

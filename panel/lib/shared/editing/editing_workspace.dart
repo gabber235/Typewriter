@@ -892,6 +892,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     }
     _operations.removeWhere((operation) => group.frozen.contains(operation.id));
     group
+      ..notes.clear()
       ..frozen = {}
       ..phase = const EditGroupPhase.dirty()
       ..attempts = 0
@@ -1036,6 +1037,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     _install(observation);
     if (_holds(intended.state, intended.resources) || _holdsAll(sent)) {
       _operations.removeWhere(sent.contains);
+      group.notes.clear();
     }
     group
       ..frozen = {}
@@ -1435,6 +1437,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
         owner
           ..phase = const EditGroupPhase.dirty()
           ..attempts = 0;
+        if (replacement == null) owner.notes.clear();
         _rebuild();
         if (replacement != null &&
             owner.policy == EditorCommitPolicy.autosaveChanges) {
@@ -1468,6 +1471,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
       (operation) =>
           operation.group == id && !group.frozen.contains(operation.id),
     );
+    group.notes.clear();
     if (group.frozen.isEmpty) group.phase = const EditGroupPhase.dirty();
     _rebuild();
     for (final other in _requested.toList()) {
@@ -1491,6 +1495,24 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     _state = _state.copyWith(working: confirmed);
     _rebuild();
   }
+
+  /// Every state the waiting edits of [id] went through, the latest first. What
+  /// others saved meanwhile is in them, and none is left once the edits are
+  /// saved or discarded.
+  Iterable<S> passed(EditGroupId id) sync* {
+    for (final operation in _operations.reversed) {
+      if (operation.group != id) continue;
+      yield operation.after;
+      yield operation.before;
+    }
+  }
+
+  /// Keeps [note] under [key] until the edits of [id] are saved or discarded.
+  /// Unlike [passed] it also outlasts edits that together change nothing.
+  void keepNote(EditGroupId id, Object key, Object note) =>
+      _groups[id]?.notes[key] = note;
+
+  Object? noteOf(EditGroupId id, Object key) => _groups[id]?.notes[key];
 
   EditorCommitPolicy policyFor(EditGroupId id) => _groups[id]!.policy;
 
@@ -1620,6 +1642,9 @@ final class _LiveEditGroup<S> {
   String label;
   EditGroupPhase<S> phase = const EditGroupPhase.dirty();
   Set<int> frozen = {};
+
+  /// See [EditingWorkspace.keepNote].
+  final Map<Object, Object> notes = {};
   MutationSubmission<EditSettlement<S>>? submission;
 
   /// The result of [submission] this group settled last. The group's own

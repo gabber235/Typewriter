@@ -345,6 +345,17 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
       skir.TypeUse_namedWrapper(:final value) => value,
       _ => null,
     };
+    if (target != null && named != null) {
+      final before = edit!.leaveKind(target, next: named);
+      if (before != null) {
+        return _stage(
+          "Choose form",
+          (operation) => before.putBack(operation, target),
+          target: target,
+          from: _observation(context),
+        );
+      }
+    }
     if (target != null &&
         named != null &&
         !authored.catalog.isRecord(named.definition)) {

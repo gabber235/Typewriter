@@ -1,3 +1,5 @@
+import "dart:math";
+
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
@@ -253,6 +255,141 @@ void main() {
     expect(find.text(once), findsNothing);
   });
 
+  testWidgets("a kind that is chosen again holds what it held, with its links, "
+      "until the change is discarded", (tester) async {
+    const name = "Book: Toll gate";
+    final book = _named(name);
+    final panel = await _inspect(
+      tester,
+      name,
+      on: _showingSomething(book),
+      traits: [window(const Size(1400, 1800))],
+    );
+    AuthoringDocument now() =>
+        panel.container.read(realmEditingProvider(_scope)).document;
+    Future<void> choose(String kind, String shows) async {
+      await panel.tapOn(find.text(kind));
+      await panel.eventually(() => expect(find.text(shows), findsOneWidget));
+    }
+
+    final condition = find.descendant(
+      of: find.byType(InspectorScaffold),
+      matching: find.byType(Switch),
+    );
+    await panel.tapOn(condition.first);
+    final before = now();
+    expect(find.text("Discard"), findsOneWidget);
+    expect(
+      before
+          .resource(book)!
+          .authoredField("reuse")!
+          .authoredField("shown")!
+          .authoredItems,
+      hasLength(1),
+    );
+
+    await choose("Runs once", "Discard");
+    expect(now().resource(book)!.authoredField("reuse")!.enumCaseName, "Once");
+    await choose("Reusable", "Filled");
+
+    expect(now().resource(book), before.resource(book));
+    expect(now().links, unorderedEquals(before.links));
+
+    await panel.tapOn(find.text("Discard"));
+    await panel.eventually(() => expect(find.text("Discard"), findsNothing));
+    await choose("Runs once", "Discard");
+    await choose("Reusable", "Filled");
+    expect(find.text("Discard"), findsNothing);
+  });
+
+  testWidgets("a configuration says what its scope is about", (tester) async {
+    await _inspect(
+      tester,
+      ExampleRealm.named.firstWhere((it) => it.$1.endsWith("Harbour chat")).$1,
+    );
+
+    expect(find.text("Where it counts"), findsOneWidget);
+  });
+
+  testWidgets("a chosen kind is never cut short with large text", (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      adding: const [
+        ExampleResource(
+          "Give Item Action",
+          "give_oil",
+          fields: {
+            "item": ExampleKind("Minecraft item", {
+              "type": "minecraft:potion",
+              "amount": 1,
+              "components": ExampleKind("On top of its type", {
+                "overrides": <Object?>[],
+                "removed": <Object?>[],
+              }),
+            }),
+          },
+        ),
+      ],
+      traits: [window(const Size(960, 1100))],
+    );
+
+    final label = tester.renderObject<RenderParagraph>(
+      find
+          .descendant(
+            of: find.widgetWithText(Button, "On top of its type"),
+            matching: find.text("On top of its type").hitTestable(),
+          )
+          .first,
+    );
+    expect(label.didExceedMaxLines, isFalse);
+    expect(
+      label.size.width,
+      greaterThanOrEqualTo(label.getMinIntrinsicWidth(0)),
+    );
+    expect(label.maxLines, isNull);
+  });
+
+  testWidgets("a kind that is clicked stays under the pointer while what is "
+      "below it goes", (tester) async {
+    final panel = await _inspect(
+      tester,
+      "Book: Toll gate",
+      traits: [window(const Size(1400, 700))],
+    );
+    final once = find.text("Runs once");
+    final scroll = find
+        .ancestor(of: once, matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    position.jumpTo(
+      min(
+        position.maxScrollExtent,
+        tester.getCenter(once).dy - tester.getRect(scroll).top - 60,
+      ),
+    );
+    await panel.settle();
+    expect(position.pixels, greaterThan(100));
+    final at = tester.getCenter(once);
+    expect(tester.getRect(scroll).contains(at), isTrue);
+
+    await tester.tapAt(at);
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(tester.getCenter(once).dy, moreOrLessEquals(at.dy, epsilon: 0.5));
+    }
+    await panel.settle();
+    expect(find.text("Filled"), findsNothing);
+
+    position.jumpTo(0);
+    await panel.settle();
+    expect(find.text("Filled"), findsNothing);
+  });
+
   testWidgets("a kind without fields is found in a long choice and chosen", (
     tester,
   ) async {
@@ -287,6 +424,11 @@ void main() {
     await panel.tapOn(chosen);
     await panel.eventually(
       () => expect(find.text("Search value types"), findsWidgets),
+    );
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    tester.testTextInput.enterText("repair");
+    await panel.eventually(
+      () => expect(find.byIcon(Icons.check_rounded), findsOneWidget),
     );
     tester.testTextInput.enterText("never takes damage");
     await panel.eventually(
@@ -815,6 +957,21 @@ final _fault = RegExp(
 
 skir.ValueLocation _color(skir.ResourceId tag) =>
     skir.ValueLocation(resource: tag, path: editorRootPath.field("color"));
+
+/// The example realm in which [book] shows one thing to the books that use it.
+AuthoringDocument _showingSomething(skir.ResourceId book) {
+  final document = ExampleRealm.document;
+  final shown = authoredFieldLocation(book, ["reuse", "shown"]);
+  final edit = AuthoringEdit.fromDocument(document)
+    ..linkDropped(shown, [
+      document.resources.keys.firstWhere(
+        (it) =>
+            document.bookOf(it, ExampleRealm.catalog) == book &&
+            document.canLinkAll(shown, [it]),
+      ),
+    ]);
+  return edit.toDocument();
+}
 
 skir.ResourceId _named(String named, [AuthoringDocument? document]) =>
     ExampleContent.namesIn(document ?? ExampleRealm.document)
