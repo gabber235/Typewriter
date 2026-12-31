@@ -1,0 +1,129 @@
+---
+difficulty: Hard
+---
+
+import EntrySearch from '@site/src/components/EntrySearch';
+import ActionButton from '@site/src/components/ActionButtons';
+
+# Carried Regions
+
+A carried region gives every player in an audience their own copy of a region. Each copy is placed from its
+carrier's point of view, moves with the carrier, and reacts to every other player on the server. Use it for
+a protective bubble around VIPs or a no entry zone around a player in a duel.
+
+Events, audiences, facts, displays, barriers and flags work on a carried region as they do on a fixed one.
+This page builds on [Dynamic Regions](./07-dynamic-regions.mdx).
+
+## Tutorial: a VIP bubble
+
+We will give every VIP a bubble with a radius of 2 blocks. Any other player who steps into a bubble is
+teleported to the spawn.
+
+### 1. Create the carriers audience
+
+On a **manifest** page, add a `Criteria Audience` named `vip_players`:
+
+<EntrySearch entryName='criteria_audience' />
+
+Add the criteria that make a player a VIP, for example a permission criteria or a fact criteria. The audience
+is read live: a player who gains or loses the criteria while online gains or loses their bubble without a
+publish.
+
+### 2. Create the sphere definition
+
+On the same page, add a `Sphere Region Definition` named `vip_bubble`:
+
+<EntrySearch entryName='sphere_region_definition' />
+
+- `Radius`: `2`.
+- `Carriers`: reference `vip_players`. Setting this field is what makes the region carried.
+- `Include Carrier`: leave it disabled, so VIPs can move inside their own bubble without triggering anything.
+- `Refresh Rate Ticks`: leave it at `1`, so the bubble moves every tick.
+
+### 3. Anchor the origin to the carrier
+
+Click the <ActionButton button='dynamic-variable'/> icon on the `Origin` field of `vip_bubble`. Create a
+new `Relative Position Variable` named `vip_position` and keep its coordinate at `(0, 0, 0)`.
+
+<EntrySearch entryName='relative_position_variable' />
+
+The variable resolves for each carrier separately, so every VIP gets a bubble centered on themselves.
+
+### 4. React to players entering a bubble
+
+On a **sequence** page, add a `Region Enter Event` named `on_bubble_enter`:
+
+<EntrySearch entryName='region_enter_event' />
+
+- `Region`: reference `vip_bubble`.
+- `Causes`: leave empty, so a player walking in and a VIP walking over a standing player both count.
+
+### 5. Teleport the player out
+
+Link `on_bubble_enter` to a `Teleport` action:
+
+<EntrySearch entryName='teleport' />
+
+Set its `Location` to the spawn. The action runs for the player who crossed into the bubble.
+
+To send the player to a point that depends on the VIP, fill `Location` with an
+`Interaction Context Variable` and pick the carrier position key described in
+[Reading the carrier](#reading-the-carrier).
+
+Publish and ask a VIP to walk toward another player. The other player is teleported when the bubble reaches
+them. Run `/tw region visualize vip_bubble` to see the bubble nearest to you.
+
+## How a carried region behaves
+
+A carrier is outside their own region unless `Include Carrier` is enabled. This applies to events, audiences,
+facts, barriers, push actions and flags. Displays draw each bubble for each viewer, the carrier's own
+included.
+
+An event fires once for each bubble the player crosses. Two VIPs standing together fire `on_bubble_enter`
+twice for a player who walks into both bubbles. Guard the triggered entries with criteria or a cooldown when
+you want one reaction.
+
+`Cancel` holds back a player who walks into a bubble. A VIP who walks into a standing player is an `ENGULFED`
+crossing, and it goes through. See [Crossing causes](./07-dynamic-regions.mdx#crossing-causes).
+
+A bubble is placed at the last refresh, so it trails its carrier by up to `Refresh Rate Ticks`. Keep the value
+low for regions that players cross at speed.
+
+Each carrier adds a region that is tested against the players around it, so cost grows with carriers times
+nearby players. Raise `Refresh Rate Ticks` and keep the carriers audience small on busy servers.
+
+For 2 seconds after a publish, a bubble that appears stays silent for the players already inside it.
+When the carriers of a carried region come from the region audience of another carried region, its enter
+events can fire once after a publish for the players who are already inside.
+
+### Reading the carrier
+
+The three region event entries add two interaction context keys when the region is carried:
+
+- `CARRIER_POSITION`: where the carrier stood when the crossing fired.
+- `CARRIER_NAME`: the carrier's name.
+
+Both are absent on a region without carriers. Read them with an `Interaction Context Variable` as described
+in [Interaction Context](../07-advanced-interactions/01-interaction-context.mdx).
+
+### Other region entries
+
+| Entry | On a carried region |
+|---|---|
+| Group entry | Everyone inside any bubble of the definition is one group. |
+| Player count fact | Counts each player once, also when they stand in several bubbles. |
+| Distance fact and variable | Use the nearest bubble, skipping a carrier's own unless `Include Carrier` is on. |
+| Push action | Pushes from the nearest bubble, skipping a carrier's own unless `Include Carrier` is on. |
+| Boundary displays | Each bubble is drawn, and a carrier sees their own. |
+| Region flags | Apply inside any bubble, including for pistons and explosions. |
+
+## Troubleshooting
+
+The server console reports three configuration mistakes when pages load:
+
+- `references a missing audience`: the `Carriers` reference points at an entry that was deleted or is of
+  another type. Select the audience again.
+- `is carried and has a fixed origin`: each carrier's bubble sits at the same spot. Set the `Origin` to a
+  position variable such as `Relative Position Variable`.
+- `whose own carriers depend on`: carried regions take their carriers from each other's region audiences.
+  Point the `Carriers` field of one of them at another audience.
