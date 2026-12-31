@@ -62,6 +62,10 @@ extension DurationText on int {
 
 /// Reading the text a person types for a duration.
 extension DurationTextParsing on String {
+  /// Every amount with its unit in this text, such as "1.5 hours", with the
+  /// whole number of the amount as its first group.
+  Iterable<RegExpMatch> get durationParts => _part.allMatches(this);
+
   /// The milliseconds of a duration such as `2w 5d 23h 59m`, `1h30m`, `1.5h`
   /// or `2 hours and 5 minutes`, with an optional sign. Each unit appears at
   /// most once, and the whole must come out in whole milliseconds.

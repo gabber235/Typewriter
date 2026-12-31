@@ -65,7 +65,7 @@ class DurationFormat extends FieldFormat<Duration> {
 
   @override
   TextEditingValue? step(TextEditingValue text, int by) {
-    final parts = _part.allMatches(text.text).toList();
+    final parts = text.text.durationParts.toList();
     final cursor = text.selection.extentOffset;
     final part =
         parts.firstWhereOrNull((part) => cursor <= part.end) ??
