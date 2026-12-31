@@ -39,7 +39,7 @@ that one would lose. See the [node 7 examples](node-7.md#the-experience).
 An event is one type per meaning (`PlayerMove`, `ArmSwing`, `Confirm`, `Tick`). What a delivery can do (decide, change, run on which thread) is typed on the source, not on the event. A source is told the keys some handler could run for (subject and subscription), so it only works for events some handler can actually run for.
 
 ```kotlin
-Source<E, S>.open(sink: Sink<E>): Serving<S>   // Serving.changed(opened, closed) per net change of keys
+Source<E, S>.open(sink: Sink<E>): Serving<S>   // Serving.changed(opened, closed) per net change of keys or of their entries
 ```
 
 `emit()` queues an event; it is decided after the current one finishes. See [events-and-handlers.md](events-and-handlers.md).
