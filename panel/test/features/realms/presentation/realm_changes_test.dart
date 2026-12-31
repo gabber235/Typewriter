@@ -192,4 +192,55 @@ void main() {
 
     expect(find.textContaining("The Realm refused to publish"), findsWidgets);
   });
+
+  for (final late in [false, true]) {
+    testWidgets("a publish of a list the realm replaced asks for another press "
+        "${late ? "once the realm says so" : "before the new list is drawn"}", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(books: [first]),
+      ]);
+      await panel.openSurface(first.bookId);
+      final publication = panel.world.requireRealm.publication
+        ..emit(readyPublicationStatus());
+      await panel.settle();
+      await panel.pressShifted(LogicalKeyboardKey.keyP);
+
+      void replace() =>
+          publication.emit(readyPublicationStatus(candidate: "new"), id: "b");
+      if (late) {
+        publication.send = () async {
+          replace();
+          return SubmissionResult.rejected(
+            message: "The publication review changed",
+            response: skir.PublishAuthoringResponse.wrapCandidateChangedError(
+              skir.PublicationViewChanged(
+                current: skir.PublicationViewId(value: "b"),
+              ),
+            ),
+          );
+        };
+      } else {
+        replace();
+        // The panel knows the new list, and the screen still shows the old.
+        await tester.idle();
+      }
+      await panel.tapOn(find.text("Publish").first);
+
+      expect(
+        find.textContaining("Press Publish again").hitTestable(),
+        findsOneWidget,
+      );
+      expect(publication.candidates, hasLength(late ? 1 : 0));
+
+      publication.send = () async => const SubmissionResult.confirmed(
+        skir.PublishAuthoringResponse.noChanges,
+      );
+      await panel.tapOn(find.text("Publish").first);
+
+      expect(publication.candidates.last.value, "new");
+    });
+  }
 }

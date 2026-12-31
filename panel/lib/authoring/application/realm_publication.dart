@@ -171,7 +171,13 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
     _awaitingView = reviewed.value;
     notifyListeners();
     try {
-      final response = await work.execute(repository.preparePublish(candidate));
+      final commit = repository.preparePublish(candidate);
+      final response = await work.execute(commit);
+      // Everything is saved, so this is no work a person still has to save.
+      if (response
+          is skir.PublishAuthoringResponse_candidateChangedErrorWrapper) {
+        work.dismiss(commit.id);
+      }
       return switch (response) {
         skir.PublishAuthoringResponse_internalErrorWrapper() ||
         skir.PublishAuthoringResponse_unknown() =>
@@ -179,7 +185,7 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
         _ => response,
       };
     } finally {
-      await _subscription?.cancel();
+      unawaited(_subscription?.cancel());
       if (!_closed) {
         _observation = PublicationObservation.fetching(_last?.id ?? reviewed);
         _awaitingView = null;

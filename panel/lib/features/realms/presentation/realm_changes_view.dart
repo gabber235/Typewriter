@@ -37,7 +37,20 @@ class RealmChangesView extends HookWidget {
       ReadyRealmPublication(:final command) => command,
       _ => null,
     };
+    // The realm can renew the list before the screen shows that. Such a press
+    // publishes nothing, which would otherwise pass unseen.
+    final outdated = useState(false);
+    Future<void> release(RealmPublishCommand command) async {
+      outdated.value = false;
+      final response = await command.invoke();
+      if (!context.mounted) return;
+      outdated.value =
+          response
+              is skir.PublishAuthoringResponse_candidateChangedErrorWrapper;
+    }
+
     final act = _useCharacter(state.status);
+    final heading = _heading(context, outdated: outdated.value);
     final button = ready == null
         ? null
         : Button(
@@ -47,7 +60,7 @@ class RealmChangesView extends HookWidget {
             busyLabel: "Publishing",
             command: ItemCommands.mainAction,
             controller: publish,
-            onPressed: ready.invoke,
+            onPressed: () => release(ready),
           );
     final large = act == null && review.isLarge;
     final size = large ? _large : _small;
@@ -66,13 +79,13 @@ class RealmChangesView extends HookWidget {
                 view: view,
                 look: look,
                 openLocation: openLocation,
-                heading: _heading(context),
+                heading: heading,
                 action: button,
                 above: _problemsElsewhere(context),
                 below: _workElsewhere(context),
               ),
             )
-          : _smallReview(context, act: act, button: button),
+          : _smallReview(context, act: act, heading: heading, button: button),
     );
     return ManagedActionSet(
       shortcuts: [
@@ -99,6 +112,7 @@ class RealmChangesView extends HookWidget {
   Widget _smallReview(
     BuildContext context, {
     required TypewriterAct? act,
+    required Widget heading,
     required Widget? button,
   }) {
     final all = review.resources;
@@ -114,7 +128,7 @@ class RealmChangesView extends HookWidget {
           ),
         );
     return ReviewCard(
-      heading: PublishingScene(act: act, child: _heading(context)),
+      heading: PublishingScene(act: act, child: heading),
       slivers: [
         SliverAnimatedContent(
           child: all.isEmpty && state.publication is CheckingRealmPublication
@@ -215,7 +229,7 @@ class RealmChangesView extends HookWidget {
     return null;
   }
 
-  ReviewHeading _heading(BuildContext context) {
+  ReviewHeading _heading(BuildContext context, {required bool outdated}) {
     final status = state.status ?? const RealmChangesStatus.quiet();
     final (title, detail) = switch (status) {
       UnsavedRealmChanges(count: 1) => (
@@ -246,7 +260,10 @@ class RealmChangesView extends HookWidget {
       ),
       ReadyRealmChanges(:final count) => (
         "$count ${count == 1 ? "change" : "changes"} ready to publish",
-        review.isLarge
+        outdated
+            ? "Nothing is published yet, because your changes were checked "
+                  "again. Press Publish again."
+            : review.isLarge
             ? _reach(review.reach)
             : "Players see ${count == 1 ? "it" : "them"} once you publish.",
       ),
