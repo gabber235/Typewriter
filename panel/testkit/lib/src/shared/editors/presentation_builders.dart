@@ -414,6 +414,7 @@ skir.PresentationNode elementsGraphNode(String id, skir.TypeTemplate item) =>
         ),
         order: null,
         itemBinding: declareNamedBinding("resources.item", item),
+        onlyWithWorkspace: false,
       ),
     );
 

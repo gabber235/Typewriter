@@ -219,6 +219,16 @@ interface ResourcesControl<R : Resource> : ListControl<LinkControl<R>> {
     /** Sorts members by [key], evaluated for each member; without it members keep link order. */
     fun order(key: ResourceItemScope<R>.() -> Expr<*, Handled>)
 
+    /**
+     * Leaves out every member that has no page to open: one whose type declares no presentation with the role
+     * `WORKSPACE`, itself or through a parent type. An inspector, a navigator or an item is no page. It works for every
+     * layout. What is left out stays linked and keeps working, and can still be found and referred to.
+     *
+     * The outline of a book and the shelf of the library always show every member. A navigator or workspace with this
+     * option therefore gets the general tree or grid instead, without what those two add, such as the sorting of a shelf.
+     */
+    fun onlyWithWorkspace()
+
     /** Places members on a graph by their graph placement, with edges from the relations among them. */
     fun graph(
         direction: GraphDirection,
