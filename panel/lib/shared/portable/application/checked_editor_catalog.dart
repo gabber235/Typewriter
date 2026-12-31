@@ -545,8 +545,7 @@ final class CheckedEditorCatalog {
             ? const <String, skir.DataValue>{}
             : {
                 for (final field in fields(selectionOfUse(type)))
-                  if (startOfContent(field.type) case final start?)
-                    field.template.key: start,
+                  field.template.key: ?startOfContent(field.type),
               };
         skir.DataValue started(skir.FieldValue field) =>
             field.value == skir.DataValue.unfilled

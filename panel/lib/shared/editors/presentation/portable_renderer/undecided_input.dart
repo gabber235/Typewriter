@@ -32,14 +32,15 @@ extension _PortableUndecidedRendering on PortablePresentationNodeRenderer {
             else
               ?_storedWords(scope.wordsOf(stored)),
             if (words != null)
-              why is TypeUnavailable
-                  ? _attention(context, words)
-                  : Text(
-                      words,
-                      style: context.theme.textTheme.bodySmall?.copyWith(
-                        color: context.colors.contentSecondary,
-                      ),
-                    ),
+              if (why is TypeUnavailable)
+                _attention(context, words)
+              else
+                Text(
+                  words,
+                  style: context.theme.textTheme.bodySmall?.copyWith(
+                    color: context.colors.contentSecondary,
+                  ),
+                ),
           ],
         ),
       ),

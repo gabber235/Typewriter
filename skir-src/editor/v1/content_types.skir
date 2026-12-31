@@ -2,7 +2,10 @@
 // chosen beside it. The Realm works them out over the caller's working observation, so an edit that is not applied yet
 // counts. An editor asks for them and never computes them itself.
 
-import { AuthoringInvalid, CatalogChanged } from "editor/v1/authoring.skir";
+import {
+  AuthoringInvalid,
+  CatalogChanged,
+} from "editor/v1/authoring.skir";
 import { PublishedType } from "editor/v1/catalog.skir";
 import {
   OperationWorkingContext,

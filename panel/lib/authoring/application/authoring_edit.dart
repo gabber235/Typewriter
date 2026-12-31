@@ -1192,8 +1192,9 @@ final class AuthoringEdit implements PortableAuthoringEdit {
             .firstOrNull;
         final expected = _concreteNamed(field?.type);
         final filled = _filledAt(root, skir.ValuePath(segments: currentPath));
-        if (filled == null && checked.startOfContent(field?.type) != null)
+        if (filled == null && checked.startOfContent(field?.type) != null) {
           return null;
+        }
         if (filled == null && (field == null || expected == null)) return null;
         final childValue = switch (child) {
           PortablePathValue(:final value) => value,

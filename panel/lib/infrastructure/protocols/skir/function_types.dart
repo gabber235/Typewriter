@@ -98,12 +98,12 @@ extension FunctionTypeUseParts on skir.FunctionTypeUse {
   ];
 
   /// The names of its context, then those of its parameters.
-  _SlotNames get slotNames =>
+  _SlotNames get _slotNames =>
       (context.map((slot) => slot.name), parameters.map((slot) => slot.name));
 
   /// Whether [other] has the same context and parameter names, in order.
   bool sameSlots(skir.FunctionTypeUse other) =>
-      _sameSlots(slotNames, other.slotNames);
+      _sameSlots(_slotNames, other._slotNames);
 }
 
 extension FunctionTypeTemplateParts on skir.FunctionTypeTemplate {
@@ -118,7 +118,7 @@ extension FunctionTypeTemplateParts on skir.FunctionTypeTemplate {
   bool sameSlots(skir.FunctionTypeUse use) => _sameSlots((
     context.map((slot) => slot.name),
     parameters.map((slot) => slot.name),
-  ), use.slotNames);
+  ), use._slotNames);
 
   /// The function use of this template with each part converted by
   /// [convert], or null when any part converts to null.

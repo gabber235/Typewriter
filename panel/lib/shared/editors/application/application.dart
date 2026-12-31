@@ -2,7 +2,6 @@ library;
 
 export "bound_presentation_host.dart";
 export "creator_types.dart";
-export "undecided_values.dart";
 export "formula_advice.dart";
 export "formula_change.dart";
 export "formula_completion.dart";
@@ -33,4 +32,5 @@ export "search/portable_search_environment.dart";
 export "search/portable_search_history_storage.dart";
 export "search/portable_search_payload.dart";
 export "type_use_template.dart";
+export "undecided_values.dart";
 export "value_editing_registration.dart";

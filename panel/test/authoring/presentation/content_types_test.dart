@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
@@ -91,7 +89,7 @@ void main() {
 
   testWidgets("before a variable is chosen the condition says so and stays "
       "locked", (tester) async {
-    final panel = await _inspect(
+    await _inspect(
       tester,
       event,
       answer: (request) => {
@@ -318,8 +316,7 @@ Future<PanelDriver> _inspect(
       if (held ??
               (answer == null
                   ? null
-                  : (skir.ResolveContentTypesRequest request) async =>
-                        contentTypesAre(answer(request)))
+                  : (request) async => contentTypesAre(answer(request)))
           case final respond?)
         contentTypes(respond),
       selected([AuthoringResourceIdentifier.inScope(_scope, resource)]),
