@@ -457,6 +457,15 @@ final class ReusedBookFixture {
                           field: "name",
                         ))
                       .toFrozen(),
+              skir.ResourceDisplayFormulas(
+                target: skir.ResourceMatch.wrapDefinition(testTypeId("Book")),
+                label: inputExpression(
+                  configuredValueBindingId,
+                  field: "title",
+                ),
+                accent: skir.ExpressionNode.wrapLiteral(skir.DataValue.null_),
+                icon: skir.ExpressionNode.wrapLiteral(skir.DataValue.null_),
+              ),
             ]
             ..presentations = [
               typePresentation(surface, testTypeId("Page"), [
