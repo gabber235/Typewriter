@@ -60,9 +60,11 @@ internal class EventShapeEmitter(
     private fun KSClassDeclaration.isConcrete(): Boolean =
         (classKind == ClassKind.CLASS || classKind == ClassKind.OBJECT) && Modifier.ABSTRACT !in modifiers && Modifier.SEALED !in modifiers
 
+    /** The entry a subscribed event names is what it was raised for, not whom it is about. */
     private fun identityFields(declaration: KSClassDeclaration) =
         declaration
             .getAllProperties()
+            .filterNot { it.simpleName.asString() == "resource" && declaration.implements(Api.SubscribedEvent) }
             .filter { property ->
                 val type = property.type.resolve().declaration as? KSClassDeclaration ?: return@filter false
                 type.qualifiedName?.asString() == Api.Identity.canonicalName || type.implements(Api.Identity)

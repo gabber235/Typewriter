@@ -32,8 +32,8 @@ class GraphViewportController {
   /// Whether it is on its way to another place.
   bool get moving => _way != null;
 
-  /// What stays in view when the room for the scene changes, such as an element
-  /// that somebody just made. Every way to go somewhere else lets it go for good.
+  /// What stays in view when the room for the scene changes, such as the element
+  /// that is selected. Every way to go somewhere else lets it go for good.
   Rect? kept;
 
   /// Stops where it is, for a person who takes over.
@@ -348,9 +348,28 @@ class GraphViewportController {
         shown.bottom <= viewport.height + 1;
   }
 
+  /// Keeps [content] in view from now on, with what lies over the scene at
+  /// [beside], in pixels of [viewport]. The scene only moves when part of
+  /// [content] does not show.
+  void keepInView(
+    Rect content,
+    Size viewport, {
+    Iterable<Rect> beside = const [],
+  }) {
+    kept = content;
+    final going = _goal ?? transformation.value;
+    final shown = MatrixUtils.transformRect(going, content);
+    final room = (Offset.zero & viewport).inflate(1);
+    final whole =
+        room.contains(shown.topLeft) && room.contains(shown.bottomRight);
+    if (whole && !beside.any(shown.overlaps)) return;
+    reveal(content, viewport, beside: beside);
+  }
+
   /// Moves only as far as [content] needs to show in [viewport]. Of something
-  /// larger the start shows. It comes to stand next to what lies over the scene
-  /// at [beside], in pixels of [viewport], when there is room for that.
+  /// larger the start shows, which is where its name is. It comes to stand next
+  /// to what lies over the scene at [beside], in pixels of [viewport], when
+  /// there is room for that.
   void reveal(
     Rect content,
     Size viewport, {
@@ -358,13 +377,13 @@ class GraphViewportController {
     Iterable<Rect> beside = const [],
   }) {
     const margin = 24.0;
+    const name = 120.0;
     final going = _goal ?? transformation.value;
     final shown = MatrixUtils.transformRect(going, content);
     double push(double start, double end, double room) {
-      if (end - start > room - margin * 2 || start < margin) {
-        return margin - start;
-      }
-      return min(0, room - margin - end);
+      if (start < margin) return margin - start;
+      final fits = end - start <= room - margin * 2;
+      return min(0, room - margin - (fits ? end : start + name));
     }
 
     final inside = Offset(

@@ -10,11 +10,13 @@ import com.typewritermc.stored.transition
 import skirout.editor.v1.stored.StoredPlace
 
 /** Keeps the last complete observation through reconnects and pending recomputations. */
-internal class StoredTracking {
-    private val seen = mutableMapOf<EventKey<StoredSubscription>, Map<StoredPlace, Stored>>()
+internal class StoredTracking(
+    private val subscription: StoredSubscription,
+) {
+    private val seen = mutableMapOf<EventKey, Map<StoredPlace, Stored>>()
 
     fun advance(
-        key: EventKey<StoredSubscription>,
+        key: EventKey,
         codec: StoredCodec,
         view: StoredView,
         queries: Set<StoredPlace>,
@@ -24,14 +26,14 @@ internal class StoredTracking {
         val previous = seen.put(key, rows)
         val because = if (previous == null) Because.Tracking else Because.Value
         return (previous.orEmpty().keys + rows.keys).mapNotNull { address ->
-            key.subscription.transition(key.subject, previous?.get(address), rows[address], because)
+            subscription.transition(key.subject, previous?.get(address), rows[address], because)
         }
     }
 
-    fun close(key: EventKey<StoredSubscription>) =
+    fun close(key: EventKey) =
         seen
             .remove(key)
             .orEmpty()
             .values
-            .mapNotNull { key.subscription.transition(key.subject, it, null, Because.Tracking) }
+            .mapNotNull { subscription.transition(key.subject, it, null, Because.Tracking) }
 }

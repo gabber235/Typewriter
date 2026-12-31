@@ -15,7 +15,9 @@ Future<T?> showPalette<T>(
   if (PaletteScope.maybeRead(context) case final session?) {
     return session.push(request, cancelled: cancelled);
   }
-  final navigator = Navigator.of(context);
+  // A page has its own navigator above the shortcuts of the window, which the
+  // palette covers with its own.
+  final navigator = PanelRoot.navigatorOf(context);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
   late final _PaletteRoute<T> route;
   route = _PaletteRoute<T>(

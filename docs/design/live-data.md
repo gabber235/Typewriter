@@ -210,7 +210,7 @@ The check runs on the worker and reruns only when the position changes. Entering
 
 ### Demand for subscribed sources
 
-Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
+Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. A published entry is known by its id and use: an edited one keeps its key, and `toServe` tells the source of it again. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
 
 ```kotlin
 interface Source<E : Event, S : Any> : EnginePart {
@@ -218,7 +218,7 @@ interface Source<E : Event, S : Any> : EnginePart {
 }
 
 interface Serving<S : Any> : AutoCloseable {
-    fun changed(opened: Set<EventKey<S>>, closed: Set<EventKey<S>>)
+    fun changed(toServe: Map<EventKey, S>, closed: Set<EventKey>)
 }
 ```
 

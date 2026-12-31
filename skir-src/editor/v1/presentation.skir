@@ -1396,8 +1396,6 @@ enum PresentationAmbientColor(84190177) {
 enum PresentationContrastMode(84190178) {
   tonal = 1;
   monochrome = 2;
-  /// The source itself, as deep as white text on it needs.
-  behind_white = 3;
 }
 
 struct PresentationContrastColor(84190179) {

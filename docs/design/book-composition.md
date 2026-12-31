@@ -249,7 +249,8 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 - **Rows of a deleted use** are no longer read, but they are not removed from storage yet.
 - **Checks of configuration sets before publishing** do not follow the books on the path of a use. The engine does, so a set on the book around a use works there, but what it lacks is not reported beforehand.
 - **A page type of an extension** with inlets or outlets is not tried.
-- **Publishing again while uses run** is not tried, and neither is a refused link into an outlet with nothing behind it.
+- **Publishing again while uses run** is tried for a chain on its way into a use and out of it, and for nothing else.
+- **A refused link into an outlet** with nothing behind it is not tried.
 - **The size with many uses** is not measured. The older estimate for 200 entries in 50 copies is about 20 MB as full copies and about 2 MB thin.
 - **The cost of conditions** is not measured: conditions times online protagonists.
 

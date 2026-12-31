@@ -21,11 +21,16 @@ import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.integer
+import com.typewritermc.types.toSkir
 import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.event.ChainValue
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
 
 /** A step of a chain is the same step on the engine it is sent to. */
 val StepCodecTest by testSuite {
@@ -78,9 +83,40 @@ val StepCodecTest by testSuite {
         arrived.brought.outputs shouldBe context.outputs
     }
 
-    test("a value its entry does not declare goes nowhere") {
-        val undeclared = brought.producing(start, mapOf("surprise" to 3))
+    test("what this publication no longer declares stays behind, since nothing in it can read that") {
+        val gone = ResourceIdentity<Entry>(ResourceId("gone"))
+        val earlier =
+            brought
+                .producing(gone, mapOf("amount" to 3))
+                .arrivingAt(gone, mapOf(inputId(0) to 3))
+                .producing(reward, mapOf("found" to 3))
 
-        shouldThrow<IllegalStateException> { codec.encode(step, Arriving(undeclared, content)) }
+        val arrived = checkNotNull(codec.decode(codec.encode(step, Arriving(earlier, content)), occurrence, content))
+
+        arrived.brought.outputs.filterValues { it.isNotEmpty() } shouldBe brought.outputs
+        arrived.brought.filled.filterValues { it.isNotEmpty() } shouldBe brought.filled
+    }
+
+    test("a value of a type that the server it arrives at does not have stays behind there, and the rest of the step arrives") {
+        val sent = codec.encode(step, Arriving(brought, content))
+        val gone = PortableValue(actualType = thingType(ResourceId("gone").toSkir()), payload = DataValue.integer(5L))
+        val given = sent.outputs.map { of -> of.copy(values = of.values + ChainValue(name = "found", value = gone)) }
+
+        val arrived = checkNotNull(codec.decode(sent.copy(outputs = given), occurrence, content))
+
+        arrived.brought.outputs shouldBe brought.outputs
+    }
+
+    test("a value of a let stays behind when that let now gives another type") {
+        val changed =
+            FormulaPublication(
+                stepEntry("start", next = listOf("reward"), changes = Var.Computed(formula("let found = \"five\""))),
+                stepEntry("reward"),
+            ).content()
+        val context = Context.EMPTY.with(ChainSeed("chain", "step")).producing(start, mapOf("found" to 5))
+
+        val arrived = checkNotNull(codec.decode(codec.encode(step, Arriving(context, changed)), occurrence, changed))
+
+        arrived.brought.outputs[start].orEmpty() shouldBe emptyMap()
     }
 }

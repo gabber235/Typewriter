@@ -34,6 +34,7 @@ import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.engine.values.testing.text
 import com.typewritermc.engine.values.testing.things
 import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
@@ -108,8 +109,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.evidence.EvidenceCursor
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -231,6 +234,36 @@ val EvidenceTest by testSuite {
             val records = events.page(playerLane).records
             records.single { it.step == EvidenceStep.Queued }.publication shouldBe "first"
             records.single { it.step == EvidenceStep.Finished }.publication shouldBe "second"
+        }
+    }
+
+    test("why a way ended names the publication that way was read from, also when it was applied while the entry before it ran") {
+        val said = plainSource(Said::class)
+
+        fun content(
+            id: String,
+            isOpen: Boolean,
+        ) = FormulaPublication(
+            saidEntry("start", next = listOf("first")),
+            stepEntry("first", triggers = listOf(link("second", Var.Value(isOpen)))),
+            stepEntry("second"),
+        ).content(publication = id)
+        lateinit var publishes: () -> Unit
+        val reached =
+            StepsReached {
+                publishes()
+                it.complete()
+            }
+        EventHarness(said, Event_startHandler(), reached.handler, Permits(), held = setOf(player), workers = 1).use { events ->
+            publishes = { events.publish(content("later", isOpen = false)) }
+            events.publish(content("earlier", isOpen = true))
+            events.page(playerLane)
+            said.fire(Said(player, "hello"), originOf(player))
+            repeat(3) { events.tick() }
+
+            reached.names shouldBe listOf("first")
+            val ended = events.page(playerLane).records.filter { it.reason == EvidenceReasons.LINK_CONDITION_NOT_MET }
+            ended.map { it.publication } shouldBe listOf("later")
         }
     }
 
@@ -790,6 +823,43 @@ val EvidenceTest by testSuite {
                 started.root shouldBe began
             }
             records.filter { it.event == Said::class.java.name }.map { it.root }.toSet() shouldBe setOf(null)
+        }
+    }
+
+    test("a chain that goes on over a publish still names what began it, also when a value it kept is taken away") {
+        val said = plainSource(Said::class)
+        val start = saidEntry("on hello", next = listOf("first"))
+        val before = stepEntry("first", next = listOf("old"), changes = Var.Computed(formula("let bonus = \"five\"")))
+        val earlier = FormulaPublication(start, before, stepEntry("old")).content(publication = "earlier")
+        val later =
+            FormulaPublication(
+                start,
+                stepEntry("first", next = listOf("new")),
+                stepEntry("new", next = listOf("last")),
+                stepEntry("last"),
+            ).content(publication = "later")
+        lateinit var publishes: () -> Unit
+        val writes =
+            object : Submissions {
+                override suspend fun submit(write: Write): Attempt {
+                    publishes()
+                    return Kept(mapOf("bonus" to PortableValue(actualType = text, payload = DataValue.StringValueWrapper("five"))))
+                }
+
+                override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
+            }
+        val reached = StepsReached { it.complete() }
+        EventHarness(said, Event_startHandler(), reached.handler, Permits(), writes = writes, held = setOf(player), workers = 1).use { events ->
+            publishes = { events.publish(later) }
+            events.publish(earlier)
+            events.page(playerLane)
+            said.fire(Said(player, "hello"), originOf(player))
+            repeat(5) { events.tick() }
+
+            reached.names shouldBe listOf("first", "new", "last")
+            val began = ChainRoot(ResourceId("on hello"), Said::class.java.name)
+            val steps = events.page(playerLane).records.filter { it.step == EvidenceStep.Started && it.entry?.value in reached.names }
+            steps.associate { it.entry to it.root } shouldBe reached.names.associate { ResourceId(it) to began }
         }
     }
 

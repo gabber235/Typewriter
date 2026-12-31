@@ -377,7 +377,12 @@ BoxConstraints? _popupConstraints(
   PortablePresentationScope scope,
   skir.PopupAppearance? popup,
 ) {
-  if (popup == null) return null;
+  if (popup == null ||
+      popup.minimumWidth == null &&
+          popup.maximumWidth == null &&
+          popup.maximumExtent == null) {
+    return null;
+  }
   double? dimension(skir.ExpressionNode? value) {
     if (value == null) return null;
     final number = _number(scope, value);

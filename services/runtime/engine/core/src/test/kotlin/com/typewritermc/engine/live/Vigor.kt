@@ -168,7 +168,10 @@ class Beats(
 
     override fun open(sink: com.typewritermc.events.Sink<Beat>) = source.open(sink)
 
-    override fun first(subscription: Unit): Beat? = Beat.takeUnless { mirrors }
+    override fun first(
+        subscription: Unit,
+        resource: ResourceIdentity<Entry>?,
+    ): Beat? = Beat.takeUnless { mirrors }
 
     fun beat() = source.fire(Beat)
 }

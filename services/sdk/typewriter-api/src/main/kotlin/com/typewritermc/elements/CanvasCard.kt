@@ -30,7 +30,6 @@ import com.typewritermc.presentation.TransformStyle
 import com.typewritermc.presentation.XRayCard
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.asPresentationColor
-import com.typewritermc.presentation.behindWhite
 import com.typewritermc.presentation.event
 import com.typewritermc.presentation.everyXRayCard
 import com.typewritermc.presentation.happened

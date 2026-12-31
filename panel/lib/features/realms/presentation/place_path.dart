@@ -88,14 +88,11 @@ class PlacePath extends HookConsumerWidget {
   ) {
     final steps = <PlaceStep>[];
     for (final (index, id) in trail.indexed) {
-      final shape = index == 0
-          ? null
-          : OutlineShape.of(document, trail[index - 1]);
-      final path = shape == null ? null : document.textAt(id, shape.folder);
-      steps.addAll([
-        for (final chapter in (path ?? "").split("."))
-          if (chapter.isNotEmpty) PlaceStep(chapter.readable),
-      ]);
+      if (index > 0) {
+        steps.addAll(
+          document.foldersOf(id, trail[index - 1]).map(PlaceStep.new),
+        );
+      }
       final record = document.resource(id);
       if (record == null) continue;
       final look = document.catalog.appearanceOf(record);

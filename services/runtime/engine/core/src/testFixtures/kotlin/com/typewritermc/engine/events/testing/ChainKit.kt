@@ -94,3 +94,9 @@ class ManualTicks : TickEnds {
         }
     }
 }
+
+/** Waits, on the wall clock, until this thread waits for a lock somebody else has, or is done. */
+suspend fun Thread.awaitBlockedOrEnded() =
+    withContext(Dispatchers.Default) {
+        withTimeout(10.seconds) { while (state != Thread.State.BLOCKED && isAlive) delay(1.milliseconds) }
+    }

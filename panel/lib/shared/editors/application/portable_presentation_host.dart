@@ -148,6 +148,10 @@ sealed class PortableLinkCounterpartRequest
 abstract interface class PortableLinkHost {
   bool get canPrepareCounterpart;
 
+  /// The names a person finds [resource] under, outermost first, such as the
+  /// book and the chapter of a page. Empty for what lies in nothing.
+  List<String> placeOf(skir.ResourceId resource);
+
   /// Searches the resources the link at [source] can select, which may be an
   /// item not written yet. [collection] keeps what that collection lets a
   /// creator choose. Null when no Realm can be asked.

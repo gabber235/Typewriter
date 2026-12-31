@@ -49,3 +49,43 @@ abstract class PortableNewCounterpartChoice
     required skir.TypeSelection selection,
   }) = _PortableNewCounterpartChoice;
 }
+
+/// How the other end of a link can be written, in the fewest ways a person can
+/// tell apart.
+extension PortableLinkWays on PortableLinkPlan {
+  /// Whether [occurrence] holds no link to anything but the source of this plan.
+  bool isFree(skir.LinkOccurrence occurrence) =>
+      occurrence.target.resource == source.source &&
+      (occurrence.target.opposite == null ||
+          occurrence.target.opposite == source.id.location.path);
+
+  /// The ways to link [target], those that take the place of another link last.
+  /// None is left when it cannot be linked.
+  List<PortableLinkCounterpartRequest> waysTo(PortableLinkTargetChoice target) {
+    // An item of a list is no way of its own: the list takes one more.
+    final places = target.existing.where(
+      (occurrence) => !target.collections.any(
+        (list) => occurrence.id.location.path.isItemOf(list.path),
+      ),
+    );
+    final free = places.where(isFree).toList();
+    if (target.automaticCounterpart &&
+        (target.collections.length == 1 ||
+            target.collections.isEmpty &&
+                (target.existing.isEmpty ||
+                    target.existing.length == 1 && free.length == 1))) {
+      return const [PortableAutomaticCounterpart()];
+    }
+    return [
+      for (final list in target.collections)
+        PortableCollectionCounterpart(list),
+      // Empty places a person reads the same words for are one place to them.
+      for (final same
+          in free.groupListsBy((it) => it.id.location.path.said).values)
+        PortableExistingCounterpart(same.first),
+      for (final slot in target.creatable) PortableCreatedCounterpart(slot),
+      for (final occurrence in places)
+        if (!isFree(occurrence)) PortableExistingCounterpart(occurrence),
+    ];
+  }
+}

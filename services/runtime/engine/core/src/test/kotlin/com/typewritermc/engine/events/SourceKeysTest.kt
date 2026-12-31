@@ -121,7 +121,7 @@ val SourceKeysTest by testSuite {
             events.afterGrace()
 
             pokes.keys shouldBe setOf(EventKey(sam, Unit))
-            pokes.changes.last() shouldBe (emptySet<EventKey<Unit>>() to setOf(EventKey(alex, Unit), EventKey(kai, Unit)))
+            pokes.changes.last() shouldBe (emptyMap<EventKey, Unit>() to setOf(EventKey(alex, Unit), EventKey(kai, Unit)))
         }
     }
 
