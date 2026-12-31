@@ -13,6 +13,16 @@ class PageLight {
 
   final List<_Light> _lights;
 
+  /// How far the page is drawn, for as long as [thing] on it paints. Null once
+  /// it is.
+  PageDrawing? _drawingFor(RenderObject thing) {
+    final waves = [
+      for (final light in _lights)
+        if (light.brings) (light, thing.getTransformTo(light._sweep)),
+    ];
+    return waves.isEmpty ? null : PageDrawing._(waves);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PageLight && listEquals(other._lights, _lights);
@@ -61,13 +71,7 @@ mixin DrawsGround on RenderBox {
   }
 
   /// How far the page is drawn, for as long as this paints. Null once it is.
-  PageDrawing? get drawing {
-    final waves = [
-      for (final light in _pageLight._lights)
-        if (light.brings) (light, getTransformTo(light._sweep)),
-    ];
-    return waves.isEmpty ? null : PageDrawing._(waves);
-  }
+  PageDrawing? get drawing => _pageLight._drawingFor(this);
 
   @override
   void attach(PipelineOwner owner) {
@@ -119,4 +123,102 @@ class PageDrawing {
 
   static double _alongOf(Matrix4 toPage, Offset place) =>
       _Light.alongOf(MatrixUtils.transformPoint(toPage, place));
+}
+
+/// Shows [child] only once what lies at each of [places] has landed on the page,
+/// for what belongs to that but is drawn over it, such as the handle of a line
+/// between two cards.
+class StandsWith extends SingleChildRenderObjectWidget {
+  const StandsWith({required this.places, required super.child, super.key});
+
+  /// Where what it belongs to begins, seen from [child].
+  final List<Offset> places;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderStandsWith(places, PageLight.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderStandsWith)
+        ..places = places
+        ..light = PageLight.of(context);
+}
+
+class _RenderStandsWith extends RenderProxyBox {
+  _RenderStandsWith(this._places, this._light);
+
+  static const _stands = Interval(ArrivalFeel.touches, 1);
+
+  List<Offset> _places;
+  List<Offset> get places => _places;
+  set places(List<Offset> value) {
+    if (listEquals(_places, value)) return;
+    _places = value;
+    if (_waits) markNeedsPaint();
+  }
+
+  PageLight _light;
+  PageLight get light => _light;
+  set light(PageLight value) {
+    if (_light == value) return;
+    if (attached) _leave();
+    _light = value;
+    if (attached) _follow();
+  }
+
+  /// Whether its page still arrives.
+  bool _waits = false;
+
+  void _follow() {
+    for (final light in _light._lights) {
+      light.addListener(_moved);
+    }
+    _moved();
+  }
+
+  void _leave() {
+    for (final light in _light._lights) {
+      light.removeListener(_moved);
+    }
+  }
+
+  void _moved() {
+    final waits = _light._lights.any((light) => light.brings);
+    if (waits || _waits) markNeedsPaint();
+    if (waits == _waits) return;
+    _waits = waits;
+    markNeedsCompositingBitsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _follow();
+  }
+
+  @override
+  void detach() {
+    _leave();
+    super.detach();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _waits;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final drawing = _waits ? _light._drawingFor(this) : null;
+    if (drawing == null) {
+      layer = null;
+      return super.paint(context, offset);
+    }
+    final shows = _stands.transform(_places.map(drawing.risenAt).min);
+    layer = context.pushOpacity(
+      offset,
+      (shows * 255).round(),
+      super.paint,
+      oldLayer: layer as OpacityLayer?,
+    );
+  }
 }

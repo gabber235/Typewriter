@@ -22,10 +22,13 @@ void main() {
     WidgetTester tester, {
     AuthoringDocument? content,
     PlayerXRay? xray,
+    Size? size,
+    skir.ResourceId? on,
   }) async {
     final document = content ?? ExampleRealm.document;
     final panel = await tester.pumpPanel(
       [
+        if (size != null) window(size),
         signedIn(ada, organization: acme),
         exampleRealm(content: document),
         if (xray != null) ...[
@@ -35,7 +38,7 @@ void main() {
         ],
       ],
       at: PanelLocation.route(
-        const RealmRouteTree().surface(_scope, document.open(_page)),
+        const RealmRouteTree().surface(_scope, document.open(on ?? _page)),
       ),
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
@@ -213,6 +216,92 @@ void main() {
     final other = panel.graph.rectOf("Welcome");
     expect(card.width, moreOrLessEquals(other.width));
     expect(card.height, moreOrLessEquals(other.height));
+  });
+
+  for (final large in [false, true]) {
+    testWidgets("a new element lies free in the view of a phone, beside the "
+        "main button${large ? ", with large text" : ""}", (tester) async {
+      if (large) {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      final panel = await openPage(
+        tester,
+        size: const Size(390, 844),
+        on: _named("Rounds of the watch"),
+      );
+      Offset fromCorner() =>
+          tester.getRect(find.byType(Graph)).bottomRight -
+          tester.getRect(find.byType(PageAction)).bottomRight;
+      final corner = fromCorner();
+
+      final Rect card;
+      if (large) {
+        final before = panel.workingDocument.entries.length;
+        panel.container.read(selectionProvider.notifier).selectAll([
+          AuthoringResourceIdentifier.inScope(_scope, _named("every_minute")),
+        ]);
+        await panel.settle();
+        await panel.graph.shiftPress(LogicalKeyboardKey.keyD);
+        expect(panel.workingDocument.entries, hasLength(before + 1));
+        final copy = panel.container.read(selectionProvider).single;
+        card = tester.getRect(
+          find.descendant(
+            of: find.byType(Graph),
+            matching: find.byWidgetPredicate(
+              (it) => it is SelectableScope && it.id == copy,
+            ),
+          ),
+        );
+      } else {
+        final created = await createElement(panel);
+        final kind = panel.workingDocument.catalog.typeSelectionName(
+          panel.workingDocument.resource(created)!.configuration,
+        );
+        card = panel.graph.rectOf(kind);
+      }
+      final button = tester.getRect(find.byType(PageAction));
+      final graph = tester.getRect(find.byType(Graph));
+      expect(card.overlaps(button), isFalse, reason: "$card under $button");
+      expect(graph.contains(card.topLeft), isTrue, reason: "$card in $graph");
+      expect(graph.contains(card.bottomRight), isTrue);
+      for (final pane in panel.inspector.panes) {
+        expect(card.overlaps(pane), isFalse, reason: "$card under $pane");
+      }
+      expect(
+        fromCorner(),
+        offsetMoreOrLessEquals(corner),
+        reason: "the button left its corner",
+      );
+    });
+  }
+
+  testWidgets("the header of a phone stays in the window with large text, also "
+      "while a person types", (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final panel = await openPage(
+      tester,
+      size: const Size(390, 844),
+      on: _named("Rounds of the watch"),
+    );
+    await panel.enterMode(const InsertMode());
+    await panel.settle();
+
+    final places = [
+      for (final button in [
+        PrimarySearchButton,
+        RealmHistoryButton,
+        RealmChangesButton,
+      ])
+        tester.getRect(find.byType(button)),
+    ];
+    for (final (index, place) in places.indexed) {
+      expect(place.right, lessThanOrEqualTo(390), reason: "$places");
+      if (index > 0) {
+        expect(place.left, greaterThanOrEqualTo(places[index - 1].right));
+      }
+    }
   });
 
   testWidgets("a new name is only wrong once a person leaves it empty", (
