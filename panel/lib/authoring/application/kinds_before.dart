@@ -33,7 +33,8 @@ extension KindsBefore on RealmEditingBinding {
   ///
   /// The waiting edits know it best, since what others saved meanwhile is in
   /// them too. They are gone once a value is back at what is saved, so what it
-  /// is now is noted for then.
+  /// is now is noted for then. Another save of the value ends the note: it may
+  /// be older than what that saved.
   KindBefore? leaveKind(
     skir.ValueLocation at, {
     required skir.NamedTypeUse next,
@@ -42,7 +43,13 @@ extension KindsBefore on RealmEditingBinding {
     final now = _KindAt.read(document, at);
     if (now == null || now.kind.type.definition == next.definition) return null;
     final wanted = now.kind.copyWith(type: next);
-    editing.keepNote(editingGroup, (at, now.kind), now.before);
+    final saved = editing.confirmed.storedAt(at);
+    editing.keepNote(
+      editingGroup,
+      (at, now.kind),
+      now.before,
+      holds: (document) => document.storedAt(at) == saved,
+    );
     for (final state in editing.passed(editingGroup)) {
       if (state.generation != document.generation) continue;
       final then = _KindAt.read(state, at);
@@ -50,6 +57,15 @@ extension KindsBefore on RealmEditingBinding {
     }
     return editing.noteOf(editingGroup, (at, wanted)) as KindBefore?;
   }
+}
+
+extension on AuthoringDocument {
+  /// What is stored at [at], or null when nothing is.
+  skir.DataValue? storedAt(skir.ValueLocation at) =>
+      switch (resource(at.resource)?.readAt(at.path)) {
+        PortablePathValue(:final value) => value,
+        PortablePathUnavailable() || null => null,
+      };
 }
 
 /// The kind of one value, and those of the values it is in. Inside another kind
@@ -90,12 +106,7 @@ abstract class _KindAt with _$KindAt {
             inEffect(segments.take(length))?.authoredActualType?.definition,
         ],
       ),
-      before: KindBefore(
-        stored: switch (record.readAt(at.path)) {
-          PortablePathValue(:final value) => value,
-          PortablePathUnavailable() => null,
-        },
-      ),
+      before: KindBefore(stored: document.storedAt(at)),
     );
   }
 }

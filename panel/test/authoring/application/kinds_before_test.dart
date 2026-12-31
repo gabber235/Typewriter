@@ -147,6 +147,55 @@ void main() {
     expect(text(["look", "size"]), "4");
   });
 
+  test("what was remembered is gone once someone else saved the value, also "
+      "when that is no longer there", () async {
+    Future<void> elsewhere(skir.DataValue look) async {
+      realm.remoteChange((edit) => edit.set(_look, look));
+      await editing.eventually(
+        () => editing.document.valueAt(_look),
+        (value) => value == look,
+        description: "what someone else saved",
+      );
+    }
+
+    final original = _saved.valueAt(_look)!;
+    become(_look, square);
+    write(valueAt(_resource, ["look", "side"]), "7");
+    become(_look, round);
+    expect(form.dirty, isFalse);
+
+    await elsewhere(_kind("Round", {"size": textValue("4")}));
+    await elsewhere(_kind("Square", {"side": textValue("9")}));
+    become(_look, round);
+    expect(text(["look", "size"]), isNot("3"));
+    expect(form.discard(), isTrue);
+
+    await elsewhere(original);
+    become(_look, square);
+    expect(text(["look", "side"]), isNot("7"));
+  });
+
+  test(
+    "what someone else saved elsewhere leaves what was remembered",
+    () async {
+      become(_look, square);
+      write(valueAt(_resource, ["look", "side"]), "7");
+      become(_look, round);
+
+      realm.remoteChange(
+        (edit) => edit.set(valueAt(_resource, ["name"]), textValue("Theirs")),
+      );
+      await editing.eventually(
+        () => text(["name"]),
+        (name) => name == "Theirs",
+        description: "the name someone else saved",
+      );
+      become(_look, square);
+
+      expect(text(["look", "side"]), "7");
+    },
+  );
+
   test("a value nobody filled in is not filled in again", () {
     final id = skir.ResourceId(value: _untouched);
     form = editing.form(id, policy: EditorCommitPolicy.applyResource);

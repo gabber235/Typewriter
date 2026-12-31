@@ -488,6 +488,9 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   void _rebuild() {
     final baseline = _state.confirmed;
     if (baseline == null || _closed) return;
+    for (final group in _groups.values) {
+      group.notes.removeWhere((_, note) => !note.holds(baseline));
+    }
     if (_operations.isNotEmpty &&
         _state.working != null &&
         !model.sameContract(baseline, document)) {
@@ -1507,12 +1510,17 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     }
   }
 
-  /// Keeps [note] under [key] until the edits of [id] are saved or discarded.
-  /// Unlike [passed] it also outlasts edits that together change nothing.
-  void keepNote(EditGroupId id, Object key, Object note) =>
-      _groups[id]?.notes[key] = note;
+  /// Keeps [note] under [key] until the edits of [id] are saved or discarded, or
+  /// something is saved for which it no longer [holds]. Unlike [passed] it also
+  /// outlasts edits that together change nothing.
+  void keepNote(
+    EditGroupId id,
+    Object key,
+    Object note, {
+    required bool Function(S saved) holds,
+  }) => _groups[id]?.notes[key] = (note: note, holds: holds);
 
-  Object? noteOf(EditGroupId id, Object key) => _groups[id]?.notes[key];
+  Object? noteOf(EditGroupId id, Object key) => _groups[id]?.notes[key]?.note;
 
   EditorCommitPolicy policyFor(EditGroupId id) => _groups[id]!.policy;
 
@@ -1644,7 +1652,7 @@ final class _LiveEditGroup<S> {
   Set<int> frozen = {};
 
   /// See [EditingWorkspace.keepNote].
-  final Map<Object, Object> notes = {};
+  final Map<Object, ({Object note, bool Function(S saved) holds})> notes = {};
   MutationSubmission<EditSettlement<S>>? submission;
 
   /// The result of [submission] this group settled last. The group's own
