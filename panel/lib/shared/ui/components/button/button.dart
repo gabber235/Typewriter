@@ -57,7 +57,6 @@ class Button extends HookWidget {
     required this.onPressed,
     this.icon,
     this.trailing,
-    this.wraps = false,
     this.strength = ButtonStrength.soft,
     this.size = ButtonSize.medium,
     this.color,
@@ -97,7 +96,6 @@ class Button extends HookWidget {
     super.key,
   }) : iconOnly = true,
        trailing = null,
-       wraps = false,
        busyLabel = null,
        doneLabel = null;
 
@@ -107,13 +105,11 @@ class Button extends HookWidget {
   final Widget? icon;
 
   /// Stands at the far end, such as the arrow of a button that opens a choice.
-  /// The label is then a value: it stands at the start of a wider button, and
-  /// changes at once instead of being typed.
+  /// The label is then a value: it stands at the start of a wider button,
+  /// changes at once instead of being typed, and goes on below when it does not
+  /// fit, since a value that is cut short cannot be told from another.
   final Widget? trailing;
 
-  /// Whether a label that does not fit goes on below, so the button grows
-  /// instead of cutting it short.
-  final bool wraps;
   final bool iconOnly;
   final ButtonStrength strength;
   final ButtonSize size;
@@ -435,6 +431,7 @@ class Button extends HookWidget {
         fontVariations: const [FontVariation("wght", 600)],
       );
       final icon = this.icon;
+      final isValue = trailing != null;
       if (iconOnly && icon != null) {
         return SizedBox.square(
           dimension: height,
@@ -452,17 +449,15 @@ class Button extends HookWidget {
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: icon == null ? size.side : (height - iconSize) / 2,
-            end: command == null && trailing == null
-                ? size.side
-                : size.side - 4,
-            top: wraps ? size.gap / 2 : 0,
-            bottom: wraps ? size.gap / 2 : 0,
+            end: command == null && !isValue ? size.side : size.side - 4,
+            top: isValue ? size.gap / 2 : 0,
+            bottom: isValue ? size.gap / 2 : 0,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: trailing == null
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: isValue
+                ? MainAxisAlignment.spaceBetween
+                : MainAxisAlignment.center,
             children: [
               Flexible(
                 child: Row(
@@ -484,8 +479,8 @@ class Button extends HookWidget {
                       child: ButtonLabel(
                         text: text,
                         style: style,
-                        typed: trailing == null,
-                        wraps: wraps,
+                        typed: !isValue,
+                        wraps: isValue,
                         rippling: works,
                         // The icon sets the letters off as it leaps.
                         rippleAfter: icon == null ? 0 : 0.25,
