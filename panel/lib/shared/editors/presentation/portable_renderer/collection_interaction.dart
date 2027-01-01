@@ -440,12 +440,7 @@ class _MountedCollectionInteractionState
       targetForRow: (row) {
         final reference = skir.BindingRef(
           bindingId: widget.reference.bindingId,
-          path: skir.ValuePath(
-            segments: [
-              ...widget.reference.path.segments,
-              skir.PathSegment.createItem(id: row),
-            ],
-          ),
+          path: widget.reference.path.item(row),
         );
         return widget.scope.location(reference) == null
             ? null

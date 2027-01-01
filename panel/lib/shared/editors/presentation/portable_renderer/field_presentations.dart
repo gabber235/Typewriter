@@ -197,12 +197,7 @@ extension PortableFieldPresentationScope on PortablePresentationScope {
       fragment,
       aliases,
       includeRootPrefix: includeRootPrefix,
-      sources: {
-        for (final source
-            in material?.dependencies.collections ??
-                const <skir.PresentationCollectionDefinition>[])
-          source.sourceId: source,
-      },
+      sources: material?.collectionSources ?? const {},
     );
     return copyWith(
       authoredAliases: aliases,

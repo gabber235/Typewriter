@@ -118,6 +118,13 @@ abstract class AuthoredBindingUse with _$AuthoredBindingUse {
       _AuthoredBindingUse;
 }
 
+extension MaterialCollectionSources on skir.PresentationMaterial {
+  /// The collections this presentation publishes, by source id.
+  Map<String, skir.PresentationCollectionDefinition> get collectionSources => {
+    for (final source in dependencies.collections) source.sourceId: source,
+  };
+}
+
 /// An immutable structural observation of one authored layout application.
 /// Conditional visibility does not release an authored field to remainingFields.
 @freezed
@@ -144,31 +151,40 @@ abstract class AuthoredPresentationIndex with _$AuthoredPresentationIndex {
     onPart,
   }) => AuthoredPresentationIndex(
     uses: [
-      ...layout.authoredBindingUses(
-        aliases,
+      ..._BindingUseWalk(
         sources,
         onEditableBinding,
-        includeRootPrefix,
         onPart,
-      ),
+      ).walk(layout, aliases, includeRootPrefix),
     ],
   );
 }
 
 extension AuthoredPresentationBindings on skir.PresentationNode {
   Iterable<AuthoredBindingUse> authoredBindingUses(
+    Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases,
+  ) => _BindingUseWalk(const {}, null, null).walk(this, aliases);
+}
+
+final class _BindingUseWalk {
+  _BindingUseWalk(this.sources, this.onEditableBinding, this.onPart);
+
+  final Map<String, skir.PresentationCollectionDefinition> sources;
+  final void Function(skir.BindingRef, AuthoredBindingAddress?)?
+  onEditableBinding;
+  final bool Function(
+    skir.PresentationNode node,
+    skir.PresentationPartElement part,
+    Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases,
+  )?
+  onPart;
+
+  Iterable<AuthoredBindingUse> walk(
+    skir.PresentationNode node,
     Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases, [
-    Map<String, skir.PresentationCollectionDefinition> sources = const {},
-    void Function(skir.BindingRef, AuthoredBindingAddress?)? onEditableBinding,
     bool includeRootPrefix = true,
-    bool Function(
-      skir.PresentationNode node,
-      skir.PresentationPartElement part,
-      Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases,
-    )?
-    onPart,
   ]) sync* {
-    final control = boundControl;
+    final control = node.boundControl;
     if (control != null) {
       onEditableBinding?.call(
         control.binding,
@@ -179,22 +195,16 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
       }
     }
     final configured = configuredValueBindingId;
-    for (final item in header?.items ?? const <skir.HeaderItem>[]) {
+    for (final item in node.header?.items ?? const <skir.HeaderItem>[]) {
       if (item case skir.HeaderItem_reorderHandleWrapper(:final value)) {
         onEditableBinding?.call(value.source, aliases.resolve(value.source));
       }
     }
-    switch (element) {
+    switch (node.element) {
       case skir.PresentationElement_partWrapper(:final value):
-        if (onPart?.call(this, value, aliases) ?? true) {
+        if (onPart?.call(node, value, aliases) ?? true) {
           if (value.body case final body?) {
-            yield* body.authoredBindingUses(
-              aliases,
-              sources,
-              onEditableBinding,
-              true,
-              onPart,
-            );
+            yield* walk(body, aliases);
           }
         }
       case skir.PresentationElement_remainingFieldsWrapper():
@@ -222,103 +232,51 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
           yield AuthoredBindingUse(address: address);
         }
         if (value.presentation case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_scopedBindingWrapper(:final value):
         final address = aliases.resolve(value.binding);
         final nested = {...aliases}..remove(value.scopeBinding.id);
         if (address != null) nested[value.scopeBinding.id] = address;
-        yield* value.child.authoredBindingUses(
-          nested,
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
+        yield* walk(value.child, nested);
       case skir.PresentationElement_recordInputWrapper(:final value):
         if (value.fieldPresentation case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_namedInputWrapper(:final value):
         if (value.payloadPresentation case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_nullableInputWrapper(:final value):
         if (value.valuePresentation case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_searchInputWrapper(:final value):
         AuthoredBindingAddress local(skir.ExpressionBindingId binding) =>
             AuthoredBindingAddress(
-              root: AuthoredBindingRoot.local(binding, origin: nodeId),
+              root: AuthoredBindingRoot.local(binding, origin: node.nodeId),
               path: const [],
             );
         if (value.summary case final child?) {
-          yield* child.authoredBindingUses(
-            {
-              ...aliases,
-              value.summaryBinding.id: local(value.summaryBinding.id),
-            },
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, {
+            ...aliases,
+            value.summaryBinding.id: local(value.summaryBinding.id),
+          });
         }
         for (final child in [value.empty, value.loading]) {
           if (child != null) {
-            yield* child.authoredBindingUses(
-              aliases,
-              sources,
-              onEditableBinding,
-              true,
-              onPart,
-            );
+            yield* walk(child, aliases);
           }
         }
-        yield* _searchAuthoredBindingUses(
-          value.provider,
-          {...aliases, value.queryBinding.id: local(value.queryBinding.id)},
-          sources,
-          onEditableBinding,
-          nodeId,
-          onPart,
-        );
+        yield* _search(value.provider, {
+          ...aliases,
+          value.queryBinding.id: local(value.queryBinding.id),
+        }, node.nodeId);
       case skir.PresentationElement_polymorphicInputWrapper(:final value):
         if (aliases.resolve(value.control.binding) case final address?) {
           for (final option in value.concreteTypes) {
             if (option.presentation case final child?) {
-              yield* child.authoredBindingUses(
-                {...aliases, configured: address},
-                sources,
-                onEditableBinding,
-                true,
-                onPart,
-              );
+              yield* walk(child, {...aliases, configured: address});
             }
           }
         }
@@ -327,22 +285,10 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
         final nested = {...aliases}..remove(value.scopeBinding.id);
         if (address != null) nested[value.scopeBinding.id] = address;
         for (final item in value.cases) {
-          yield* item.child.authoredBindingUses(
-            nested,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(item.child, nested);
         }
         if (value.fallback case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_listInputWrapper(:final value):
         if (value.itemPresentation case final child?) {
@@ -352,13 +298,7 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
                 root: AuthoredBindingRoot.local(value.itemBinding.id),
                 path: const [],
               );
-          yield* child.authoredBindingUses(
-            {...aliases, value.itemBinding.id: address},
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, {...aliases, value.itemBinding.id: address});
         }
       case skir.PresentationElement_setInputWrapper(:final value):
         if (value.itemPresentation case final child?) {
@@ -368,64 +308,43 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
                 root: AuthoredBindingRoot.local(value.itemBinding.id),
                 path: const [],
               );
-          yield* child.authoredBindingUses(
-            {...aliases, value.itemBinding.id: address},
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, {...aliases, value.itemBinding.id: address});
         }
       case skir.PresentationElement_mapInputWrapper(:final value):
         final address = aliases.resolve(value.control.binding)?.items;
         if (value.keyPresentation case final child?) {
-          yield* child.authoredBindingUses(
-            {
-              ...aliases,
-              value.keyBinding.id:
-                  address?.append([skir.PathSegment.mapKey]) ??
-                  AuthoredBindingAddress(
-                    root: AuthoredBindingRoot.local(value.keyBinding.id),
-                    path: const [],
-                  ),
-            },
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, {
+            ...aliases,
+            value.keyBinding.id:
+                address?.append([skir.PathSegment.mapKey]) ??
+                AuthoredBindingAddress(
+                  root: AuthoredBindingRoot.local(value.keyBinding.id),
+                  path: const [],
+                ),
+          });
         }
         if (value.valuePresentation case final child?) {
-          yield* child.authoredBindingUses(
-            {
-              ...aliases,
-              value.valueBinding.id:
-                  address?.append([skir.PathSegment.mapValue]) ??
-                  AuthoredBindingAddress(
-                    root: AuthoredBindingRoot.local(value.valueBinding.id),
-                    path: const [],
-                  ),
-            },
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, {
+            ...aliases,
+            value.valueBinding.id:
+                address?.append([skir.PathSegment.mapValue]) ??
+                AuthoredBindingAddress(
+                  root: AuthoredBindingRoot.local(value.valueBinding.id),
+                  path: const [],
+                ),
+          });
         }
       case skir.PresentationElement_partReadWrapper(:final value):
-        yield* value.child.authoredBindingUses(
-          {
-            ...aliases,
-            value.binding.id: AuthoredBindingAddress(
-              root: AuthoredBindingRoot.local(value.binding.id, origin: nodeId),
-              path: const [],
+        yield* walk(value.child, {
+          ...aliases,
+          value.binding.id: AuthoredBindingAddress(
+            root: AuthoredBindingRoot.local(
+              value.binding.id,
+              origin: node.nodeId,
             ),
-          },
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
+            path: const [],
+          ),
+        });
       case skir.PresentationElement_repeatedWrapper(:final value):
         final source = switch (value.source) {
           skir.ExpressionNode_inputWrapper(:final value) => aliases.resolve(
@@ -438,46 +357,25 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
             AuthoredBindingAddress(
               root: AuthoredBindingRoot.local(
                 value.itemBinding.id,
-                origin: nodeId,
+                origin: node.nodeId,
               ),
               path: const [],
             );
-        yield* value.presentation.item.authoredBindingUses(
-          {...aliases, value.itemBinding.id: address},
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
+        yield* walk(value.presentation.item, {
+          ...aliases,
+          value.itemBinding.id: address,
+        });
         if (source != null) {
-          yield* value.presentation.item.authoredBindingUses(
-            {
-              ...aliases,
-              value.itemBinding.id: address.append([skir.PathSegment.mapValue]),
-            },
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(value.presentation.item, {
+            ...aliases,
+            value.itemBinding.id: address.append([skir.PathSegment.mapValue]),
+          });
         }
         if (value.presentation.empty case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
         if (value.presentation.separator case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_liveWrapper(:final value):
         // A live value has no authored place, also where its binding hides one.
@@ -490,13 +388,7 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
           ?value.loading,
           ?value.unavailable,
         ]) {
-          yield* child.authoredBindingUses(
-            nested,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, nested);
         }
       case skir.PresentationElement_collectionLookupWrapper(:final value):
         final definition = sources[value.sourceId];
@@ -504,31 +396,13 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
           root: AuthoredBindingRoot.collection(value.sourceId),
           path: const [AuthoredPathStep.item()],
         );
-        yield* value.found.authoredBindingUses(
-          {
-            ...aliases,
-            if (definition != null) definition.rowBinding.id: address,
-          },
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
-        yield* value.missing.authoredBindingUses(
-          aliases,
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
+        yield* walk(value.found, {
+          ...aliases,
+          if (definition != null) definition.rowBinding.id: address,
+        });
+        yield* walk(value.missing, aliases);
         if (value.loading case final child?) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+          yield* walk(child, aliases);
         }
       case skir.PresentationElement_collectionGraphWrapper(:final value):
         final definition = sources[value.sourceId];
@@ -542,27 +416,12 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
           if (definition != null) definition.rowBinding.id: address,
           value.childrenBinding.id: source,
         };
-        yield* value.node.authoredBindingUses(
-          nested,
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
-        yield* value.rootSequence.item.authoredBindingUses(
-          nested,
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
-        yield* value.children.item.authoredBindingUses(
-          {...nested, value.childBinding.id: address},
-          sources,
-          onEditableBinding,
-          true,
-          onPart,
-        );
+        yield* walk(value.node, nested);
+        yield* walk(value.rootSequence.item, nested);
+        yield* walk(value.children.item, {
+          ...nested,
+          value.childBinding.id: address,
+        });
         for (final child in [
           value.rootSequence.empty,
           value.rootSequence.separator,
@@ -570,173 +429,55 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
           value.children.separator,
         ]) {
           if (child != null) {
-            yield* child.authoredBindingUses(
-              aliases,
-              sources,
-              onEditableBinding,
-              true,
-              onPart,
-            );
+            yield* walk(child, aliases);
           }
         }
       default:
-        for (final child in presentationBodyNodes) {
-          yield* child.authoredBindingUses(
-            aliases,
-            sources,
-            onEditableBinding,
-            true,
-            onPart,
-          );
+        for (final child in node.presentationBodyNodes) {
+          yield* walk(child, aliases);
         }
     }
-    for (final child in presentationDecorationNodes(
+    for (final child in node.presentationDecorationNodes(
       includeControlPrefix: includeRootPrefix,
     )) {
-      yield* child.authoredBindingUses(
-        aliases,
-        sources,
-        onEditableBinding,
-        true,
-        onPart,
-      );
+      yield* walk(child, aliases);
     }
   }
-}
 
-Iterable<AuthoredBindingUse> _searchAuthoredBindingUses(
-  skir.SearchProvider provider,
-  Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases,
-  Map<String, skir.PresentationCollectionDefinition> sources,
-  void Function(skir.BindingRef, AuthoredBindingAddress?)? onEditableBinding,
-  String origin,
-  bool Function(
-    skir.PresentationNode node,
-    skir.PresentationPartElement part,
+  Iterable<AuthoredBindingUse> _search(
+    skir.SearchProvider provider,
     Map<skir.ExpressionBindingId, AuthoredBindingAddress> aliases,
-  )?
-  onPart,
-) sync* {
-  AuthoredBindingAddress foreign(skir.ExpressionBindingId binding) =>
-      AuthoredBindingAddress(
-        root: AuthoredBindingRoot.local(binding, origin: origin),
-        path: const [],
-      );
-  Iterable<AuthoredBindingUse> result(
-    skir.SearchResultMapping mapping,
-    Map<skir.ExpressionBindingId, AuthoredBindingAddress> environment,
+    String origin,
   ) sync* {
-    final nested = {
-      ...environment,
-      mapping.rowBinding.id: foreign(mapping.rowBinding.id),
-      mapping.keyBinding.id: foreign(mapping.keyBinding.id),
-    };
-    yield* mapping.presentation.authoredBindingUses(
-      nested,
-      sources,
-      onEditableBinding,
-      true,
-      onPart,
-    );
-  }
-
-  switch (provider) {
-    case skir.SearchProvider_staticValuesWrapper(:final value):
-      yield* result(value.result, aliases);
-    case skir.SearchProvider_collectionWrapper(:final value):
-      yield* result(value.result, aliases);
-    case skir.SearchProvider_realmCallbackWrapper(:final value):
-      yield* result(value.result, aliases);
-    case skir.SearchProvider_httpJsonWrapper(:final value):
-      yield* result(value.result, {
-        ...aliases,
-        for (final context in value.contextBindings)
-          context.binding.id: foreign(context.binding.id),
-      });
-    case skir.SearchProvider_gateWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_debounceWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_cacheWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_rankWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_limitWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_distinctWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_historyWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_sectionWrapper(:final value):
-      yield* _searchAuthoredBindingUses(
-        value.child,
-        aliases,
-        sources,
-        onEditableBinding,
-        origin,
-        onPart,
-      );
-    case skir.SearchProvider_mergeWrapper(:final value):
-      for (final child in value.children) {
-        yield* _searchAuthoredBindingUses(
-          child,
-          aliases,
-          sources,
-          onEditableBinding,
-          origin,
-          onPart,
+    AuthoredBindingAddress foreign(skir.ExpressionBindingId binding) =>
+        AuthoredBindingAddress(
+          root: AuthoredBindingRoot.local(binding, origin: origin),
+          path: const [],
         );
-      }
-    default:
-      break;
+    Iterable<AuthoredBindingUse> result(
+      skir.SearchResultMapping mapping,
+      Map<skir.ExpressionBindingId, AuthoredBindingAddress> environment,
+    ) sync* {
+      final nested = {
+        ...environment,
+        mapping.rowBinding.id: foreign(mapping.rowBinding.id),
+        mapping.keyBinding.id: foreign(mapping.keyBinding.id),
+      };
+      yield* walk(mapping.presentation, nested);
+    }
+
+    if (provider.resultMapping case final mapping?) {
+      yield* result(mapping, switch (provider) {
+        skir.SearchProvider_httpJsonWrapper(:final value) => {
+          ...aliases,
+          for (final context in value.contextBindings)
+            context.binding.id: foreign(context.binding.id),
+        },
+        _ => aliases,
+      });
+    }
+    for (final child in provider.childProviders) {
+      yield* _search(child, aliases, origin);
+    }
   }
 }

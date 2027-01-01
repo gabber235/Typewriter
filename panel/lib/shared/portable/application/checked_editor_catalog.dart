@@ -746,11 +746,7 @@ final class CheckedEditorCatalog {
   }
 
   skir.NamedTypeUse? _namedValueUse(skir.TypeUse? type) {
-    var current = type;
-    while (current is skir.TypeUse_nullableWrapper) {
-      current = current.value.value;
-    }
-    return switch (current) {
+    return switch (type.withoutNullableWrappers) {
       skir.TypeUse_namedWrapper(:final value) => value,
       _ => null,
     };
@@ -1501,10 +1497,7 @@ final class CheckedEditorCatalog {
       _representationKind(selected(selection)?.definition);
 
   skir.RepresentationKind? _representationKindForUse(skir.TypeUse? use) {
-    var current = use;
-    while (current is skir.TypeUse_nullableWrapper) {
-      current = current.value.value;
-    }
+    final current = use.withoutNullableWrappers;
     return switch (current) {
       skir.TypeUse_scalarWrapper(:final value) => _scalarRepresentation(value),
       skir.TypeUse_namedWrapper(:final value) => _representationKind(

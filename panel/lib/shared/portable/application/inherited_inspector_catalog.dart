@@ -106,7 +106,7 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
       if (control == null) continue;
       final segments = control.binding.path.segments;
       final field = segments.singleOrNull;
-      if (control.binding.bindingId.value != "configured_value" ||
+      if (control.binding.bindingId != configuredValueBindingId ||
           field is! skir.PathSegment_fieldWrapper) {
         problem ??= "the source control does not bind a direct owner field";
         continue;
@@ -159,9 +159,8 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     skir.PresentationNode body,
     skir.PresentationMaterial material,
   ) {
-    final configured = skir.ExpressionBindingId(value: "configured_value");
     final owner = AuthoredBindingAddress(
-      root: AuthoredBindingRoot.local(configured),
+      root: AuthoredBindingRoot.local(configuredValueBindingId),
       path: const [],
     );
     String? problem;
@@ -173,11 +172,8 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         : null;
     AuthoredPresentationIndex.build(
       body,
-      {configured: owner},
-      sources: {
-        for (final source in material.dependencies.collections)
-          source.sourceId: source,
-      },
+      {configuredValueBindingId: owner},
+      sources: material.collectionSources,
       onEditableBinding: (binding, address) {
         final field = address?.fieldBelow(owner);
         if (field == null || declaredFields?.contains(field) != true) {
@@ -186,7 +182,7 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         }
       },
       onPart: (node, part, aliases) {
-        final address = aliases[configured];
+        final address = aliases[configuredValueBindingId];
         if (address == null ||
             (address != owner && address.fieldBelow(owner) == null)) {
           problem ??= "the nested part owner is unresolved or foreign";
@@ -436,9 +432,8 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         claimedParts: {key},
       );
     }
-    final configured = skir.ExpressionBindingId(value: "configured_value");
     final origin = AuthoredBindingAddress(
-      root: AuthoredBindingRoot.local(configured),
+      root: AuthoredBindingRoot.local(configuredValueBindingId),
       path: const [],
     );
     final edited = <String>{};
@@ -450,11 +445,8 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     final nextActive = {...active, key};
     AuthoredPresentationIndex.build(
       body,
-      {configured: origin},
-      sources: {
-        for (final source in material.dependencies.collections)
-          source.sourceId: source,
-      },
+      {configuredValueBindingId: origin},
+      sources: material.collectionSources,
       onEditableBinding: (binding, address) {
         final field = address?.fieldBelow(origin);
         if (field == null) {
@@ -466,7 +458,7 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         }
       },
       onPart: (node, part, aliases) {
-        final address = aliases[configured];
+        final address = aliases[configuredValueBindingId];
         if (address == null) {
           footprintProblem ??= "the nested part owner is unresolved";
           return false;

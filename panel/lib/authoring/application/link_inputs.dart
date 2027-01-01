@@ -62,15 +62,7 @@ abstract class IncomingLink with _$IncomingLink {
   const IncomingLink._();
 
   /// Where the link stores its value [item].
-  skir.ValueLocation valueAt(skir.ItemId item) => skir.ValueLocation(
-    resource: values.resource,
-    path: skir.ValuePath(
-      segments: [
-        ...values.path.segments,
-        skir.PathSegment.createItem(id: item),
-      ],
-    ),
-  );
+  skir.ValueLocation valueAt(skir.ItemId item) => values.item(item);
 }
 
 extension LinkInputs on AuthoringDocument {

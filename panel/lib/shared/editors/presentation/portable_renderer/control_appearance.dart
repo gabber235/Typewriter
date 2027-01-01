@@ -323,6 +323,51 @@ Widget? _entrySuffix(
   return PortablePresentationNodeRenderer(node: suffix, scope: scope);
 }
 
+/// The adornments of one input. One that holds a control of its own stands
+/// beside the field, the other goes inside it.
+final class _EntryAdornments {
+  _EntryAdornments(
+    BuildContext context,
+    skir.BoundControl control,
+    skir.InputContent? content,
+    PortablePresentationScope scope,
+    _PortableControlStyle style,
+    IconData? defaultIcon,
+  ) : leading = _entryLeading(
+        context,
+        control,
+        content,
+        scope,
+        style,
+        defaultIcon,
+      ),
+      suffix = _entrySuffix(content, scope),
+      leadingStandsOut = _interactiveAdornment(switch (content?.leading) {
+        skir.InputAdornment_contentWrapper(:final value) => value,
+        _ => scope.associationFor(control).prefix?.node,
+      }),
+      suffixStandsOut = _interactiveAdornment(content?.suffix);
+
+  final Widget? leading;
+  final Widget? suffix;
+  final bool leadingStandsOut;
+  final bool suffixStandsOut;
+
+  Widget? get insideLeading => leadingStandsOut ? null : leading;
+
+  Widget? get outsideLeading => leadingStandsOut ? leading : null;
+
+  List<Widget> get insideTrailing => [if (!suffixStandsOut) ?suffix];
+
+  Widget? get outsideSuffix => suffixStandsOut ? suffix : null;
+
+  Widget around(Widget field) => _entryComposition(
+    child: field,
+    leading: outsideLeading,
+    trailing: outsideSuffix,
+  );
+}
+
 String? _entryPlaceholder(
   skir.InputContent? content,
   PortablePresentationScope scope,

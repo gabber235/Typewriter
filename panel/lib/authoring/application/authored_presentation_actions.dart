@@ -149,17 +149,7 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
         return _editList(
           value.target,
           context,
-          reads: [
-            skir.ValueLocation(
-              resource: target.resource,
-              path: skir.ValuePath(
-                segments: [
-                  ...target.path.segments,
-                  skir.PathSegment.createItem(id: source.id),
-                ],
-              ),
-            ),
-          ],
+          reads: [target.item(source.id)],
           apply: (location, operation) => operation.insert(
             location,
             source.id,

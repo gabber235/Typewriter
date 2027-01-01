@@ -220,7 +220,7 @@ final class PortableSearchInput extends HookWidget {
       }
       return null;
     }, [editable]);
-    final leading = _entryLeading(
+    final adornments = _EntryAdornments(
       context,
       control.control,
       inputContent,
@@ -228,14 +228,6 @@ final class PortableSearchInput extends HookWidget {
       style,
       null,
     );
-    final suffix = _entrySuffix(inputContent, scope);
-    final outsideLeading = _interactiveAdornment(
-      switch (inputContent?.leading) {
-        skir.InputAdornment_contentWrapper(:final value) => value,
-        _ => scope.associationFor(control.control).prefix?.node,
-      },
-    );
-    final outsideSuffix = _interactiveAdornment(inputContent?.suffix);
     final open = editing.value && editable;
     final minimumHeight = _touchTargets || style.dense == false ? 48.0 : 36.0;
     final summary = Semantics(
@@ -264,7 +256,7 @@ final class PortableSearchInput extends HookWidget {
             child: Row(
               spacing: context.spacing.space2,
               children: [
-                if (!outsideLeading) ?leading,
+                ?adornments.insideLeading,
                 Expanded(
                   child: DefaultTextStyle.merge(
                     style: style.valueStyle,
@@ -274,7 +266,7 @@ final class PortableSearchInput extends HookWidget {
                     child: IgnorePointer(child: _summary(context, placeholder)),
                   ),
                 ),
-                if (!outsideSuffix) ?suffix,
+                ...adornments.insideTrailing,
                 SizedBox(width: _PickerShell.chevronRoom - 8),
               ],
             ),
@@ -296,8 +288,8 @@ final class PortableSearchInput extends HookWidget {
       style: style,
       summary: open && status.value.isCompleted ? null : summary,
       picker: picker,
-      leading: outsideLeading ? leading : null,
-      trailing: outsideSuffix ? suffix : null,
+      leading: adornments.outsideLeading,
+      trailing: adornments.outsideSuffix,
       indicator: scope.readOnly
           ? Icon(
               Icons.lock_outline_rounded,

@@ -107,12 +107,7 @@ extension _PortableCollectionInputRendering
           entryBuilder: (context, item, index) {
             final reference = skir.BindingRef(
               bindingId: control.binding.bindingId,
-              path: skir.ValuePath(
-                segments: [
-                  ...control.binding.path.segments,
-                  skir.PathSegment.createItem(id: item.id),
-                ],
-              ),
+              path: control.binding.path.item(item.id),
             );
             var itemScope = childScope.withBinding(reference, itemBinding);
             if (itemScope == null) {
@@ -218,12 +213,7 @@ extension _PortableCollectionInputRendering
     final item = skir.ItemId(value: "panel:${const Uuid().v4()}");
     final itemLocation = skir.ValueLocation(
       resource: collection.resource,
-      path: skir.ValuePath(
-        segments: [
-          ...collection.path.segments,
-          skir.PathSegment.createItem(id: item),
-        ],
-      ),
+      path: collection.path.item(item),
     );
     if (linkControl != null) {
       await _chooseLink(
@@ -303,17 +293,14 @@ extension _PortableCollectionInputRendering
     PortablePresentationScope childScope, {
     required int rowIndex,
   }) {
-    final base = [
-      ...control.control.binding.path.segments,
-      skir.PathSegment.createItem(id: row.id),
-    ];
+    final path = control.control.binding.path;
     final keyReference = skir.BindingRef(
       bindingId: control.control.binding.bindingId,
-      path: skir.ValuePath(segments: [...base, skir.PathSegment.mapKey]),
+      path: path.item(row.id, skir.PathSegment.mapKey),
     );
     final valueReference = skir.BindingRef(
       bindingId: control.control.binding.bindingId,
-      path: skir.ValuePath(segments: [...base, skir.PathSegment.mapValue]),
+      path: path.item(row.id, skir.PathSegment.mapValue),
     );
     final keyScope = childScope.withBinding(keyReference, control.keyBinding);
     final valueScope = childScope.withBinding(
@@ -336,7 +323,7 @@ extension _PortableCollectionInputRendering
     final scalarPair = key.effectiveInline && value.effectiveInline;
     final rowReference = skir.BindingRef(
       bindingId: control.control.binding.bindingId,
-      path: skir.ValuePath(segments: base),
+      path: path.item(row.id),
     );
     final rowOwner = childScope.authoredAliases.resolve(rowReference);
     if (rowOwner == null) return _diagnostic("The map row is unavailable");

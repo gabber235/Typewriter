@@ -388,12 +388,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       final item = _nextStagedItem(choice.containing);
       embedded = skir.ValueLocation(
         resource: target,
-        path: skir.ValuePath(
-          segments: [
-            ...choice.containing.path.segments,
-            skir.PathSegment.createItem(id: item),
-          ],
-        ),
+        path: choice.containing.path.item(item),
       );
       _appendDirectLinkItem(targetRecord, embedded, materialized);
     } else {
@@ -433,12 +428,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     var index = 0;
     while (true) {
       final candidate = skir.ItemId(value: "$prefix$index");
-      final location = skir.ValuePath(
-        segments: [
-          ...containing.path.segments,
-          skir.PathSegment.createItem(id: candidate),
-        ],
-      );
+      final location = containing.path.item(candidate);
       if (_resources[containing.resource]?.readAt(location)
           is PortablePathUnavailable<skir.DataValue>) {
         return candidate;

@@ -29,11 +29,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       control,
       appearance == null ? scope : scope.withAppearance(appearance),
       _PortableEntryEditing(
-        key: ValueKey((
-          node.nodeId,
-          scope.nativeSourceIdentity(control.binding),
-          scope.diagnosticTarget(control.binding),
-        )),
+        key: _entryKey(scope, control.binding),
         scope: scope,
         control: control,
         mappings: mappings,
@@ -44,11 +40,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, appearance);
-                final leadingNode = switch (content?.leading) {
-                  skir.InputAdornment_contentWrapper(:final value) => value,
-                  _ => scope.associationFor(control).prefix?.node,
-                };
-                final plainLeading = _entryLeading(
+                final adornments = _EntryAdornments(
                   context,
                   control,
                   content,
@@ -56,20 +48,18 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   style,
                   nativeIcon,
                 );
-                final suffix = _entrySuffix(content, scope);
-                final externalLeading = _interactiveAdornment(leadingNode);
-                final leading = plainLeading == null || externalLeading
-                    ? plainLeading
+                final plainLeading = adornments.insideLeading;
+                final leading = plainLeading == null
+                    ? null
                     : leadingBuilder?.call(plainLeading, mutate) ??
                           plainLeading;
-                final externalSuffix = _interactiveAdornment(content?.suffix);
                 final diagnostics = PortableControlDiagnostics.of(context);
                 final outsideTrailing = <Widget>[
                   ?trailingBuilder?.call(context, mutate),
-                  if (externalSuffix) ?suffix,
+                  ?adornments.outsideSuffix,
                 ];
                 return _entryComposition(
-                  leading: externalLeading ? leading : null,
+                  leading: adornments.outsideLeading,
                   trailing: outsideTrailing.isEmpty
                       ? null
                       : Row(
@@ -96,8 +86,8 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         help: current == skir.DataValue.unfilled
                             ? "Not filled in yet"
                             : null,
-                        leading: externalLeading ? null : leading,
-                        trailing: [if (!externalSuffix) ?suffix],
+                        leading: leading,
+                        trailing: adornments.insideTrailing,
                       ),
                       display: (value) =>
                           _mappedDisplay(
@@ -141,11 +131,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
           ? scope
           : scope.withAppearance(input.appearance!),
       _PortableEntryEditing(
-        key: ValueKey((
-          node.nodeId,
-          scope.nativeSourceIdentity(input.control.binding),
-          scope.diagnosticTarget(input.control.binding),
-        )),
+        key: _entryKey(scope, input.control.binding),
         scope: scope,
         control: input.control,
         mappings: input.mappings,
@@ -162,11 +148,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   _ => null,
                 };
                 final multiple = lines != null;
-                final leadingNode = switch (input.content?.leading) {
-                  skir.InputAdornment_contentWrapper(:final value) => value,
-                  _ => scope.associationFor(input.control).prefix?.node,
-                };
-                final leading = _entryLeading(
+                final adornments = _EntryAdornments(
                   context,
                   input.control,
                   input.content,
@@ -174,15 +156,8 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   style,
                   Icons.edit_outlined,
                 );
-                final suffix = _entrySuffix(input.content, scope);
-                final outsideLeading = _interactiveAdornment(leadingNode);
-                final outsideSuffix = _interactiveAdornment(
-                  input.content?.suffix,
-                );
-                return _entryComposition(
-                  leading: outsideLeading ? leading : null,
-                  trailing: outsideSuffix ? suffix : null,
-                  child: _semanticInput(
+                return adornments.around(
+                  _semanticInput(
                     input.control,
                     scope,
                     EditorTextField(
@@ -250,8 +225,8 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         hint:
                             _entryPlaceholder(input.content, scope) ??
                             "Enter text",
-                        leading: outsideLeading ? null : leading,
-                        trailing: [if (!outsideSuffix) ?suffix],
+                        leading: adornments.insideLeading,
+                        trailing: adornments.insideTrailing,
                       ),
                       onChanged: (text) =>
                           write(skir.DataValue.wrapStringValue(text)),

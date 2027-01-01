@@ -217,11 +217,7 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       input,
       scope,
       _PortableEntryEditing(
-        key: ValueKey((
-          node.nodeId,
-          scope.nativeSourceIdentity(source),
-          scope.diagnosticTarget(source),
-        )),
+        key: _entryKey(scope, source),
         scope: scope,
         control: input,
         mappings: null,
@@ -356,15 +352,8 @@ final _functionSourceBinding = skir.ExpressionBindingId(
 );
 
 extension on skir.BindingRef {
-  skir.BindingRef _field(String name) => skir.BindingRef(
-    bindingId: bindingId,
-    path: skir.ValuePath(
-      segments: [
-        ...path.segments,
-        skir.PathSegment.createField(name: name),
-      ],
-    ),
-  );
+  skir.BindingRef _field(String name) =>
+      skir.BindingRef(bindingId: bindingId, path: path.field(name));
 }
 
 extension _FunctionBodyScope on PortablePresentationScope {

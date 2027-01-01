@@ -309,14 +309,6 @@ List<(skir.ValuePath, skir.DataValue?)> _expandPatternStep(
   skir.DataValue? payload,
   skir.FieldPatternSegment segment,
 ) {
-  skir.ValuePath item(skir.ItemId id, [skir.PathSegment? branch]) =>
-      skir.ValuePath(
-        segments: [
-          ...path.segments,
-          skir.PathSegment.createItem(id: id),
-          ?branch,
-        ],
-      );
   final rows = switch (payload) {
     skir.DataValue_mapValueWrapper(:final value) => value.rows,
     _ => const <skir.MapRow>[],
@@ -328,18 +320,19 @@ List<(skir.ValuePath, skir.DataValue?)> _expandPatternStep(
           : [(path.field(value.name), payload?.authoredField(value.name))],
     skir.FieldPatternSegment.items => [
       for (final entry in payload?.authoredItems ?? const <skir.ListItem>[])
-        (item(entry.id), entry.value),
+        (path.item(entry.id), entry.value),
       for (final row in rows) ...[
-        (item(row.id, skir.PathSegment.mapKey), row.key),
-        (item(row.id, skir.PathSegment.mapValue), row.value),
+        (path.item(row.id, skir.PathSegment.mapKey), row.key),
+        (path.item(row.id, skir.PathSegment.mapValue), row.value),
       ],
     ],
     skir.FieldPatternSegment.keys => [
-      for (final row in rows) (item(row.id, skir.PathSegment.mapKey), row.key),
+      for (final row in rows)
+        (path.item(row.id, skir.PathSegment.mapKey), row.key),
     ],
     skir.FieldPatternSegment.values => [
       for (final row in rows)
-        (item(row.id, skir.PathSegment.mapValue), row.value),
+        (path.item(row.id, skir.PathSegment.mapValue), row.value),
     ],
     _ => const [],
   };

@@ -372,19 +372,15 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
     String field,
     skir.PresentationMaterial material,
   ) {
-    final configured = skir.ExpressionBindingId(value: "configured_value");
     final origin = AuthoredBindingAddress(
-      root: AuthoredBindingRoot.local(configured),
+      root: AuthoredBindingRoot.local(configuredValueBindingId),
       path: const [],
     );
     String? problem;
     AuthoredPresentationIndex.build(
       node,
-      {configured: origin},
-      sources: {
-        for (final source in material.dependencies.collections)
-          source.sourceId: source,
-      },
+      {configuredValueBindingId: origin},
+      sources: material.collectionSources,
       onPart: (node, part, aliases) {
         problem ??= "the source control has an unresolved editable part";
         return false;

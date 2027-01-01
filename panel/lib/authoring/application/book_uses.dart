@@ -110,12 +110,7 @@ extension BookUses on PortableAuthoringView {
       if (lets?.resource != entry) continue;
       return skir.ValueLocation(
         resource: book,
-        path: skir.ValuePath(
-          segments: [
-            ...editorRootPath.field(setting).field("filled").segments,
-            skir.PathSegment.createItem(id: item.id),
-          ],
-        ),
+        path: editorRootPath.field(setting).field("filled").item(item.id),
       );
     }
     return null;

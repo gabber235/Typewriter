@@ -139,17 +139,6 @@ bool _sameExpectedItems(
           ),
     );
 
-skir.ValueLocation _item(skir.ValueLocation list, skir.ItemId item) =>
-    skir.ValueLocation(
-      resource: list.resource,
-      path: skir.ValuePath(
-        segments: [
-          ...list.path.segments,
-          skir.PathSegment.createItem(id: item),
-        ],
-      ),
-    );
-
 skir.ValueLocation _root(skir.ResourceId resource) => skir.ValueLocation(
   resource: resource,
   path: skir.ValuePath(segments: const []),

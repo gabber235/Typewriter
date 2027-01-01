@@ -18,19 +18,10 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
     final item = skir.ItemId(value: "panel:${const Uuid().v4()}");
     final itemReference = skir.BindingRef(
       bindingId: reference.bindingId,
-      path: skir.ValuePath(
-        segments: [
-          ...reference.path.segments,
-          skir.PathSegment.createItem(id: item),
-        ],
-      ),
+      path: reference.path.item(item),
     );
     final expected = expectedType(itemReference, context: context);
-    var unwrapped = expected;
-    while (unwrapped is skir.TypeUse_nullableWrapper) {
-      unwrapped = unwrapped.value.value;
-    }
-    final named = switch (unwrapped) {
+    final named = switch (expected.withoutNullableWrappers) {
       skir.TypeUse_namedWrapper(:final value) => value,
       _ => null,
     };
@@ -385,13 +376,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
     skir.TypeUse? branchType(skir.PathSegment branch) => expectedType(
       skir.BindingRef(
         bindingId: reference.bindingId,
-        path: skir.ValuePath(
-          segments: [
-            ...reference.path.segments,
-            skir.PathSegment.createItem(id: item),
-            branch,
-          ],
-        ),
+        path: reference.path.item(item, branch),
       ),
       context: context,
     );
@@ -461,13 +446,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
           operation.applyPreparedRecord(
             skir.ValueLocation(
               resource: target.resource,
-              path: skir.ValuePath(
-                segments: [
-                  ...target.path.segments,
-                  skir.PathSegment.createItem(id: item),
-                  branch,
-                ],
-              ),
+              path: target.path.item(item, branch),
             ),
             prepared.$1,
             prepared.$2,

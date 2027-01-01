@@ -265,7 +265,7 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
             }
           }
 
-          final leading = _entryLeading(
+          final adornments = _EntryAdornments(
             context,
             control,
             content,
@@ -273,10 +273,13 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
             style,
             null,
           );
-          final suffix = _entrySuffix(content, scope);
           Widget choiceSurface(Widget child) => _controlSurface(
             style,
-            _entryComposition(child: child, leading: leading, trailing: suffix),
+            _entryComposition(
+              child: child,
+              leading: adornments.leading,
+              trailing: adornments.suffix,
+            ),
           );
           final presentation = options?.presentation;
           final segmented =
@@ -337,13 +340,6 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
           }
           final popupConstraints = _popupConstraints(scope, popup);
           final shape = _popupShape(context, scope, popup);
-          final externalLeading = _interactiveAdornment(
-            switch (content?.leading) {
-              skir.InputAdornment_contentWrapper(:final value) => value,
-              _ => scope.associationFor(control).prefix?.node,
-            },
-          );
-          final externalSuffix = _interactiveAdornment(content?.suffix);
           final dropdown = Dropdown<String>(
             key: ValueKey("${node.nodeId}.input"),
             choices: offers,
@@ -356,8 +352,8 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
             semanticHint: scope.associationFor(control).description,
             look: style.look.copyWith(
               hint: _entryPlaceholder(content, scope),
-              leading: externalLeading ? null : leading,
-              trailing: [if (!externalSuffix) ?suffix],
+              leading: adornments.insideLeading,
+              trailing: adornments.insideTrailing,
             ),
             list: DropdownListLook(
               color: popup?.fill == null
@@ -396,11 +392,7 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
                     }
                   },
           );
-          return _entryComposition(
-            child: dropdown,
-            leading: externalLeading ? leading : null,
-            trailing: externalSuffix ? suffix : null,
-          );
+          return adornments.around(dropdown);
         },
       ),
     );

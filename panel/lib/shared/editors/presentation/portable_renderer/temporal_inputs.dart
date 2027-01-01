@@ -61,11 +61,7 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
           ? scope
           : scope.withAppearance(input.appearance!),
       _PortableEntryEditing(
-        key: ValueKey((
-          node.nodeId,
-          scope.nativeSourceIdentity(input.control.binding),
-          scope.diagnosticTarget(input.control.binding),
-        )),
+        key: _entryKey(scope, input.control.binding),
         scope: scope,
         control: input.control,
         mappings: input.mappings,
@@ -84,22 +80,13 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, input.appearance);
-                final leading = _entryLeading(
+                final adornments = _EntryAdornments(
                   context,
                   input.control,
                   input.content,
                   scope,
                   style,
                   date ? Icons.calendar_month : Icons.schedule,
-                );
-                final leadingNode = switch (input.content?.leading) {
-                  skir.InputAdornment_contentWrapper(:final value) => value,
-                  _ => scope.associationFor(input.control).prefix?.node,
-                };
-                final externalLeading = _interactiveAdornment(leadingNode);
-                final suffix = _entrySuffix(input.content, scope);
-                final externalSuffix = _interactiveAdornment(
-                  input.content?.suffix,
                 );
                 final field = DateTimePickerField(
                   key: ValueKey("${node.nodeId}.input"),
@@ -125,8 +112,8 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   selectsAll: input.entry?.selectAllOnFocus ?? false,
                   look: style.look.copyWith(
                     hint: _entryPlaceholder(input.content, scope),
-                    leading: externalLeading ? null : leading,
-                    trailing: [if (!externalSuffix) ?suffix],
+                    leading: adornments.insideLeading,
+                    trailing: adornments.insideTrailing,
                   ),
                   display: (value) =>
                       _mappedDisplay(
@@ -148,11 +135,7 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   onDone: complete,
                   popup: _pickerPopup(context, scope, input.popup),
                 );
-                return _entryComposition(
-                  child: field,
-                  leading: externalLeading ? leading : null,
-                  trailing: externalSuffix ? suffix : null,
-                );
+                return adornments.around(field);
               },
             ),
       ),

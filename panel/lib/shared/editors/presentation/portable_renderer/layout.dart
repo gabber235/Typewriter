@@ -306,12 +306,9 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
           ? null
           : skir.BindingRef(
               bindingId: source.bindingId,
-              path: skir.ValuePath(
-                segments: [
-                  ...source.path.segments,
-                  skir.PathSegment.createItem(id: row.id),
-                  if (row.mapValue) skir.PathSegment.mapValue,
-                ],
+              path: source.path.item(
+                row.id,
+                row.mapValue ? skir.PathSegment.mapValue : null,
               ),
             );
       final itemScope = rowReference == null
