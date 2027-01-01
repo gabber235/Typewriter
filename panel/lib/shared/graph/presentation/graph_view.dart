@@ -211,8 +211,9 @@ class _GraphView extends HookConsumerWidget {
     final latestFocused = useRef(focusedBounds)..value = focusedBounds;
     final latestSize = useRef(size);
     final latestClear = useRef(clear)..value = clear;
-    // Where each hand presses the canvas now, which one on a trackpad does
-    // nowhere. Nothing is pulled away below a hand.
+    // Where each hand presses the canvas now, which one on a trackpad and
+    // fingers that are down together do nowhere. Nothing is pulled away below a
+    // hand.
     final hands = useRef(<int, Offset?>{});
     void followFocused() => WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
@@ -747,11 +748,18 @@ class _GraphView extends HookConsumerWidget {
       },
     );
 
+    // Another hand ends the gesture of the first, which is no click then.
+    void pressNowhere() {
+      hands.value.updateAll((_, _) => null);
+      pressed.value = null;
+    }
+
     void uses(PointerEvent event) =>
         byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
       onPointerPanZoomStart: (start) {
         uses(start);
+        pressNowhere();
         hands.value[start.pointer] = null;
       },
       onPointerPanZoomEnd: (end) => hands.value.remove(end.pointer),
@@ -764,7 +772,12 @@ class _GraphView extends HookConsumerWidget {
       },
       onPointerDown: (down) {
         uses(down);
-        hands.value[down.pointer] = down.position;
+        if (hands.value.isEmpty) {
+          hands.value[down.pointer] = down.position;
+        } else {
+          pressNowhere();
+          hands.value[down.pointer] = null;
+        }
         // What a press on the map just started goes on.
         if (viewport.kept != null) viewport.hold();
       },

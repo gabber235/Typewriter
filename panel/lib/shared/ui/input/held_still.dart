@@ -9,6 +9,9 @@ class HeldStill<T extends Object> {
         vsync: vsync,
         duration: const Duration(milliseconds: 600),
         reverseDuration: const Duration(milliseconds: 140),
+        // It measures how long a person holds still, which reduced motion would
+        // cut short.
+        animationBehavior: AnimationBehavior.preserve,
       );
 
   static const rests = Duration(milliseconds: 350);
