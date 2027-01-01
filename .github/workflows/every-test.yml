@@ -85,7 +85,9 @@ jobs:
         run: in-shell cargo xtask evidence stage
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ matrix.part == 'full' && secrets.OP_SERVICE_ACCOUNT_TOKEN || '' }}
-      # The full deployment's own logs stay on the runner: they come from a cluster with real secrets.
+      # The full deployment's own logs stay on the runner: they come from a cluster with real secrets. When
+      # it fails, all it printed is in the artifact `night-full` above, encrypted for the readers in
+      # harness/night-key.txt.
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
