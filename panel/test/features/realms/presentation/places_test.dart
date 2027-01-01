@@ -160,19 +160,24 @@ void main() {
     expect(kept(panel), isEmpty);
   });
 
-  testWidgets("a deleted place gives its number back", (tester) async {
-    final panel = await open(tester);
-    await go(panel, far.pageId);
-    await pin(panel, LogicalKeyboardKey.digit1);
-    await go(panel, intro.pageId);
-    panel.world.requireRealm.remoteChange((edit) => edit.delete(far.pageId));
-    await panel.settle();
-    expect(kept(panel), ["Far away"]);
+  for (final (how, motion) in [("motion", true), ("reduced motion", false)]) {
+    testWidgets("a deleted place gives its number back with $how", (
+      tester,
+    ) async {
+      final panel = await open(tester, motion: motion);
+      await go(panel, far.pageId);
+      await pin(panel, LogicalKeyboardKey.digit1);
+      await go(panel, intro.pageId);
+      panel.world.requireRealm.remoteChange((edit) => edit.delete(far.pageId));
+      await panel.settle();
+      expect(kept(panel), ["Far away"]);
 
-    await panel.press(LogicalKeyboardKey.digit1);
-    expect(kept(panel), isEmpty);
-    expect(place(panel), intro.pageId.value);
-  });
+      await panel.press(LogicalKeyboardKey.digit1);
+      expect(kept(panel), isEmpty);
+      expect(find.byType(PlaceChip), findsNothing);
+      expect(place(panel), intro.pageId.value);
+    });
+  }
 
   testWidgets("the board pins at any number and goes there", (tester) async {
     final panel = await open(tester);
@@ -252,12 +257,11 @@ void main() {
     expect(place(panel), far.pageId.value);
   });
 
-  Future<PanelDriver> example(WidgetTester tester, {bool motion = false}) =>
-      tester.pumpPanel([
-        signedIn(ada, organization: acme),
-        exampleRealm(),
-        window(const Size(1600, 1000)),
-      ], motion: motion);
+  Future<PanelDriver> example(WidgetTester tester) => tester.pumpPanel([
+    signedIn(ada, organization: acme),
+    exampleRealm(),
+    window(const Size(1600, 1000)),
+  ]);
   skir.ResourceId exampleResource(String name) =>
       ExampleRealm.named.firstWhere((it) => it.$1.endsWith(name)).$2;
   final arrival = exampleResource(": Arrival at the quay");
@@ -370,10 +374,9 @@ void main() {
 
     /// Takes "Quest" from its page, with "Arrival at the quay" pinned at 4.
     Future<(PanelDriver, TestGesture, List<Offset>)> take(
-      WidgetTester tester, {
-      bool motion = false,
-    }) async {
-      final panel = await example(tester, motion: motion);
+      WidgetTester tester,
+    ) async {
+      final panel = await example(tester);
       await go(panel, arrival);
       await pin(panel, LogicalKeyboardKey.digit4);
       await go(panel, exampleTagsId);

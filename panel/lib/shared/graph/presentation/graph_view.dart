@@ -748,11 +748,18 @@ class _GraphView extends HookConsumerWidget {
       },
     );
 
+    // Another hand ends the gesture of the first, which is no click then.
+    void pressNowhere() {
+      hands.value.updateAll((_, _) => null);
+      pressed.value = null;
+    }
+
     void uses(PointerEvent event) =>
         byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
       onPointerPanZoomStart: (start) {
         uses(start);
+        pressNowhere();
         hands.value[start.pointer] = null;
       },
       onPointerPanZoomEnd: (end) => hands.value.remove(end.pointer),
@@ -768,9 +775,8 @@ class _GraphView extends HookConsumerWidget {
         if (hands.value.isEmpty) {
           hands.value[down.pointer] = down.position;
         } else {
-          // Another finger ends the gesture of the first, which is no click.
-          hands.value.updateAll((_, _) => null);
-          hands.value[down.pointer] = pressed.value = null;
+          pressNowhere();
+          hands.value[down.pointer] = null;
         }
         // What a press on the map just started goes on.
         if (viewport.kept != null) viewport.hold();
