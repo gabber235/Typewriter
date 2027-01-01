@@ -81,7 +81,7 @@ Imprint assembles one canonical manifest for each artifact. KSP processors contr
 
 Generated registrars contribute runtime setup only to their declared domains. Compiled artifact producers own source specific compilation, while the engine content gateway admits compiled artifacts into the engine resource graph. Element declarations provide authored data and editor semantics. They do not own execution setup or compiled content assembly.
 
-The conformance extension proves declared type identities, generated prototypes, element descriptors, source part eligibility, generated registrars, and engine targeting.
+The conformance extension proves declared type identities, generated prototypes, element descriptors, source part eligibility, generated registrars, and engine targeting. Only tests and the panel's example content load it, so no stack or server deploys it.
 
 ## Runtime status
 
