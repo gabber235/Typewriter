@@ -15,6 +15,7 @@ use crate::cargo_build::{CargoBuild, Invocation, Outcome, Packages, metadata};
 use crate::cluster::{CheckedOut, CiCluster, Flux};
 use crate::digest::Environment;
 use crate::lock::HeavyTurn;
+use crate::review::change::copy_index;
 use crate::{CommandExt, Context, Scratch, secrets};
 
 /// Tools deploy runs, for the doctor.
@@ -525,14 +526,7 @@ impl<'a> LocalMirror<'a> {
 fn backend_tree(ctx: &Context) -> Result<String> {
     let scratch = Scratch::new("deploy-index")?;
     let index = scratch.0.join("index");
-    let own = ctx
-        .tool(
-            ".",
-            "git",
-            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-        )
-        .output_text()?;
-    fs::copy(own.trim(), &index)?;
+    copy_index(ctx, &index)?;
     ctx.tool(".", "git", &["add", "--all", "--", "backend"])
         .env("GIT_INDEX_FILE", &index)
         .run()?;

@@ -2,7 +2,7 @@
 //! tree, not `HEAD`, so an agent can review before committing and CI reviews its checkout.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -155,6 +155,28 @@ pub fn git(ctx: &Context, args: &[&str]) -> Command {
     let mut command = ctx.tool(".", "git", &["-c", "core.quotePath=false"]);
     command.args(args);
     command
+}
+
+/// Copies the index of the checkout to `to`, for a command that must leave the real one as it is. Without
+/// an index there is nothing to copy, and Git starts an empty one.
+///
+/// The copy keeps the time of the original. Git only reads a file again when it changed size or time, or
+/// when it is no older than the index, so a newer copy hides an edit made right after the index was written.
+pub fn copy_index(ctx: &Context, to: &Path) -> Result<()> {
+    let own = git(
+        ctx,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )
+    .output_text()?;
+    let own = Path::new(own.trim());
+    if !own.exists() {
+        return Ok(());
+    }
+    // Read before the copy: when Git writes the index meanwhile, too old only costs reading more.
+    let written = own.metadata()?.modified()?;
+    fs::copy(own, to)
+        .and_then(|_| File::options().write(true).open(to)?.set_modified(written))
+        .with_context(|| format!("cannot copy the index to {}", to.display()))
 }
 
 /// The commit a change is compared with: the merge base of `HEAD` and `base`; without one, of
