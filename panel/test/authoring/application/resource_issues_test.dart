@@ -144,7 +144,7 @@ void main() {
       expect(review.projectSavedIssues(base).single.current, isTrue);
       for (final retained in [
         RealmPublicationView.checking(display: review.review),
-        RealmPublicationView.unavailable("Offline", display: review.review),
+        RealmPublicationView.unanswered(display: review.review),
         RealmPublicationView.requestActive(display: review.review),
         RealmPublicationView.uncertain(
           "Unknown outcome",

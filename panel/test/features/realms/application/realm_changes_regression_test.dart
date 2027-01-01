@@ -268,7 +268,8 @@ void main() {
     ]);
     for (final view in [
       RealmPublicationView.checking(display: status),
-      RealmPublicationView.unavailable("Offline", display: status),
+      RealmPublicationView.unanswered(display: status),
+      RealmPublicationView.unavailable(display: status),
       RealmPublicationView.requestActive(display: status),
       RealmPublicationView.uncertain("No reply", display: status),
     ]) {
@@ -280,8 +281,7 @@ void main() {
       isEmpty,
     );
     expect(
-      const RealmPublicationView.unavailable("Offline")
-          .projectSavedIssues(null),
+      const RealmPublicationView.unanswered().projectSavedIssues(null),
       isEmpty,
     );
   });

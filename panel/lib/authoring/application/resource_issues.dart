@@ -207,7 +207,9 @@ abstract class ResourceIssues with _$ResourceIssues {
           reloading ||
           publication is CheckingRealmPublication ||
           publication is RequestActiveRealmPublication,
-      unavailable: publication is UnavailableRealmPublication,
+      unavailable:
+          publication is UnansweredRealmPublication ||
+          publication is UnavailableRealmPublication,
     );
   }
 
@@ -249,6 +251,7 @@ extension PublicationIssueProjection on RealmPublicationView {
     final status = review;
     final retained =
         this is CheckingRealmPublication ||
+        this is UnansweredRealmPublication ||
         this is UnavailableRealmPublication ||
         this is RequestActiveRealmPublication ||
         this is UncertainRealmPublication;
@@ -376,7 +379,7 @@ AsyncValue<ResourceIssues> resourceIssues(Ref ref, AuthoringScope scope) {
       publication:
           publication.value ??
           (publication.hasError
-              ? RealmPublicationView.unavailable(publication.error.toString())
+              ? const RealmPublicationView.unavailable()
               : const RealmPublicationView.checking()),
       reloading: source.isLoading || publication.isLoading,
     ),
