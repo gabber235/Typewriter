@@ -112,7 +112,8 @@ internal class Realm(
     private val catalogActivator: RealmCatalogActivator = DefaultRealmCatalogActivator,
 ) {
     private val lifecycle = Mutex()
-    private val catalogInvalidations = RealmCatalogInvalidationProcess(catalogs, scope, telemetry, retryPolicy, delayScheduler)
+    private val retries = Retries(telemetry, retryPolicy)
+    private val catalogInvalidations = RealmCatalogInvalidationProcess(catalogs, scope, retries)
     private var database: Surreal? = null
     private var views: AuthoringViewStore? = null
     private var checks: RealmCheckRuntime? = null
@@ -253,7 +254,6 @@ internal class Realm(
                 )
             // Which entry types no engine runs comes from the deployment, and the view holds it under admission.
             coverageFollower = scope.launch { host.engineCoverage.collect { authoring.cover(it) } }
-            val retries = Retries(telemetry, retryPolicy)
             val engineAdmissions = EngineAdmissions(stored, retries, ownerOf)
             engineFollower = scope.launch(Dispatchers.IO) { engineAdmissions.follow(host.attachedEngines) }
             val knowledge = ServerKnowledgeFollower(host.gameServers, stored, viewStore, authoring, retries)

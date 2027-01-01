@@ -43,7 +43,6 @@ import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
@@ -130,16 +129,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                         references,
                     ) as DataValue.RecordWrapper
                 emit(EditIntent.CreateResourceWrapper(created.copy(record = created.record.copy(fields = fields.value.fields))))
-                references.forEach {
-                    connection(
-                        ConnectIntent(
-                            source = it,
-                            target = it.target.resource,
-                            counterpart = explicitOpposite(it),
-                            inlet = it.target.inlet,
-                        ),
-                    )
-                }
+                references.forEach { it.reconnect() }
             }
 
             is EditIntent.UnsetFieldWrapper -> {
@@ -152,28 +142,11 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 val references = mutableListOf<LinkOccurrence>()
                 val value = strip(set.value, set.at, references)
                 if (references.size == 1 && references.single().id.location == set.at) {
-                    val ref = references.single()
-                    connection(
-                        ConnectIntent(
-                            source = ref,
-                            target = ref.target.resource,
-                            counterpart = explicitOpposite(ref),
-                            inlet = ref.target.inlet,
-                        ),
-                    )
+                    references.single().reconnect()
                 } else {
                     clearReferences(set.at)
                     writeAt(set.at, value)
-                    references.forEach {
-                        connection(
-                            ConnectIntent(
-                                source = it,
-                                target = it.target.resource,
-                                counterpart = explicitOpposite(it),
-                                inlet = it.target.inlet,
-                            ),
-                        )
-                    }
+                    references.forEach { it.reconnect() }
                 }
             }
 
@@ -182,16 +155,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 val references = mutableListOf<LinkOccurrence>()
                 val value = strip(insert.item.value, insert.at.item(insert.item.id), references)
                 emit(EditIntent.InsertWrapper(insert.copy(item = insert.item.copy(value = value))))
-                references.forEach {
-                    connection(
-                        ConnectIntent(
-                            source = it,
-                            target = it.target.resource,
-                            counterpart = explicitOpposite(it),
-                            inlet = it.target.inlet,
-                        ),
-                    )
-                }
+                references.forEach { it.reconnect() }
             }
 
             is EditIntent.RemoveWrapper -> {
@@ -249,12 +213,23 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
             AuthoringMutationPlanner(baseline, work).replayStaged(staged, removed, edit)
         }
 
+    /** Connects this link, stripped from a written value, again to the target and opposite it names. */
+    private fun LinkOccurrence.reconnect() =
+        connection(
+            ConnectIntent(
+                source = this,
+                target = target.resource,
+                counterpart = explicitOpposite(this),
+                inlet = target.inlet,
+            ),
+        )
+
     private fun connection(intent: ConnectIntent) {
         val source = intent.source
         val contract =
             baseline.catalog.relations.singleOrNull { it.first.id == source.id.endpoint || it.second.id == source.id.endpoint }
                 ?: error("Unknown relation endpoint ${source.id.endpoint}")
-        val endpoint = if (contract.first.id == source.id.endpoint) contract.second.id else contract.first.id
+        val endpoint = contract.oppositeOf(source.id.endpoint).id
         val target = resources[intent.target] ?: error("The relation target is unavailable")
         val counterpart =
             when (val requested = intent.counterpart) {
@@ -302,48 +277,25 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                                 intent.target,
                                 resources.getValue(intent.target),
                                 stagedCatalog.checked,
-                            ).filter { it.path.atOrBelow(embedded.path) }
+                            ).filter { it.path.isWithin(embedded.path) }
                     require(locations.size == 1) { "The prepared counterpart has ambiguous endpoints" }
-                    CounterpartChoice.ExistingWrapper(
-                        LinkOccurrence(
-                            id = LinkOccurrenceId(endpoint = endpoint, location = locations.single()),
-                            source = intent.target,
-                            target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
-                        ),
-                    )
+                    CounterpartChoice.ExistingWrapper(source.inverseAt(endpoint, locations.single()))
                 }
 
                 null -> {
                     when (val binding = ResourceValueMapper.counterpartBinding(endpoint, intent.target, target, stagedCatalog.checked)) {
                         is CounterpartBinding.Scalar -> {
-                            CounterpartChoice.ExistingWrapper(
-                                LinkOccurrence(
-                                    id = LinkOccurrenceId(endpoint = endpoint, location = binding.location),
-                                    source = intent.target,
-                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
-                                ),
-                            )
+                            CounterpartChoice.ExistingWrapper(source.inverseAt(endpoint, binding.location))
                         }
 
                         is CounterpartBinding.Collection -> {
-                            CounterpartChoice.ExistingWrapper(
-                                LinkOccurrence(
-                                    id =
-                                        LinkOccurrenceId(
-                                            endpoint = endpoint,
-                                            location =
-                                                binding.location.item(
-                                                    item(
-                                                        "inverse:${LinkOccurrenceId.serializer.toJsonCode(
-                                                            source.id,
-                                                        )}:${ValueLocation.serializer.toJsonCode(binding.location)}",
-                                                    ),
-                                                ),
-                                        ),
-                                    source = intent.target,
-                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
-                                ),
-                            )
+                            val id =
+                                item(
+                                    "inverse:${LinkOccurrenceId.serializer.toJsonCode(
+                                        source.id,
+                                    )}:${ValueLocation.serializer.toJsonCode(binding.location)}",
+                                )
+                            CounterpartChoice.ExistingWrapper(source.inverseAt(endpoint, binding.location.item(id)))
                         }
 
                         CounterpartBinding.Missing -> {
@@ -366,14 +318,9 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
     private fun explicitOpposite(source: LinkOccurrence): CounterpartChoice? {
         val path = source.target.opposite ?: return null
         val contract = baseline.catalog.relations.single { it.first.id == source.id.endpoint || it.second.id == source.id.endpoint }
-        val endpoint = if (contract.first.id == source.id.endpoint) contract.second.id else contract.first.id
-        return CounterpartChoice.ExistingWrapper(
-            LinkOccurrence(
-                id = LinkOccurrenceId(endpoint = endpoint, location = ValueLocation(resource = source.target.resource, path = path)),
-                source = source.target.resource,
-                target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
-            ),
-        )
+        val endpoint = contract.oppositeOf(source.id.endpoint).id
+        val location = ValueLocation(resource = source.target.resource, path = path)
+        return CounterpartChoice.ExistingWrapper(source.inverseAt(endpoint, location))
     }
 
     private fun clearReferences(at: ValueLocation) {
@@ -383,7 +330,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 mapOf(at.resource to record),
             ).filter {
                 it.id.location.path
-                    .atOrBelow(at.path)
+                    .isWithin(at.path)
             }.forEach { emit(EditIntent.DisconnectRelationWrapper(it.id)) }
     }
 
@@ -455,6 +402,3 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
 
     private fun item(key: String): ItemId = ItemId(value = "operation:" + "$invocationId:$key:${allocation++}".sha256Hex())
 }
-
-private fun ValuePath.atOrBelow(other: ValuePath) =
-    segments.size >= other.segments.size && segments.take(other.segments.size) == other.segments

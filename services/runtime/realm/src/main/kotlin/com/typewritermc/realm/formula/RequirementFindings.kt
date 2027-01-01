@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.edit.isWithin
 import com.typewritermc.authoring.edit.matches
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
@@ -47,7 +48,6 @@ import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -66,7 +66,7 @@ internal data class RequirementFindings(
         val stored = (values.value(list) as? Availability.Available)?.value?.unwrapNamed()
         val rules = (stored as? DataValue.ListValueWrapper)?.items.orEmpty()
         if (rules.isEmpty()) return emptyList()
-        val sites = reads.read(FormulasOf(resource)).filter { it.at.path.isBelow(list.path) }
+        val sites = reads.read(FormulasOf(resource)).filter { it.at.path.isWithin(list.path) }
         val checked = sites.associateWith { reads.read(CheckFormula(it.at)) }
         val sources = checked.mapValues { (_, formula) -> sourcesOf(formula, resource) }
         val outside =
@@ -89,7 +89,7 @@ internal data class RequirementFindings(
                 .filter { (site, formula) ->
                     sources.getValue(site).variables.isNotEmpty() || formula?.needsKeys() == true
                 }.keys
-        val tried = rules.map { list.item(it.id) }.filter { rule -> untried.none { it.at.path.isBelow(rule.path) } }
+        val tried = rules.map { list.item(it.id) }.filter { rule -> untried.none { it.at.path.isWithin(rule.path) } }
         return unguarded + refusedDefault(checkNotNull(values.export(resource)), tried)
     }
 
@@ -106,7 +106,7 @@ internal data class RequirementFindings(
         val guarded =
             there != null &&
                 reads.read(FormulasOf(other)).any { site ->
-                    site.at.path.isBelow(there.path) && resource in sourcesOf(reads.read(CheckFormula(site.at)), other).variables
+                    site.at.path.isWithin(there.path) && resource in sourcesOf(reads.read(CheckFormula(site.at)), other).variables
                 }
         if (guarded) return null
         val name = SourceEvaluationEnvironment(reads).resourceName(other.toResourceId())
@@ -323,7 +323,7 @@ private class FormulaSources(
         if (!content.add(place)) return
         reads
             .read(FormulasOf(place.resource))
-            .filter { !it.changes && it.at.path.isBelow(place.path) }
+            .filter { !it.changes && it.at.path.isWithin(place.path) }
             .forEach { site -> reads.read(CheckFormula(site.at))?.tree?.let(::collect) }
     }
 
@@ -371,9 +371,6 @@ private class FormulaSources(
 }
 
 private fun TypeUse.unwrapNullable(): TypeUse = if (this is TypeUse.NullableWrapper) value.value else this
-
-private fun ValuePath.isBelow(prefix: ValuePath): Boolean =
-    segments.size >= prefix.segments.size && segments.subList(0, prefix.segments.size) == prefix.segments
 
 private const val CLOCK = "the clock"
 private const val ROLL = "a random roll"

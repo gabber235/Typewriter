@@ -222,40 +222,17 @@ object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         contracts: List<RelationContract>,
         catalog: CheckedCatalog,
-    ): LinkJudgement =
-        judge(
-            occurrence = occurrence,
-            oppositeAt = oppositeAt,
-            resources = resources,
-            byEndpoint = contracts.byEndpoint(),
-            catalog = catalog,
-        )
-
-    private fun judge(
-        occurrence: LinkOccurrence,
-        oppositeAt: (ValueLocation, EndpointId) -> LinkOccurrence?,
-        resources: Map<ResourceId, AuthoringRecord>,
-        byEndpoint: Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>>,
-        catalog: CheckedCatalog?,
     ): LinkJudgement {
-        val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
-        val end = catalog?.endOf(occurrence.target, resources::get)
+        val candidates = contracts.byEndpoint()[occurrence.id.endpoint].orEmpty()
+        val end = catalog.endOf(occurrence.target, resources::get)
         nowhere(occurrence, candidates.size, resources, end)?.let { code ->
             return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = code))
         }
         val (contract, slot) = candidates.single()
         val (sourceEndpoint, targetEndpoint) = contract.ends(slot)
-        if (catalog != null && end != null) {
-            endTypeProblem(
-                occurrence,
-                resources,
-                end,
-                sourceEndpoint,
-                targetEndpoint,
-                catalog,
-            )?.let { return LinkJudgement(occurrence, problem = it) }
-        }
-        val fit = if (catalog == null || end == null) null else slotFit(occurrence, resources, end, targetEndpoint, catalog)
+        endTypeProblem(occurrence, resources, end, sourceEndpoint, targetEndpoint, catalog)
+            ?.let { return LinkJudgement(occurrence, problem = it) }
+        val fit = slotFit(occurrence, resources, end, targetEndpoint, catalog)
         val expected = targetEndpoint.id
         val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
         val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
@@ -274,7 +251,7 @@ object ResourceValueMapper {
         occurrence: LinkOccurrence,
         relations: Int,
         resources: Map<ResourceId, AuthoringRecord>,
-        end: LinkEnd?,
+        end: LinkEnd,
     ): String? =
         when {
             relations == 0 -> "unknown_endpoint"

@@ -188,7 +188,7 @@ internal class StoredRepository(
         id: String,
         scanKeys: Set<String> = emptySet(),
     ) = database.inTransaction { transaction ->
-        val changed = transaction.record("stored_state", "publication").string("value") != id
+        val changed = transaction.selectedPublication() != id
         transaction.selectStoredPublication(id, clock.instant())
         scanKeys.forEach { transaction.startScan(it, restart = changed) }
     }
@@ -200,7 +200,7 @@ internal class StoredRepository(
             if (selected.string("value") == publication) selected.long("number")?.let(Instant::ofEpochMilli) else null
         }
 
-    fun publication(): String? = database.inPreviewTransaction { it.record("stored_state", "publication").string("value") }
+    fun publication(): String? = database.inPreviewTransaction { it.selectedPublication() }
 
     fun installScans(
         publication: String,
@@ -211,7 +211,7 @@ internal class StoredRepository(
     ): Boolean =
         database
             .inTransaction { transaction ->
-                if (transaction.record("stored_state", "publication").string("value") != publication) return@inTransaction false
+                if (transaction.selectedPublication() != publication) return@inTransaction false
                 if (!incremental) transaction.discovery(publication, outputs.values.flatten().toSet(), receivers)
                 keys.forEach { key ->
                     transaction.startScan(key, restart = false)
@@ -227,7 +227,7 @@ internal class StoredRepository(
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
-    fun executable(): String? = database.inPreviewTransaction { it.record("stored_state", "executable").string("value") }
+    fun executable(): String? = database.inPreviewTransaction { it.executableFingerprint() }
 
     private fun Transaction.discovery(
         publication: String?,
@@ -247,7 +247,7 @@ internal class StoredRepository(
     ): Boolean =
         database
             .inTransaction { transaction ->
-                if (transaction.record("stored_state", "executable").string("value") == fingerprint) return@inTransaction false
+                if (transaction.executableFingerprint() == fingerprint) return@inTransaction false
                 transaction.put("stored_state", "executable", mapOf("value" to fingerprint))
                 transaction.discovery(null, outputs, emptyMap())
                 true
@@ -272,7 +272,7 @@ internal class StoredRepository(
     /** The change that began the current lifetime of [owner], or null when it has none. */
     fun began(owner: String): Long? = database.inPreviewTransaction { it.record("stored_owner", owner).long("since") }
 
-    fun lifetime(owner: String): String? = database.inPreviewTransaction { it.record("stored_owner", owner).string("lifetime") }
+    fun lifetime(owner: String): String? = database.inPreviewTransaction { it.lifetimeOf(owner) }
 
     fun follow(
         engine: String,
@@ -296,7 +296,7 @@ internal class StoredRepository(
                 rows,
                 requestedOwners
                     .mapNotNull { owner ->
-                        transaction.record("stored_owner", owner).string("lifetime")?.let { owner to it }
+                        transaction.lifetimeOf(owner)?.let { owner to it }
                     }.toMap(),
                 pending,
             )
@@ -356,7 +356,7 @@ internal class StoredRepository(
             require(existing.strings("parents").toSet() == parents) { "Identity ownership changed during a lifetime" }
             return it
         }
-        require(parents.all { record("stored_owner", it).string("lifetime") != null }) { "Missing identity owner" }
+        require(parents.all { lifetimeOf(it) != null }) { "Missing identity owner" }
         val lifetime = UUID.randomUUID().toString()
         beginLifetime(owner, lifetime, parents.toList())
         journal(ChangedRows(), population = setOf(owner))
@@ -477,7 +477,7 @@ internal class StoredRepository(
     ): Boolean =
         database
             .inTransaction { transaction ->
-                val current = transaction.record("stored_owner", owner).string("lifetime") ?: return@inTransaction false
+                val current = transaction.lifetimeOf(owner) ?: return@inTransaction false
                 if (expectedLifetime != null && current != expectedLifetime) return@inTransaction false
                 transaction.purge(transaction.descendants(owner), forget, transaction.lastChange())
                 true
@@ -496,7 +496,7 @@ internal class StoredRepository(
         val before = endBindings(affected, kept)
         val lifetimes =
             (affected + before.keys.flatMap { it.owners }).associateWith {
-                checkNotNull(record("stored_owner", it).string("lifetime"))
+                checkNotNull(lifetimeOf(it))
             }
         if (forget) {
             affected.forEach { delete("stored_owner", it) }
@@ -526,7 +526,7 @@ internal class StoredRepository(
         guarded: Set<String>,
         made: Set<String>,
     ): ResetScope? {
-        if (record("stored_owner", owner).string("lifetime") == null) return null
+        if (lifetimeOf(owner) == null) return null
         val affected = descendants(owner)
         val judged = owned(affected, guarded) + guards(affected.flatMapTo(linkedSetOf(), ::mentionsOf), guarded)
         return ResetScope(affected, judged, if (judged.isEmpty()) emptySet() else owned(affected, made))
@@ -556,7 +556,7 @@ internal class StoredRepository(
         lifetime: String,
         reset: StoredReset,
     ): Boolean =
-        record("stored_owner", owner).string("lifetime") == lifetime &&
+        lifetimeOf(owner) == lifetime &&
             resetScope(owner, reset.judges.guarded, reset.judges.made) == reset.judges.scope &&
             mentioning(reset.remains.mentions) == reset.remains.pointing &&
             ownerFailure(reset.evaluation) == null && valid(reset.evaluation)
@@ -913,7 +913,7 @@ internal class StoredRepository(
                 val event = transaction.record("stored_invalidation", invalidation.toString())
                 if (event.isNone || event.isNull) return@inTransaction false
                 if (owners.any { (owner, lifetime) ->
-                        transaction.record("stored_owner", owner).string("lifetime") != lifetime
+                        transaction.lifetimeOf(owner) != lifetime
                     }
                 ) {
                     return@inTransaction false
@@ -1012,7 +1012,7 @@ internal class StoredRepository(
                 val subscription = next.deadline.subscription
                 // Read inside the transaction, so whoever holds a schedule and then looks sees every moment that started.
                 if (startable?.contains(subscription) == false) return@inTransaction false
-                if (transaction.record("stored_state", "publication").string("value") != publication) return@inTransaction false
+                if (transaction.selectedPublication() != publication) return@inTransaction false
                 if (transaction.slots(setOf(subscription))[subscription] != held) return@inTransaction false
                 if (passed != null && transaction.busy(subscription)) return@inTransaction false
                 val change = transaction.nextChange()
@@ -1243,7 +1243,7 @@ internal class StoredRepository(
         for (address in outputs) {
             val existing = record("stored_production", address.encoded)
             if (existing.isNone || existing.isNull || existing.string("key") == key) continue
-            if (existing.string("executable") != record("stored_state", "executable").string("value")) return StoredAdmission.WAITING
+            if (existing.string("executable") != executableFingerprint()) return StoredAdmission.WAITING
             rejectBinding(key, owners, "Stored place ${address.encoded} is already maintained by ${existing.string("key")}")
             return StoredAdmission.CONFLICT
         }
@@ -1265,8 +1265,8 @@ internal class StoredRepository(
                 "key" to key,
                 "reason" to reason,
                 "owner_keys" to owners.toList(),
-                "owners" to encodeOwners(owners.associateWith { checkNotNull(record("stored_owner", it).string("lifetime")) }),
-                "executable" to record("stored_state", "executable").string("value"),
+                "owners" to encodeOwners(owners.associateWith { checkNotNull(lifetimeOf(it)) }),
+                "executable" to executableFingerprint(),
             ),
         )
         delete("stored_work", key)
@@ -1290,7 +1290,7 @@ internal class StoredRepository(
                 "path" to address.path,
                 "bindings" to address.bindings,
                 "owner_keys" to owners.toList(),
-                "executable" to record("stored_state", "executable").string("value"),
+                "executable" to executableFingerprint(),
             ),
         )
     }
@@ -1347,11 +1347,11 @@ internal class StoredRepository(
 
     private fun Transaction.evidenceCurrent(evidence: Value): Boolean {
         if (evidence.isNone || evidence.isNull ||
-            evidence.string("publication") != record("stored_state", "publication").string("value")
+            evidence.string("publication") != selectedPublication()
         ) {
             return false
         }
-        if (evidence.string("executable") != record("stored_state", "executable").string("value")) return false
+        if (evidence.string("executable") != executableFingerprint()) return false
         if (!evidenceOwnersCurrent(evidence)) return false
         if (!providersCurrent(decodeOwners(checkNotNull(evidence.string("provider_tokens"))))) return false
         return true
@@ -1361,7 +1361,7 @@ internal class StoredRepository(
     private fun Transaction.unknownProduction(declaration: String): Boolean {
         val discovery = record("stored_discovery", declaration)
         val source = discovery.string("source") ?: return false
-        if (discovery.string("publication") != record("stored_state", "publication").string("value")) return true
+        if (discovery.string("publication") != selectedPublication()) return true
         return rows(
             "${ListLookup.InvalidationSources.asking("VALUE sequence")} LIMIT 1;",
             mapOf("sources" to listOf(source)),
@@ -1385,8 +1385,8 @@ internal class StoredRepository(
 
     private fun Transaction.evidenceOwnersCurrent(evidence: Value): Boolean {
         val owners = decodeOwners(checkNotNull(evidence.string("lifetimes")))
-        if (owners.any { (owner, token) -> record("stored_owner", owner).string("lifetime") != token }) return false
-        return evidence.strings("absent_owners").none { record("stored_owner", it).string("lifetime") != null }
+        if (owners.any { (owner, token) -> lifetimeOf(owner) != token }) return false
+        return evidence.strings("absent_owners").none { lifetimeOf(it) != null }
     }
 
     private fun Transaction.providersCurrent(providers: Map<String, String>): Boolean =
@@ -1399,7 +1399,7 @@ internal class StoredRepository(
     }
 
     private fun Transaction.lifetimesHold(owners: Map<String, String>): Boolean =
-        owners.all { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") == lifetime }
+        owners.all { (owner, lifetime) -> lifetimeOf(owner) == lifetime }
 
     /** Why [evaluation] can never be stored. The end of an owner it only found makes it no longer [valid] instead. */
     private fun Transaction.ownerFailure(evaluation: StoredEvaluation): Refused? {
@@ -1454,7 +1454,7 @@ internal class StoredRepository(
         led: Set<String> = emptySet(),
     ): StoredAdmission {
         val (key, owners, outputs, after, before, asksWhatEnded) = dependent
-        if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
+        if (owners.any { (owner, lifetime) -> lifetimeOf(owner) != lifetime }) {
             return StoredAdmission.OBSOLETE
         }
         val admission = admitClaims(key, owners.keys, outputs)
@@ -1488,16 +1488,16 @@ internal class StoredRepository(
     /** Whether whatever [evaluation] found alive or gone still is, and whatever can refuse what it ends is still the same. */
     private fun Transaction.endingsHold(evaluation: StoredEvaluation): Boolean =
         lifetimesHold(evaluation.owners) &&
-            evaluation.absentOwners.none { record("stored_owner", it).string("lifetime") != null } &&
+            evaluation.absentOwners.none { lifetimeOf(it) != null } &&
             evaluation.ended.all { guards(it.finds, it.guarded) == it.guards } &&
             evaluation.carried.all { endedSince(it.change, it.finds) == it.gone }
 
     private fun Transaction.valid(evaluation: StoredEvaluation): Boolean {
-        if (evaluation.executable != record("stored_state", "executable").string("value")) return false
+        if (evaluation.executable != executableFingerprint()) return false
         if (evaluation.pending.isNotEmpty() || evaluation.pendingProvider) return false
         if (!providersCurrent(evaluation.providers)) return false
         check(evaluation.expected.keys.containsAll(evaluation.changes.keys)) { "Every mutation must validate its target" }
-        if (record("stored_state", "publication").string("value") != evaluation.publication) return false
+        if (selectedPublication() != evaluation.publication) return false
         if (!endingsHold(evaluation)) return false
         val readiness = mutableMapOf<StoredAddress, Boolean>()
         if (evaluation.reads.any { pending(it, emptySet(), readiness) }) return false
@@ -1558,7 +1558,7 @@ internal class StoredRepository(
             lifetimes ?: (rows.changes.keys.flatMap { it.owners } + population)
                 .distinct()
                 .mapNotNull { owner ->
-                    record("stored_owner", owner).string("lifetime")?.let { owner to it }
+                    lifetimeOf(owner)?.let { owner to it }
                 }.toMap()
         val sequence = nextChange()
         // Whoever this wakes reads through a transaction of its own, which waits until this one is over.
@@ -1684,6 +1684,12 @@ private fun Attempt.fields(): Map<String, Any?> =
         "kept" to (this as? Kept)?.values?.mapValues { PortableValue.serializer.toJsonCode(it.value) }?.let(Json::encodeToString),
     )
 
+private fun Transaction.lifetimeOf(owner: String): String? = record("stored_owner", owner).string("lifetime")
+
+private fun Transaction.selectedPublication(): String? = record("stored_state", "publication").string("value")
+
+private fun Transaction.executableFingerprint(): String? = record("stored_state", "executable").string("value")
+
 internal fun Transaction.record(
     table: String,
     key: String,
@@ -1804,7 +1810,7 @@ internal fun Transaction.selectStoredPublication(
     id: String,
     now: Instant,
 ) {
-    if (record("stored_state", "publication").string("value") == id) return
+    if (selectedPublication() == id) return
     put("stored_state", "publication", mapOf("value" to id, "number" to now.toEpochMilli()))
 }
 

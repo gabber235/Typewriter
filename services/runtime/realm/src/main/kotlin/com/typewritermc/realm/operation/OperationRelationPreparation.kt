@@ -8,6 +8,8 @@ import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.edit.CounterpartBinding
 import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.inverseAt
+import com.typewritermc.authoring.edit.oppositeOf
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.record
@@ -34,7 +36,6 @@ import skirout.editor.v1.resource_operations.PreparationChoiceId
 import skirout.editor.v1.resource_operations.PreparationCounterpartOption
 import skirout.editor.v1.resource_operations.PreparationSourceOption
 import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.TypeSelection
@@ -158,7 +159,7 @@ internal class OperationRelationPreparation(
     /** The innermost item that stores this link, when its relation removes that with the link. */
     private fun LinkOccurrence.itemThatGoesWithIt(): StoredItem? {
         val relation = relations.contract(id.endpoint)
-        val opposite = if (relation.first.id == id.endpoint) relation.second else relation.first
+        val opposite = relation.oppositeOf(id.endpoint)
         if (opposite.onDelete != RelationDeletePolicy.REMOVE_ITEM) return null
         val segments = id.location.path.segments
         val at = segments.indexOfLast { it is PathSegment.ItemWrapper }
@@ -222,7 +223,7 @@ internal class OperationRelationPreparation(
     ): List<CounterpartChoice?> {
         val catalog = relations.catalog
         val relation = relations.contract(source.id.endpoint)
-        val opposite = if (relation.first.id == source.id.endpoint) relation.second.id else relation.first.id
+        val opposite = relation.oppositeOf(source.id.endpoint).id
         val record = relations.resources[target] ?: error("The relation destination is unavailable")
         // Which slots can hold the counterpart follows the destination's type; whether each is free follows its value.
         relations.observeForm(target)
@@ -243,13 +244,7 @@ internal class OperationRelationPreparation(
                     (old?.target?.resource == source.source && old.target.opposite == source.id.location.path) ||
                         record.valueAt(at.path)?.unfilled() != false
                 }.mapTo(mutableListOf()) { at ->
-                    CounterpartChoice.ExistingWrapper(
-                        LinkOccurrence(
-                            id = LinkOccurrenceId(endpoint = opposite, location = at),
-                            source = target,
-                            target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
-                        ),
-                    )
+                    CounterpartChoice.ExistingWrapper(source.inverseAt(opposite, at))
                 }
         if (binding is CounterpartBinding.ExplicitChoice) {
             val evidence = ResourceValueMapper.declaredEvidence(opposite, target, record, catalog.checked)

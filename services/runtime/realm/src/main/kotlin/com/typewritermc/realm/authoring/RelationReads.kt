@@ -3,6 +3,8 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.edit.CounterpartBinding
 import com.typewritermc.authoring.edit.DeclaredLinkEvidence
 import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.inverseAt
+import com.typewritermc.authoring.edit.oppositeOf
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
@@ -167,12 +169,8 @@ internal class RelationReads(
         if (membership.source == subject) return membership
         val inverse = membership.target.opposite ?: return null
         val relation = contract(membership.id.endpoint)
-        val endpoint = if (relation.first.id == membership.id.endpoint) relation.second.id else relation.first.id
-        return LinkOccurrence(
-            id = LinkOccurrenceId(endpoint = endpoint, location = ValueLocation.of(subject, inverse)),
-            source = subject,
-            target = LinkTarget(resource = membership.source, opposite = membership.id.location.path, inlet = null),
-        )
+        val endpoint = relation.oppositeOf(membership.id.endpoint).id
+        return membership.inverseAt(endpoint, ValueLocation.of(subject, inverse))
     }
 
     /**
