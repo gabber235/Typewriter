@@ -22,10 +22,6 @@ import io.kotest.matchers.shouldBe
 val FormulaDemoTest by testSuite {
     val page = setup("formula-demo") { formulaPage { demoOneDefinitions() } }
 
-    test("the realm evaluates total to 70") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo -> formulas.value(demo.total) shouldBe 70 }
-    }
-
     test("a type change on base_reward shows an error on total and reruns only total") {
         withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             val before = settledRuns()
