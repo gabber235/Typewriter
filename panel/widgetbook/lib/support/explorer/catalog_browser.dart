@@ -30,7 +30,7 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
   final _ownFocus = FocusNode(debugLabel: "Catalog");
   final _find = InputFieldController();
 
-  var _order = CatalogOrder.source;
+  var _order = CatalogOrder.everything;
   var _onlyUnseen = false;
   final _open = <String>{};
   late String _cursor = widget.chosen.key;
@@ -45,8 +45,12 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
       ? widget.parts.where((it) => it.example is UnseenPart)
       : widget.parts;
 
-  List<CatalogLine> get _lines =>
-      catalogLines(_parts, order: _order, open: _open, words: _query.text);
+  /// A search goes through everything, whatever the list is arranged by.
+  bool get _searching => _query.text.trim().isNotEmpty;
+
+  List<CatalogLine> get _lines => _searching
+      ? partsFound(_parts, _query.text)
+      : catalogLines(_parts, order: _order, open: _open);
 
   @override
   void initState() {
@@ -70,7 +74,13 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
     if (_query.text == _searchedFor) return;
     setState(() => _searchedFor = _query.text);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (_query.text.isEmpty) _reveal();
+    if (!_searching) _goToChosen();
+  }
+
+  /// Ends the search and goes back to the list.
+  void _clear() {
+    _query.clear();
+    _focus.requestFocus();
   }
 
   void _openAround(PublishedPart part) {
@@ -81,13 +91,20 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
   }
 
   void _arrange(CatalogOrder order) {
+    _order = order;
+    _open.clear();
+    _goToChosen();
+  }
+
+  /// Brings the cursor to the chosen part, or to the first line of a list that
+  /// leaves it out.
+  void _goToChosen() {
     setState(() {
-      _order = order;
-      _open.clear();
       _openAround(widget.chosen);
-      final folders = order.foldersOf(widget.chosen);
-      _cursor = widget.chosen.key;
-      if (folders == null) _cursor = _lines.firstOrNull?.key ?? _cursor;
+      final listed = _order.foldersOf(widget.chosen) != null;
+      _cursor = listed
+          ? widget.chosen.key
+          : _lines.firstOrNull?.key ?? widget.chosen.key;
     });
     _reveal();
   }
@@ -147,14 +164,14 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
         }
       case TraversalDirection.left:
         switch (line) {
-          case CatalogFolderLine(open: true) when _query.text.isEmpty:
+          case CatalogFolderLine(open: true):
             _toggle(line);
           case CatalogFolderLine(:final path) when path.length > 1:
             _goToKey(
               lines,
               CatalogFolderLine.keyOf(path.take(path.length - 1).toList()),
             );
-          case CatalogPartLine(:final folder):
+          case CatalogPartLine(:final folder?):
             _goToKey(lines, folder);
           default:
         }
@@ -178,10 +195,20 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
           controller: _query,
           inputFieldController: _find,
           semanticLabel: "Find in the catalog",
-          look: const FieldLook(
+          look: FieldLook(
             hint: "Find by name or description",
-            leading: Icon(Icons.search_rounded),
+            leading: const Icon(Icons.search_rounded),
+            trailing: [
+              if (_searching)
+                Button.icon(
+                  label: "Clear the search",
+                  icon: const Icon(Icons.close_rounded),
+                  size: ButtonSize.small,
+                  onPressed: _clear,
+                ),
+            ],
           ),
+          events: FieldEvents(onDismiss: _searching ? _clear : null),
           keys: FieldKeys(
             typing: [
               ActionShortcut.direction(
@@ -190,20 +217,47 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
                 show: false,
                 onDirection: (_, direction) {
                   if (direction != TraversalDirection.down) return;
-                  _query.text.isEmpty ? _focus.requestFocus() : _goToMatch();
+                  _searching ? _goToMatch() : _focus.requestFocus();
                 },
               ),
             ],
           ),
         ),
-        FittingChoices(
-          semanticLabel: "Arranged by",
-          choices: [
-            for (final order in CatalogOrder.values)
-              Choice(value: order, label: order.label),
+        Stack(
+          children: [
+            // Keeps its room, so the list stays where it is.
+            Visibility(
+              visible: !_searching,
+              maintainState: true,
+              maintainAnimation: true,
+              maintainSize: true,
+              child: FittingChoices(
+                semanticLabel: "List",
+                choices: [
+                  for (final order in CatalogOrder.values)
+                    Choice(value: order, label: order.label, note: order.note),
+                ],
+                selected: _order,
+                onSelected: _arrange,
+              ),
+            ),
+            if (_searching)
+              Positioned.fill(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    switch (lines.length) {
+                      0 => "No matches",
+                      1 => "1 match",
+                      final count => "$count matches",
+                    },
+                    style: context.theme.textTheme.labelMedium?.copyWith(
+                      color: context.colors.contentSecondary,
+                    ),
+                  ),
+                ),
+              ),
           ],
-          selected: _order,
-          onSelected: _arrange,
         ),
         Expanded(child: lines.isEmpty ? _nothing(context) : _list(lines)),
         Align(
@@ -211,7 +265,9 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: ToggleChip(
-              label: "$_unseen of ${widget.parts.length} cannot be shown",
+              label: "Only what cannot be shown ($_unseen)",
+              icon: const Icon(Icons.visibility_off_rounded),
+              tooltip: "Lists the parts that no example shows. Each says why.",
               selected: _onlyUnseen,
               onChanged: _unseen == 0
                   ? null
@@ -226,41 +282,30 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
     );
   }
 
-  /// Says that nothing matches here, and leads to where something does.
+  /// Says that nothing matches, and leads to what the list leaves out.
   Widget _nothing(BuildContext context) {
-    final words = _query.text.trim();
-    final elsewhere = [
-      for (final order in CatalogOrder.values.reversed)
-        if (order != _order) (order, matchesIn(_parts, order, words)),
-    ].firstWhereOrNull((it) => it.$2 > 0);
-    final shown = !_onlyUnseen || elsewhere != null
-        ? 0
-        : matchesIn(widget.parts, _order, words);
-    String count(int matches) => matches == 1 ? "1 match" : "$matches matches";
+    final others = _onlyUnseen && _searching
+        ? partsFound(widget.parts, _query.text).length
+        : 0;
     return SingleChildScrollView(
       padding: EdgeInsets.all(context.spacing.space4),
       child: Column(
         spacing: context.spacing.space3,
         children: [
           Text(
-            "Nothing here matches “$words”.",
+            _searching
+                ? "Nothing here matches “${_query.text.trim()}”."
+                : "All of these can be shown.",
             textAlign: TextAlign.center,
             style: context.theme.textTheme.bodyMedium?.copyWith(
               color: context.colors.contentSecondary,
             ),
           ),
-          if (elsewhere case (final order, final matches))
+          if (others > 0)
             Button(
-              label: "${count(matches)} under ${order.label}",
-              size: ButtonSize.small,
-              onPressed: () {
-                _arrange(order);
-                _goToMatch();
-              },
-            ),
-          if (shown > 0)
-            Button(
-              label: "${count(shown)} that can be shown",
+              label: others == 1
+                  ? "1 match that can be shown"
+                  : "$others matches that can be shown",
               size: ButtonSize.small,
               onPressed: () {
                 setState(() => _onlyUnseen = false);
@@ -295,6 +340,13 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
           return null;
         },
       ),
+      if (_searching)
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) {
+            _clear();
+            return null;
+          },
+        ),
     },
     child: Focus(
       focusNode: _focus,
@@ -399,21 +451,19 @@ class _CatalogRow extends StatelessWidget {
             style: context.theme.textTheme.labelMedium?.copyWith(color: quiet),
           ),
         ),
-      CatalogPartLine(:final part) => NavigationRowFace(
-        icon: switch (part.type?.display.icon.iconValue) {
-          final icon? => Icones.value(icon),
-          null => const Icon(Icons.category_rounded),
-        },
+      CatalogPartLine(:final part, :final folder) => NavigationRowFace(
+        icon: part.icon,
         label: part.name,
         selected: chosen,
-        trailing: part.example is UnseenPart
-            ? Icon(
-                Icons.visibility_off_rounded,
-                size: 16,
-                color: quiet,
-                semanticLabel: "Cannot be shown",
-              )
-            : null,
+        trailing: switch (part.example) {
+          // No folder around it says what it is.
+          _ when folder == null => CatalogKind(
+            part.kind,
+            seen: part.example is! UnseenPart,
+          ),
+          UnseenPart() => const _Unseen(),
+          _ => null,
+        },
       ),
     };
     return Padding(
@@ -428,4 +478,51 @@ class _CatalogRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Says at the end of a line what sort of part it is, since several share a
+/// name.
+class CatalogKind extends StatelessWidget {
+  const CatalogKind(this.name, {required this.seen, super.key});
+
+  final String name;
+
+  /// Whether the panel can show it.
+  final bool seen;
+
+  static const _widest = 130.0;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: _widest),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space1,
+      children: [
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.theme.textTheme.labelSmall?.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          ),
+        ),
+        if (!seen) const _Unseen(),
+      ],
+    ),
+  );
+}
+
+class _Unseen extends StatelessWidget {
+  const _Unseen();
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    Icons.visibility_off_rounded,
+    size: 16,
+    color: context.colors.contentSecondary,
+    semanticLabel: "Cannot be shown",
+  );
 }

@@ -1316,9 +1316,40 @@ AuthoringDocument _withCapabilities(
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
-/// The fields a Realm starts a record of each type with, by the type and its
-/// arguments.
-typedef RealmStarts = Map<skir.TypeSelection, List<skir.FieldValue>>;
+/// How a Realm starts a record of each type, by the type and its arguments.
+typedef RealmStarts = Map<skir.TypeSelection, RealmStart>;
+
+/// The [fields] a Realm started a record with.
+final class RealmStart {
+  const RealmStart(this.fields, {this.startedAs});
+
+  final List<skir.FieldValue> fields;
+
+  /// The resource it was started as, or null for a record that is none. The
+  /// types that its content decides are named after it.
+  final skir.ResourceId? startedAs;
+
+  /// The fields the Realm would start [resource] with.
+  List<skir.FieldValue> fieldsOf(skir.ResourceId? resource) {
+    final before = startedAs;
+    if (before == null || resource == null) return fields;
+    return [
+      for (final field in fields)
+        skir.FieldValue.serializer.fromJsonCode(
+          skir.FieldValue.serializer
+              .toJsonCode(field)
+              .replaceAll(jsonEncode(before.value), jsonEncode(resource.value)),
+        ),
+    ];
+  }
+}
+
+extension on skir.PreparationTarget {
+  skir.ResourceId? get resourceId => switch (this) {
+    skir.PreparationTarget_resourceWrapper(:final value) => value.id,
+    _ => null,
+  };
+}
 
 /// How the Realm double prepares values: from how the Realm starts a type, or
 /// from the catalog defaults of the saved document.
@@ -1328,6 +1359,7 @@ extension RealmPreparation on AuthoringDocument {
     skir.TypeSelection selection,
     RealmStarts starts, [
     Iterable<skir.FieldValue> supplied = const [],
+    skir.ResourceId? resource,
   ]) {
     final leads = catalog.snapshot.chainInputs.links.any(
       (link) => link.definition == selection.definition,
@@ -1338,7 +1370,8 @@ extension RealmPreparation on AuthoringDocument {
           if (catalog.namedUse(field.type) case final use?
               when field.template.key == "condition")
             field.template.key: _always(use),
-      for (final field in starts[selection] ?? const <skir.FieldValue>[])
+      for (final field
+          in starts[selection]?.fieldsOf(resource) ?? const <skir.FieldValue>[])
         field.name: field.value,
       for (final field in supplied) field.name: field.value,
     };
@@ -1422,6 +1455,7 @@ extension RealmPreparation on AuthoringDocument {
             request.recordSelection,
             starts,
             request.recordSuppliedFields,
+            request.target.resourceId,
           ),
         ),
       ),
@@ -1460,6 +1494,7 @@ extension RealmPreparation on AuthoringDocument {
             value.recordSelection,
             starts,
             value.recordSuppliedFields,
+            value.target.resourceId,
           ),
         );
       case skir.PreparationOperation_resumeWrapper(:final value):

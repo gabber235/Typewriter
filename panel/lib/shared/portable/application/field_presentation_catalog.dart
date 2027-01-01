@@ -198,13 +198,14 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
   skir.PresentationMaterial? presentationMaterial(
     skir.PresentationId id,
     skir.TypeSelection actual,
-  ) => snapshot.presentationMaterials
-      .where(
-        (material) =>
-            material.provider == id &&
-            _presentationTargetMatches(material.target, actual),
-      )
-      .firstOrNull;
+  ) {
+    final matches = _presentationTargetsOf(actual);
+    return snapshot.presentationMaterials
+        .where(
+          (material) => material.provider == id && matches(material.target),
+        )
+        .firstOrNull;
+  }
 
   /// Selects a control from matching owner presentations for one direct field.
   /// Invalid published references remain errors instead of becoming absent defaults.
@@ -215,9 +216,10 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
   ) {
     final byProvider =
         <skir.PresentationId, List<_FieldPresentationCandidate>>{};
+    final matches = _presentationTargetsOf(actualOwner);
     for (final material in snapshot.presentationMaterials) {
       if (material.role != role ||
-          !_presentationTargetMatches(material.target, actualOwner) ||
+          !matches(material.target) ||
           !_fieldMaterialSubjectMatches(material, actualOwner)) {
         continue;
       }
@@ -289,7 +291,11 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
     return switch (material.subject) {
       skir.TypeTemplate_namedWrapper(:final value) =>
         value.definition == selected(actualOwner)?.definition.id &&
-            _namedPresentationTargetMatches(value, actualOwner),
+            _namedPresentationTargetMatches(
+              value,
+              actualOwner,
+              knownApplications(actualOwner),
+            ),
       _ => false,
     };
   }
@@ -490,19 +496,20 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
   bool isPresentationCompatible(
     skir.PresentationTarget target,
     skir.TypeSelection actual,
-  ) => _presentationTargetMatches(target, actual);
+  ) => _presentationTargetsOf(actual)(target);
 
   EditorPresentationSelection _selectWithinRole(
     skir.TypeSelection actual,
     skir.PresentationRole role,
   ) {
+    final matches = _presentationTargetsOf(actual);
     final matching = snapshot.presentations
         .where(
           (descriptor) =>
               // Pieces belong to the layout of a wider type.
               !descriptor.pieces &&
               descriptor.roles.contains(role) &&
-              _presentationTargetMatches(descriptor.target, actual),
+              matches(descriptor.target),
         )
         .toList(growable: false);
     if (matching.isEmpty) return MissingEditorPresentation(role);
@@ -565,22 +572,29 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
         .toList(growable: false);
   }
 
-  bool _presentationTargetMatches(
-    skir.PresentationTarget target,
+  /// Tells which targets a value of [actual] is of. Working out everything
+  /// [actual] is costs far more than looking at one target, so it happens once
+  /// for all the targets it is asked about.
+  bool Function(skir.PresentationTarget target) _presentationTargetsOf(
     skir.TypeSelection actual,
-  ) => switch (target) {
-    skir.PresentationTarget_namedWrapper(:final value) =>
-      _namedPresentationTargetMatches(value, actual),
-    skir.PresentationTarget_representationWrapper(:final value) =>
-      representationKind(actual) == value,
-    _ => false,
-  };
+  ) {
+    late final applications = knownApplications(actual);
+    late final kind = representationKind(actual);
+    return (target) => switch (target) {
+      skir.PresentationTarget_namedWrapper(:final value) =>
+        _namedPresentationTargetMatches(value, actual, applications),
+      skir.PresentationTarget_representationWrapper(:final value) =>
+        kind == value,
+      _ => false,
+    };
+  }
 
   bool _namedPresentationTargetMatches(
     skir.NamedTypeTemplate target,
     skir.TypeSelection actual,
+    Set<skir.NamedTypeUse> applications,
   ) {
-    for (final application in knownApplications(actual)) {
+    for (final application in applications) {
       if (_templateMatchesUse(
         target,
         application,

@@ -14,23 +14,25 @@ extension type PanelSight(Element _root) {
     }
   }
 
-  /// Whether [material] draws something, and with a [resource] draws that.
-  bool draws(skir.PresentationMaterial material, {skir.ResourceId? resource}) =>
-      _elements.any((element) {
-        final scope = switch (element.widget) {
-          PortablePresentationNodeRenderer(:final scope) => scope,
-          PortableResultContent(:final scope) => scope,
-          // A field that is one search shows it without a node of its own.
-          PortableSearchInput(:final scope) => scope,
-          _ => null,
-        };
-        return scope != null &&
-            scope.material == material &&
-            (resource == null || scope.resource == resource);
-      });
+  /// What [material] draws, and with a [resource] what it draws of that.
+  Element? drawnBy(
+    skir.PresentationMaterial material, {
+    skir.ResourceId? resource,
+  }) => _elements.firstWhereOrNull((element) {
+    final scope = switch (element.widget) {
+      PortablePresentationNodeRenderer(:final scope) => scope,
+      PortableResultContent(:final scope) => scope,
+      // A field that is one search shows it without a node of its own.
+      PortableSearchInput(:final scope) => scope,
+      _ => null,
+    };
+    return scope != null &&
+        scope.material == material &&
+        (resource == null || scope.resource == resource);
+  });
 
-  /// Whether the sidebar lists what belongs to [resource].
-  bool hasSidebar(skir.ResourceId resource) => _elements.any(
+  /// The list of the sidebar with what belongs to [resource].
+  Element? sidebarOf(skir.ResourceId resource) => _elements.firstWhereOrNull(
     (element) => switch (element.widget) {
       AuthoredResourceNavigator(resource: final listed) => listed == resource,
       ResourceTree(:final shape) => shape.owner.resource == resource,
@@ -38,56 +40,30 @@ extension type PanelSight(Element _root) {
     },
   );
 
-  /// Every value a form shows on its own.
-  Iterable<skir.ValueLocation> get places sync* {
+  /// Where a form shows the value at [location], or the nearest value it is a
+  /// part of. The form as a whole does not count for one of its fields.
+  Element? placeOf(skir.ValueLocation location) {
+    Element? nearest;
+    var depth = -1;
     for (final element in _elements) {
-      if (element.widget case PortableLocationTarget(:final location?)) {
-        yield location;
+      if (element.widget case PortableLocationTarget(location: final shown?)
+          when shown.resource == location.resource &&
+              shown.path.segments.length > depth &&
+              shown.path.segments.isEmpty == location.path.segments.isEmpty &&
+              location.path.isAtOrBelow(shown.path)) {
+        nearest = element;
+        depth = shown.path.segments.length;
       }
     }
+    return nearest;
   }
-
-  /// Opens everything that is folded, and tells whether anything was.
-  bool unfold() {
-    final folded = [
-      for (final element in _elements)
-        if (element.widget case final RevealingFold fold when fold.folded) fold,
-    ];
-    for (final fold in folded) {
-      fold.onOpen();
-    }
-    return folded.isNotEmpty;
-  }
-
-  /// Whether a form shows the value at [location], or what it is a part of. The
-  /// form as a whole does not count for one of its fields.
-  bool hasPlace(skir.ValueLocation location) => _elements.any((element) {
-    final place = switch (element.widget) {
-      PortableLocationTarget(:final location) => location,
-      _ => null,
-    };
-    return place != null &&
-        place.resource == location.resource &&
-        place.path.segments.isEmpty == location.path.segments.isEmpty &&
-        location.path.isAtOrBelow(place.path);
-  });
 
   /// What a person presses to change the value at [location], or null while the
   /// form does not show it. The buttons beside it, such as the one for a
   /// formula, are smaller.
   Pressable? controlAt(skir.ValueLocation location) {
     // A list may show its items in one control.
-    Element? place;
-    var depth = 0;
-    for (final element in _elements) {
-      if (element.widget case PortableLocationTarget(location: final shown?)
-          when shown.resource == location.resource &&
-              shown.path.segments.length > depth &&
-              location.path.isAtOrBelow(shown.path)) {
-        place = element;
-        depth = shown.path.segments.length;
-      }
-    }
+    final place = placeOf(location);
     if (place == null) return null;
     final controls = [
       for (final element in PanelSight(place)._elements)
@@ -98,8 +74,29 @@ extension type PanelSight(Element _root) {
     return maxBy(controls, (it) => it.$2)?.$1;
   }
 
-  /// Whether a card, row or form of [id] shows.
-  bool hasCard(SelectableIdentifier id) => _cardsOf(id).isNotEmpty;
+  /// A card, row or form of [id] that shows.
+  Element? cardOf(SelectableIdentifier id) => _cardsOf(id).firstOrNull;
+
+  /// Whether the person wants no motion.
+  bool get isStill => MediaQuery.disableAnimationsOf(_root);
+
+  /// The inspector of a narrow window, which lies over the page as a sheet, or
+  /// null while it stands beside it or nothing is selected.
+  DraggableScrollableController? get sheet {
+    for (final element in _elements) {
+      if (element.widget case DraggableScrollableSheet(:final controller?)
+          when controller.isAttached && controller.size > 0) {
+        return controller;
+      }
+    }
+    return null;
+  }
+
+  /// Scrolls [element] to where it can be seen, when it is not.
+  Future<void> bringIntoView(
+    Element element, {
+    required bool Function() isCurrent,
+  }) async => _Card.of(element)?.bringOut(isCurrent);
 
   /// The cards of [id], also those a list made just past its edge.
   Iterable<Element> _cardsOf(SelectableIdentifier id) =>

@@ -69,12 +69,12 @@ final class CatalogFacts {
         _ => null,
       };
 
-  /// Where the layout of [material] is declared.
-  String drawnBy(skir.PresentationMaterial material) {
+  /// Where the layout of [material] is declared, such as "page in PageLayouts".
+  String declaredIn(skir.PresentationMaterial material) {
     final declared = _Declared.of(material);
     return declared.holder.isEmpty
-        ? "Drawn by ${declared.function}."
-        : "Drawn by ${declared.function} in ${declared.holder}.";
+        ? declared.function
+        : "${declared.function} in ${declared.holder}";
   }
 
   /// What the declaration of [type] says it is for, or else what it is made of.
@@ -236,6 +236,11 @@ final class _Declared {
 
   factory _Declared.of(skir.PresentationMaterial material) {
     final name = material.provider.name;
+    // The API makes the picker of a value that servers report. Its name holds
+    // the whole type it is for.
+    if (name.startsWith("reported ")) {
+      return const _Declared("ReportedPickers", "picker");
+    }
     final match = RegExp(r"(\w+)/(\w+)$").firstMatch(name);
     return match == null
         ? _Declared("", name)

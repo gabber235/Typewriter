@@ -197,9 +197,10 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     skir.TypeSelection owner,
     skir.PresentationRole role,
   ) sync* {
+    final matches = _presentationTargetsOf(owner);
     for (final material in snapshot.presentationMaterials) {
       if (material.role != role ||
-          !_presentationTargetMatches(material.target, owner) ||
+          !matches(material.target) ||
           !_fieldMaterialSubjectMatches(material, owner)) {
         continue;
       }
