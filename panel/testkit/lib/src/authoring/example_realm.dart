@@ -152,7 +152,13 @@ final class ExampleDefinitions {
       if (draft.content case skir.PreparedContent_recordWrapper(
         value: final record,
       ))
-        record.configuration: record.fields.toList(),
+        record.configuration: RealmStart(
+          record.fields.toList(),
+          startedAs: switch (draft.target) {
+            skir.PreparationTarget_resourceWrapper(:final value) => value.id,
+            _ => null,
+          },
+        ),
   };
 
   /// What the Realm answered to a panel at work in [content].

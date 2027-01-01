@@ -107,12 +107,50 @@ void main() {
       expect(
         {for (final field in record.value.fields) field.name: field.value},
         {
-          for (final field in ExampleRealm.starts[type]!)
+          for (final field in ExampleRealm.starts[type]!.fields)
             field.name: field.value,
         },
       );
     });
   }
+
+  test("what a new resource decides itself is named after it", () async {
+    final double = testWorld([
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+    ]).requireRealm;
+    final catalog = double.document.catalog;
+    final type = ExampleRealm.starts.keys.firstWhere(
+      (it) => catalog.typeDefinitionName(it.definition) == "Deadline Event",
+    );
+    final id = skir.ResourceId(value: "rings_the_bell");
+
+    final answer = await double.commands.prepareValue(
+      skir.ValuePreparationRequest(
+        catalog: double.document.generation,
+        target: skir.PreparationTarget.createResource(
+          id: id,
+          configuration: type,
+        ),
+        suppliedValue: null,
+      ),
+    );
+
+    final record = (answer.content as skir.PreparedContent_recordWrapper).value;
+    final held = catalog.heldBy(id, record.configuration);
+    final wrong = [
+      for (final field in catalog.fields(held))
+        if (record.fields.firstWhere((it) => it.name == field.template.key)
+            case skir.FieldValue(:final name, :final value))
+          if (value.authoredActualType case final actual?)
+            if (!catalog.isReadableAs(
+              skir.TypeUse.wrapNamed(actual),
+              field.type!,
+            ))
+              name,
+    ];
+    expect(wrong, isEmpty);
+  });
 
   test("resources can be dropped where the Realm lets them be dropped", () {
     final document = ExampleRealm.document;

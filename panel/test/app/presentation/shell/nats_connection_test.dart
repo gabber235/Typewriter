@@ -29,7 +29,7 @@ void main() {
   for (final (kind, title, action, code) in [
     (
       NatsFailureKind.authentication,
-      "Sign in again",
+      "We’ll try again for you",
       "Sign in again",
       "TW-201",
     ),
@@ -135,17 +135,86 @@ void main() {
     expect(nats.connections, hasLength(done));
   });
 
-  for (final kind in [
-    NatsFailureKind.authentication,
-    NatsFailureKind.permission,
+  testWidgets("a refused sign in gets in when the server comes back", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
+    final nats = panel.world.nats
+      ..disconnect(failure: _failure(NatsFailureKind.authentication));
+    await tester.pump();
+    final tries = nats.connections.length;
+    expect(
+      find.textContaining("Typewriter may still be starting."),
+      findsOneWidget,
+    );
+    expect(find.textContaining("Retry 1 of 5"), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(nats.connections, hasLength(tries + 1));
+    nats.openIn(const NatsConnected());
+    await tester.pump(const Duration(seconds: 15));
+    await panel.settle();
+    expect(panel.field("Note").exists, isTrue);
+    await tester.pump(const Duration(minutes: 10));
+    expect(nats.connections, hasLength(tries + 2));
+  });
+
+  testWidgets("five refused retries leave signing in up to the user", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
+    final nats = panel.world.nats
+      ..disconnect(failure: _failure(NatsFailureKind.authentication));
+    await tester.pump();
+    final tries = nats.connections.length;
+    for (final seconds in [5, 15, 45, 120, 240]) {
+      final before = nats.connections.length;
+      await tester.pump(Duration(seconds: seconds - 1));
+      expect(nats.connections, hasLength(before));
+      await tester.pump(const Duration(seconds: 1));
+      expect(nats.connections, hasLength(before + 1));
+    }
+    await tester.pump(const Duration(minutes: 10));
+    expect(nats.connections, hasLength(tries + 5));
+    expect(find.text("Trying again"), findsNothing);
+    expect(find.text("Stopped after 5 retries"), findsOneWidget);
+    expect(panel.shows("We couldn’t sign you in"), isTrue);
+    expect(
+      find.textContaining("Typewriter may still be starting."),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(Button, "Sign in again"), findsOneWidget);
+    expect(panel.shows("TW-201"), isTrue);
+  });
+
+  for (final (failure, code) in [
+    (
+      NatsClientException(
+        kind: NatsFailureKind.authentication,
+        message: "",
+        cause: NatsAuthenticationException(
+          "",
+          reason: NatsAuthenticationFailure.userExpired,
+        ),
+      ),
+      "TW-202",
+    ),
+    (_failure(NatsFailureKind.permission), "TW-203"),
   ]) {
-    testWidgets("$kind is never tried again by itself", (tester) async {
+    testWidgets("$code is never tried again by itself", (tester) async {
       final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
-      final nats = panel.world.nats..disconnect(failure: _failure(kind));
+      final nats = panel.world.nats
+        ..disconnect(failure: _failure(NatsFailureKind.authentication));
+      await tester.pump();
+      nats.disconnect(failure: failure);
       await panel.settle();
       final tries = nats.connections.length;
       await tester.pump(const Duration(minutes: 5));
       expect(nats.connections, hasLength(tries));
+      expect(panel.shows(code), isTrue);
+      expect(
+        find.textContaining("Typewriter no longer accepts your sign in."),
+        findsOneWidget,
+      );
       expect(find.text("Trying again"), findsNothing);
     });
   }

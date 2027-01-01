@@ -14,6 +14,7 @@ final class DrawnFields {
 
   final CheckedEditorCatalog catalog;
   final _known = <skir.TypeSelection, DrawnForm>{};
+  final _inspectors = <skir.TypeSelection, skir.PresentationMaterial?>{};
 
   /// The names of the fields the form of a [type] always shows.
   Set<String> of(skir.TypeSelection type) => _formOf(type).fields;
@@ -47,13 +48,16 @@ final class DrawnFields {
 
   /// The layout the panel picks for the form of a [type].
   skir.PresentationMaterial? inspectorOf(skir.TypeSelection type) =>
-      switch (catalog.selectPresentation(
+      _inspectors.putIfAbsent(
         type,
-        skir.PresentationRole.inspector,
-      )) {
-        SelectedEditorPresentation(:final material) => material,
-        _ => null,
-      };
+        () => switch (catalog.selectPresentation(
+          type,
+          skir.PresentationRole.inspector,
+        )) {
+          SelectedEditorPresentation(:final material) => material,
+          _ => null,
+        },
+      );
 
   /// What the layout of [material] makes of a value of [type], which is of the
   /// kind [actual] where [type] has kinds.
@@ -61,7 +65,22 @@ final class DrawnFields {
     skir.PresentationMaterial material,
     skir.TypeSelection type, {
     skir.TypeSelection? actual,
-  }) {
+  }) => _drawn.putIfAbsent((
+    material.provider,
+    type,
+    actual,
+  ), () => _drawnBy(material, type, actual));
+  final _drawn =
+      <
+        (skir.PresentationId, skir.TypeSelection, skir.TypeSelection?),
+        DrawnForm
+      >{};
+
+  DrawnForm _drawnBy(
+    skir.PresentationMaterial material,
+    skir.TypeSelection type,
+    skir.TypeSelection? actual,
+  ) {
     final all = {for (final field in catalog.fields(type)) field.template.key};
     final form = _Form(catalog, type, actual ?? type);
     final layouts = [material];
