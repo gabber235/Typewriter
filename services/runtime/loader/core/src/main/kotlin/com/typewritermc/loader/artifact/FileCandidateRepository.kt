@@ -3,17 +3,14 @@
 package com.typewritermc.loader.artifact
 
 import com.typewritermc.loader.deployment.ArtifactCandidate
+import com.typewritermc.services.libs.utils.replaceBytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.Cbor
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 
 /**
  * Persists the accepted inbox index and diagnostics in one CBOR state file.
@@ -124,13 +121,4 @@ private fun readState(path: Path): CandidateState =
 private fun writeState(
     path: Path,
     state: CandidateState,
-) {
-    path.parent.createDirectories()
-    val temporary = path.resolveSibling("${path.fileName}.partial")
-    temporary.writeBytes(candidateCbor.encodeToByteArray(CandidateState.serializer(), state))
-    try {
-        Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-        Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
-    }
-}
+) = path.replaceBytes(candidateCbor.encodeToByteArray(CandidateState.serializer(), state))

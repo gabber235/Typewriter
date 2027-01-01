@@ -1,6 +1,7 @@
 package com.typewritermc.engine.evidence
 
 import com.typewritermc.engine.delivery.EngineActivation
+import com.typewritermc.engine.delivery.allPermit
 import com.typewritermc.evidence.EvidenceLane
 import com.typewritermc.evidence.EvidenceRecord
 import com.typewritermc.evidence.Inspection
@@ -13,10 +14,6 @@ import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.evidence.EVIDENCE_KEPT
 import skirout.editor.v1.evidence.EvidenceCursor
 import java.time.Clock
@@ -26,8 +23,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
-import java.util.logging.Level
-import java.util.logging.Logger
 import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -255,20 +250,8 @@ class EngineEvidence(
     }
 
     /** Whether every part permits [request] now. */
-    suspend fun permits(request: InspectionRequest): Boolean {
-        if (access.isEmpty()) return false
-        return try {
-            // The caller waits for its answer and holds nothing of the game.
-            @Suppress("ForbiddenMethodCall/engineWaits")
-            withTimeoutOrNull(CHECK_WITHIN) { access.all { it.permits(request) } } ?: false
-        } catch (
-            @Suppress("TooGenericExceptionCaught") failure: Exception,
-        ) {
-            if (failure is CancellationException) currentCoroutineContext().ensureActive()
-            log.log(Level.WARNING, "A permission check of an inspection failed and refuses it.", failure)
-            false
-        }
-    }
+    suspend fun permits(request: InspectionRequest): Boolean =
+        access.isNotEmpty() && access.allPermit("an inspection") { it.permits(request) }
 
     private class Hint(
         val sequence: Long,
@@ -299,8 +282,6 @@ class EngineEvidence(
 
     private companion object {
         const val LOAD = 0.75f
-        val CHECK_WITHIN = 5.seconds
-        val log: Logger = Logger.getLogger(EngineEvidence::class.java.name)
     }
 }
 

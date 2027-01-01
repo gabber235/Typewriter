@@ -1,3 +1,5 @@
+import com.typewritermc.buildlogic.paperApi
+
 // The game bridge: a test only Typewriter extension that only the game stack's Realm host deploys
 // (`installGameExtensions`), so it runs only on the game Paper's engine. It reports which stored values that
 // engine applied, so a game requirement starts once its gates are open there, and resets stored players.
@@ -28,7 +30,4 @@ dependencies {
     testImplementation(libs.kotlin.coroutines.test)
 }
 
-repositories { maven("https://repo.papermc.io/repository/maven-public/") }
-configurations.named("enginePaperCompileClasspath") {
-    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
+paperApi("enginePaperCompileClasspath")

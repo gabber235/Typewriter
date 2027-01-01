@@ -42,6 +42,9 @@ data class DeploymentContent(
         }
     }
 
+    /** Every artifact this content selects. */
+    val artifacts: List<DeploymentArtifact> get() = listOf(realm, primaryEngine, panelEngine) + extensions
+
     fun canonical(): DeploymentContent =
         copy(
             extensions =

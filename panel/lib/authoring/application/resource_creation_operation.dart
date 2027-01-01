@@ -431,17 +431,7 @@ final class _ResourceCreationOperation {
         ) !=
         null;
     final item = skir.ItemId(value: "panel:reference:${uuid.v4()}");
-    final location = collection
-        ? skir.ValueLocation(
-            resource: slot.containing.resource,
-            path: skir.ValuePath(
-              segments: [
-                ...slot.containing.path.segments,
-                skir.PathSegment.createItem(id: item),
-              ],
-            ),
-          )
-        : slot.containing;
+    final location = collection ? slot.containing.item(item) : slot.containing;
     final after = switch (view.read(slot.containing)) {
       PortablePathValue(:final value) => value.authoredItems?.lastOrNull?.id,
       PortablePathUnavailable() => null,

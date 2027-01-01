@@ -37,6 +37,7 @@ import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.isDeclared
 import com.typewritermc.formula.check.kept
 import com.typewritermc.formula.check.mayBeAbsent
+import com.typewritermc.formula.check.nonNull
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.applyChanges
 import com.typewritermc.formula.graph.GraphWork
@@ -1009,10 +1010,7 @@ class PublishedSchedule(
  * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed
  * how sure a chain is to bring an output along, and then the value itself says whether it still fits.
  */
-private fun FunctionParameterUse.takes(saved: TypeUse): Boolean =
-    if (isDeclared) saved == type else saved.withoutNull() == type.withoutNull()
-
-private fun TypeUse.withoutNull(): TypeUse = (this as? TypeUse.NullableWrapper)?.value?.value ?: this
+private fun FunctionParameterUse.takes(saved: TypeUse): Boolean = if (isDeclared) saved == type else saved.nonNull() == type.nonNull()
 
 private fun DataValue.missing() = this == DataValue.NULL || this == DataValue.UNFILLED
 

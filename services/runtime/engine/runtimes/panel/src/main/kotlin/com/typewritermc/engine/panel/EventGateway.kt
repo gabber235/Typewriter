@@ -27,10 +27,6 @@ import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.PrincipalId
-import com.typewritermc.identity.Protagonist
-import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.eventEmit
@@ -216,11 +212,7 @@ class EventGateway(
         target: EventTarget,
         publication: String?,
     ): Checked {
-        // A blank tab is no session at all.
-        val tab =
-            tabId.value
-                .takeIf(String::isNotBlank)
-                ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
+        val tab = tabId.sessionOf(user)
         if (tab == null || tab !in holding.held) return Checked.Refused(EmitRefusal.UNKNOWN_TAB)
         if (publication?.isDeliveryId() == false) {
             return Checked.Refused(failed("invalid_request", "The request names no valid publication."))

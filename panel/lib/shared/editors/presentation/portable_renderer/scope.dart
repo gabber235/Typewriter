@@ -163,12 +163,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
                   AuthoredBindingAddress.binding(entry.key, entry.value)
             : AuthoredBindingAddress.binding(entry.key, entry.value),
     };
-    final sources = {
-      for (final source
-          in material?.dependencies.collections ??
-              const <skir.PresentationCollectionDefinition>[])
-        source.sourceId: source,
-    };
+    final sources = material?.collectionSources ?? const {};
     final parts = <PortableAuthoredPart>[];
     final independent = AuthoredPresentationIndex.build(
       layout,

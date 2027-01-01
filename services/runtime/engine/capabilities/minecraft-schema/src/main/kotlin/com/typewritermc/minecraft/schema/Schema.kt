@@ -60,8 +60,6 @@ class SchemaNode(
 
     fun node(name: String): SchemaNode = SchemaNode(json.getValue(name).jsonObject)
 
-    fun nodeOrNull(name: String): SchemaNode? = (json[name] as? JsonObject)?.let(::SchemaNode)
-
     fun nodes(name: String): List<SchemaNode> = json.getValue(name).jsonArray.map { SchemaNode(it.jsonObject) }
 
     /** The text in a literal, or the value of one entry of an enum. */

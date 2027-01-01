@@ -127,11 +127,6 @@ pub(crate) fn expand_transaction_file(
     })
 }
 
-pub(crate) fn expand_transaction_outcome_index(query: LitStr) -> syn::Result<TokenStream> {
-    let outcome_index = transaction_outcome_index(&query)?;
-    Ok(quote! { #outcome_index })
-}
-
 pub(crate) fn expand_transaction_outcome_index_file(path: LitStr) -> syn::Result<TokenStream> {
     let query = read_query_file(&path)?;
     let outcome_index = transaction_outcome_index(&query)?;

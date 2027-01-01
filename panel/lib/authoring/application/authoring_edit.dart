@@ -594,7 +594,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ListItem item,
   ) {
     _observePath(location);
-    if (after != null) _observe(_exists(at: _item(location, after)));
+    if (after != null) _observe(_exists(at: location.item(after)));
     return _updateCollection(location, (items) {
       if (items.any((candidate) => candidate.id == item.id)) return null;
       final index = after == null
@@ -640,15 +640,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (result case PortablePathValue()) {
       branch._initializationFindings.addAll(
         _locatedInitializationFindings(
-          skir.ValueLocation(
-            resource: location.resource,
-            path: skir.ValuePath(
-              segments: [
-                ...location.path.segments,
-                skir.PathSegment.createItem(id: item),
-              ],
-            ),
-          ),
+          location.item(item),
           prepared,
           generation,
           catalog,
@@ -668,7 +660,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ItemId item,
   ) {
     _observePath(location);
-    _observe(_exists(at: _item(location, item)));
+    _observe(_exists(at: location.item(item)));
     return _updateCollection(location, (items) {
       if (items.every((candidate) => candidate.id != item)) return null;
       return items.where((candidate) => candidate.id != item).toList();
@@ -681,8 +673,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ItemId? after,
   ) {
     _observePath(location);
-    _observe(_exists(at: _item(location, item)));
-    if (after != null) _observe(_exists(at: _item(location, after)));
+    _observe(_exists(at: location.item(item)));
+    if (after != null) _observe(_exists(at: location.item(after)));
     return _updateCollection(location, (items) {
       if (item == after || items.every((candidate) => candidate.id != item)) {
         return null;

@@ -166,84 +166,65 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
     ): Availability<T> {
         observeResource(path.location.resource)
         observe(InputIdentity.Catalog(catalog))
-        val located = valueAt(path.location)
-        if (located is LocatedValue.Missing) return unavailable(located.at)
-        if (located is LocatedValue.Invalid) return failed(located.failure, located.message, listOf(located.at))
-        located as LocatedValue.Available
-        observe(InputIdentity.Value(path.location))
-        val named =
-            located.value as? DataValue.NamedWrapper
-                ?: return failed(
-                    HostFailure.ExpectedNamedRepresentation,
-                    "A representation read requires a named authored value.",
+        return valueAt(path.location).ifAvailable { value ->
+            observe(InputIdentity.Value(path.location))
+            val named =
+                value as? DataValue.NamedWrapper
+                    ?: return failed(
+                        HostFailure.ExpectedNamedRepresentation,
+                        "A representation read requires a named authored value.",
+                        listOf(path.location),
+                    ).cast()
+            Position(path.expected, value, path.location).unreadable()?.let { return it }
+            val payload = named.payload
+            if (payload == DataValue.UNFILLED || payload == DataValue.NULL) return unavailable(path.location)
+            val checked = resolve(representation, path.location) ?: return Availability.Failed(failures.last())
+            val complete =
+                when (val result = checked.complete(payload)) {
+                    is CompletenessResult.Complete -> {
+                        result.value
+                    }
+
+                    is CompletenessResult.Unfinished -> {
+                        return unavailable(result.locations.map { path.location.append(it.path) })
+                    }
+
+                    is CompletenessResult.Invalid -> {
+                        computedParts(path.location)?.let { return it }
+                        return failed(
+                            HostFailure.InvalidRepresentation,
+                            "The authored representation does not match the requested type${result.problems.codes()}.",
+                            result.problems.map { path.location.append(it.location.path) }.ifEmpty { listOf(path.location) },
+                        )
+                    }
+                }
+            try {
+                val native =
+                    nativeBindings
+                        .bind(complete.schema)
+                        .decode(complete)
+                @Suppress("UNCHECKED_CAST")
+                Availability.Available(native as T)
+            } catch (failure: Exception) {
+                failure.rethrowExceptional()
+                failed(
+                    HostFailure.RepresentationReadFailed,
+                    failure.message ?: failure::class.simpleName.orEmpty(),
                     listOf(path.location),
                 ).cast()
-        if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
-            computedParts(path.location)?.let { return it }
-            return failed(
-                HostFailure.UnreadableValue,
-                "The authored value is not readable as the requested type.",
-                listOf(path.location),
-            ).cast()
-        }
-        val payload = named.payload
-        if (payload == DataValue.UNFILLED || payload == DataValue.NULL) return unavailable(path.location)
-        val checked = resolve(representation, path.location) ?: return Availability.Failed(failures.last())
-        val complete =
-            when (val result = checked.complete(payload)) {
-                is CompletenessResult.Complete -> {
-                    result.value
-                }
-
-                is CompletenessResult.Unfinished -> {
-                    return unavailable(result.locations.map { path.location.append(it.path) })
-                }
-
-                is CompletenessResult.Invalid -> {
-                    computedParts(path.location)?.let { return it }
-                    return failed(
-                        HostFailure.InvalidRepresentation,
-                        "The authored representation does not match the requested type${result.problems.codes()}.",
-                        result.problems.map { path.location.append(it.location.path) }.ifEmpty { listOf(path.location) },
-                    )
-                }
             }
-        return try {
-            val native =
-                nativeBindings
-                    .bind(complete.schema)
-                    .decode(complete)
-            @Suppress("UNCHECKED_CAST")
-            Availability.Available(native as T)
-        } catch (failure: Exception) {
-            failure.rethrowExceptional()
-            failed(
-                HostFailure.RepresentationReadFailed,
-                failure.message ?: failure::class.simpleName.orEmpty(),
-                listOf(path.location),
-            ).cast()
         }
     }
 
     override fun presence(path: BoundPath<*>): Availability<Boolean> {
         observeResource(path.location.resource)
         observe(InputIdentity.Catalog(catalog))
-        return when (val located = valueAt(path.location)) {
-            is LocatedValue.Missing -> {
-                unavailable(located.at)
-            }
-
-            is LocatedValue.Invalid -> {
-                failed(located.failure, located.message, listOf(located.at))
-            }
-
-            is LocatedValue.Available -> {
-                observe(InputIdentity.Value(path.location))
-                when (located.value) {
-                    DataValue.UNFILLED -> unavailable(path.location)
-                    DataValue.NULL -> Availability.Available(false)
-                    else -> Availability.Available(true)
-                }
+        return valueAt(path.location).ifAvailable { value ->
+            observe(InputIdentity.Value(path.location))
+            when (value) {
+                DataValue.UNFILLED -> unavailable(path.location)
+                DataValue.NULL -> Availability.Available(false)
+                else -> Availability.Available(true)
             }
         }
     }
@@ -267,64 +248,31 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                 ?.let { Availability.Available(it) }
                 ?: Availability.Failed(failures.last())
         }
-        return when (val located = valueAt(path.location)) {
-            is LocatedValue.Missing -> {
-                unavailable(located.at)
-            }
-
-            is LocatedValue.Invalid -> {
-                failed(located.failure, located.message, listOf(located.at))
-            }
-
-            is LocatedValue.Available -> {
-                if (located.value == DataValue.UNFILLED || located.value == DataValue.NULL) return unavailable(path.location)
-                val named =
-                    located.value as? DataValue.NamedWrapper
-                        ?: return failed(
-                            HostFailure.ExpectedNamedBinding,
-                            "A draft binding requires a named authored value.",
-                            listOf(path.location),
-                        )
-                if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
-                    computedParts(path.location)?.let { return it }
-                    return failed(
-                        HostFailure.UnreadableBinding,
-                        "The authored value is not readable as the requested draft type.",
+        return valueAt(path.location).ifAvailable { value ->
+            if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
+            val named =
+                value as? DataValue.NamedWrapper
+                    ?: return failed(
+                        HostFailure.ExpectedNamedBinding,
+                        "A draft binding requires a named authored value.",
                         listOf(path.location),
                     )
-                }
-                val checked = resolve(named.actualType.use, path.location) ?: return Availability.Failed(failures.last())
-                Availability.Available(DraftBinding(catalog, readContext, path.location, ResourceType.Complete(checked)))
-            }
+            Position(path.expected, value, path.location)
+                .unreadable(HostFailure.UnreadableBinding, "The authored value is not readable as the requested draft type.")
+                ?.let { return it }
+            val checked = resolve(named.actualType.use, path.location) ?: return Availability.Failed(failures.last())
+            Availability.Available(DraftBinding(catalog, readContext, path.location, ResourceType.Complete(checked)))
         }
     }
 
     override fun canonicalValueKey(path: BoundPath<*>): Availability<String> {
         observeResource(path.location.resource)
         observe(InputIdentity.Catalog(catalog))
-        return when (val located = valueAt(path.location)) {
-            is LocatedValue.Missing -> {
-                unavailable(located.at)
-            }
-
-            is LocatedValue.Invalid -> {
-                failed(located.failure, located.message, listOf(located.at))
-            }
-
-            is LocatedValue.Available -> {
-                observe(InputIdentity.Value(path.location))
-                val value = located.value
-                if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
-                if (!typeCatalog.open(Position(path.expected, value, path.location)).readable) {
-                    computedParts(path.location)?.let { return it }
-                    return failed(
-                        HostFailure.UnreadableValue,
-                        "The authored value is not readable as the requested type.",
-                        listOf(path.location),
-                    )
-                }
-                Availability.Available(value.canonicalValueKey())
-            }
+        return valueAt(path.location).ifAvailable { value ->
+            observe(InputIdentity.Value(path.location))
+            if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
+            Position(path.expected, value, path.location).unreadable()?.let { return it }
+            Availability.Available(value.canonicalValueKey())
         }
     }
 
@@ -437,35 +385,30 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
     fun portable(path: BoundPath<*>): Availability<CompleteValue> {
         observeResource(path.location.resource)
         observe(InputIdentity.Catalog(catalog))
-        val located = valueAt(path.location)
-        if (located is LocatedValue.Missing) return unavailable(located.at)
-        if (located is LocatedValue.Invalid) return failed(located.failure, located.message, listOf(located.at))
-        located as LocatedValue.Available
-        observe(InputIdentity.Value(path.location))
-        if (located.value == DataValue.UNFILLED) return unavailable(path.location)
-        val position = Position(path.expected, located.value, path.location)
-        if (!typeCatalog.open(position).readable) {
-            computedParts(path.location)?.let { return it }
-            return failed(HostFailure.UnreadableValue, "The authored value is not readable as the requested type.", listOf(path.location))
-        }
-        val checked = resolve(position.actual, path.location) ?: return Availability.Failed(failures.last())
-        return when (val result = checked.complete(located.value)) {
-            is CompletenessResult.Complete -> {
-                Availability.Available(result.value)
-            }
+        return valueAt(path.location).ifAvailable { value ->
+            observe(InputIdentity.Value(path.location))
+            if (value == DataValue.UNFILLED) return unavailable(path.location)
+            val position = Position(path.expected, value, path.location)
+            position.unreadable()?.let { return it }
+            val checked = resolve(position.actual, path.location) ?: return Availability.Failed(failures.last())
+            when (val result = checked.complete(value)) {
+                is CompletenessResult.Complete -> {
+                    Availability.Available(result.value)
+                }
 
-            is CompletenessResult.Unfinished -> {
-                unavailable(result.locations.map { path.location.append(it.path) })
-            }
+                is CompletenessResult.Unfinished -> {
+                    unavailable(result.locations.map { path.location.append(it.path) })
+                }
 
-            is CompletenessResult.Invalid -> {
-                computedParts(path.location)?.let { return it }
-                val locations = result.problems.map { path.location.append(it.location.path) }
-                failed(
-                    HostFailure.InvalidValue,
-                    "The authored value does not match its checked schema${result.problems.codes()}.",
-                    locations.ifEmpty { listOf(path.location) },
-                )
+                is CompletenessResult.Invalid -> {
+                    computedParts(path.location)?.let { return it }
+                    val locations = result.problems.map { path.location.append(it.location.path) }
+                    failed(
+                        HostFailure.InvalidValue,
+                        "The authored value does not match its checked schema${result.problems.codes()}.",
+                        locations.ifEmpty { listOf(path.location) },
+                    )
+                }
             }
         }
     }
@@ -482,19 +425,9 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
     fun authoredValue(location: ValueLocation): Availability<DataValue> {
         observeResource(location.resource)
         observe(InputIdentity.Catalog(catalog))
-        return when (val located = valueAt(location)) {
-            is LocatedValue.Missing -> {
-                unavailable(located.at)
-            }
-
-            is LocatedValue.Invalid -> {
-                failed(located.failure, located.message, listOf(located.at))
-            }
-
-            is LocatedValue.Available -> {
-                observe(InputIdentity.Value(location))
-                if (located.value == DataValue.UNFILLED) unavailable(location) else Availability.Available(located.value)
-            }
+        return valueAt(location).ifAvailable { value ->
+            observe(InputIdentity.Value(location))
+            if (value == DataValue.UNFILLED) unavailable(location) else Availability.Available(value)
         }
     }
 
@@ -685,6 +618,23 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                 }
         }
         return locations
+    }
+
+    /** What a read answers when there is no value here to read, else what [found] makes of it. */
+    private inline fun <T> LocatedValue.ifAvailable(found: (DataValue) -> Availability<T>): Availability<T> =
+        when (this) {
+            is LocatedValue.Missing -> unavailable(at)
+            is LocatedValue.Invalid -> failed(failure, message, listOf(at))
+            is LocatedValue.Available -> found(value)
+        }
+
+    /** What a read answers when the value here is not readable as the type it expects, else null. */
+    private fun Position.unreadable(
+        failure: FailureId = HostFailure.UnreadableValue,
+        message: String = "The authored value is not readable as the requested type.",
+    ): Availability<Nothing>? {
+        if (typeCatalog.open(this).readable) return null
+        return computedParts(at) ?: failed(failure, message, listOf(at))
     }
 
     private fun valueAt(location: ValueLocation): LocatedValue {

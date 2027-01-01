@@ -3,6 +3,7 @@ package com.typewritermc.authoring.edit
 import com.typewritermc.formula.values.changedValueRows
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -24,7 +25,9 @@ class WrittenRows private constructor(
     }
 }
 
+/** Whether this path is [other] or sits under it. */
+fun ValuePath.isWithin(other: ValuePath): Boolean =
+    segments.size >= other.segments.size && segments.subList(0, other.segments.size) == other.segments
+
 /** Whether this location is [other] or sits under it. */
-fun ValueLocation.isWithin(other: ValueLocation): Boolean =
-    resource == other.resource && path.segments.size >= other.path.segments.size &&
-        path.segments.subList(0, other.path.segments.size) == other.path.segments
+fun ValueLocation.isWithin(other: ValueLocation): Boolean = resource == other.resource && path.isWithin(other.path)

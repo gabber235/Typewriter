@@ -39,6 +39,16 @@ String? _mappedDisplay(
       : null;
 }
 
+extension _PortableEntryKey on PortablePresentationNodeRenderer {
+  /// The key of the input that edits [binding]. A new key drops its draft.
+  Key _entryKey(PortablePresentationScope scope, skir.BindingRef binding) =>
+      ValueKey((
+        node.nodeId,
+        scope.nativeSourceIdentity(binding),
+        scope.diagnosticTarget(binding),
+      ));
+}
+
 /// Serializes one mounted input's writes and completion mappings through its host.
 /// A changed source identity retires queued work; an operation already handed to
 /// the host can finish. Completion mappings use the latest accepted input and

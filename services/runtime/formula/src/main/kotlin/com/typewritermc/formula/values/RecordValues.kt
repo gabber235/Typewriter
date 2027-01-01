@@ -6,6 +6,7 @@ import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Row
+import com.typewritermc.types.unwrapNamed
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
@@ -177,7 +178,7 @@ private sealed interface Node {
         override fun shape(): ValueShape = value.shape()
 
         override fun children(): Map<PathSegment, Node> =
-            when (val unwrapped = value.unwrapped()) {
+            when (val unwrapped = value.unwrapNamed()) {
                 is DataValue.RecordWrapper -> {
                     unwrapped.value.fields.associate {
                         PathSegment.createField(
@@ -230,9 +231,6 @@ private fun DataValue.shape(): ValueShape =
         is DataValue.MapValueWrapper -> ValueShape.Rows(value.rows.map { it.id })
         else -> ValueShape.Leaf(this)
     }
-
-/** What this value holds through every nominal wrapper around it. */
-private tailrec fun DataValue.unwrapped(): DataValue = if (this is DataValue.NamedWrapper) value.payload.unwrapped() else this
 
 /** The node [segments] lead to from this one, or null when there is none. */
 private fun Node.at(segments: List<PathSegment>): Node? = segments.fold(this as Node?) { node, segment -> node?.children()?.get(segment) }

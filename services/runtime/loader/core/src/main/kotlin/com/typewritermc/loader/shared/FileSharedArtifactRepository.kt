@@ -7,17 +7,14 @@ import com.typewritermc.loader.api.artifact.SharedArtifactDescriptor
 import com.typewritermc.loader.api.artifact.SharedArtifactId
 import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.artifact.SharedCatalogRevision
+import com.typewritermc.services.libs.utils.replaceBytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.Cbor
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 
 /**
  * Stores descriptors and catalog revision together in a CBOR state file.
@@ -85,13 +82,4 @@ private fun readState(path: Path): StoredSharedArtifacts =
 private fun writeState(
     path: Path,
     state: StoredSharedArtifacts,
-) {
-    path.parent.createDirectories()
-    val temporary = path.resolveSibling("${path.fileName}.partial")
-    temporary.writeBytes(sharedArtifactCbor.encodeToByteArray(StoredSharedArtifacts.serializer(), state))
-    try {
-        Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-        Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
-    }
-}
+) = path.replaceBytes(sharedArtifactCbor.encodeToByteArray(StoredSharedArtifacts.serializer(), state))

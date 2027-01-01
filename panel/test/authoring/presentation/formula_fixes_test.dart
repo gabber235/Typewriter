@@ -26,7 +26,7 @@ final class _Uncertain {
     final panel = await tester.pumpPanel(adaServing(saved));
     final offered = [for (final fix in fixes) fix(saved)];
     final asked = <String>[];
-    final realm = panel.world.requireRealm
+    panel.world.requireRealm
       ..answerDisplayFormula = ((_) async =>
           skir.DisplayFormulaResponse.createDisplay(
             text: switch (panel.working.read(_source)) {
@@ -61,16 +61,10 @@ final class _Uncertain {
         };
       };
     final workspace = await panel.openEditing();
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: _amount.resource,
-            workspace: workspace,
-            commands: realm.commands,
-          ),
-        ),
-      ),
+    await panel.inspect(
+      _amount.resource,
+      workspace,
+      commitPolicy: EditorCommitPolicy.autosaveChanges,
     );
     await panel.settle();
     return _Uncertain(panel, workspace, asked);

@@ -41,10 +41,11 @@ use crate::deploy;
 use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
 use crate::lock::{self, HeavyTurn};
 use crate::results::{self, AttemptPolicy, Outcome, Quarantine, TestRun};
+use crate::review::change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::spec::StackSpec;
 use crate::stack::{self, typewriter};
-use crate::{CommandExt, Context, cluster, generate, secrets};
+use crate::{Context, cluster, generate, secrets};
 
 /// Where the stack writes the panel's compile time defines (it publishes the same path as
 /// `STACK_PANEL_DEFINES`), relative to the repository root.
@@ -466,11 +467,7 @@ fn scenarios<T: Target>(
     let name = shard.name(&format!("{}{}", T::PREFIX, device.name()));
     let shown = Path::new(evidence::RESULTS).join(&name);
     let evidence = ctx.root.join(&shown);
-    let commit = ctx
-        .tool(".", "git", &["rev-parse", "HEAD"])
-        .output_text()?
-        .trim()
-        .to_owned();
+    let commit = change::commit(ctx, "HEAD")?;
     let quarantine = Quarantine::load(ctx)?;
     // Flutter builds the app inside `flutter drive`, so the whole run is one heavy build.
     let lock = || {

@@ -447,19 +447,8 @@ class ServiceRegistrar(
 
                 is CredentialLoadResult.Failure -> {
                     val failure = RegistrarFailure.CredentialStorage(loaded.error)
-                    if (!loaded.error.recoverable) {
-                        terminal(failure)
-                        return null
-                    }
-                    retryDelay(
-                        RegistrarStage.STORAGE,
-                        failure,
-                        backoffIndex =
-                            backoffIndex.also {
-                                backoffIndex =
-                                    saturatingIncrement(backoffIndex)
-                            },
-                    )
+                    if (!handleFailure(RegistrarStage.STORAGE, failure, backoffIndex)) return null
+                    backoffIndex = saturatingIncrement(backoffIndex)
                 }
             }
         }
@@ -497,19 +486,8 @@ class ServiceRegistrar(
 
                 is CredentialStoreResult.Failure -> {
                     val failure = RegistrarFailure.CredentialStorage(stored.error)
-                    if (!stored.error.recoverable) {
-                        terminal(failure)
-                        return null
-                    }
-                    retryDelay(
-                        RegistrarStage.STORAGE,
-                        failure,
-                        backoffIndex =
-                            backoffIndex.also {
-                                backoffIndex =
-                                    saturatingIncrement(backoffIndex)
-                            },
-                    )
+                    if (!handleFailure(RegistrarStage.STORAGE, failure, backoffIndex)) return null
+                    backoffIndex = saturatingIncrement(backoffIndex)
                 }
             }
         }

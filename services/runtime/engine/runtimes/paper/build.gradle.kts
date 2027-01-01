@@ -1,5 +1,6 @@
 import com.typewritermc.buildlogic.generateItemSources
 import com.typewritermc.buildlogic.load
+import com.typewritermc.buildlogic.paperApi
 import com.typewritermc.buildlogic.publishInto
 import com.typewritermc.buildlogic.realmDatabaseCredentials
 import xyz.jpenilla.runpaper.task.RunServer
@@ -42,24 +43,16 @@ val stagePaperArtifacts =
 // asks for libraries that run on Java 25; every other library on the classpath runs on 21 and so on 25 as well. The
 // game requirements compile against the module's classes, Paper's API among them, and see the test fixtures and
 // their Paper API. The unit tests load Paper's classes, so they run on Java 25 like the server.
-listOf(
+paperApi(
     "compileClasspath",
     "gameTestCompileClasspath",
     "gameTestRuntimeClasspath",
     "testFixturesCompileClasspath",
     "testCompileClasspath",
     "testRuntimeClasspath",
-).forEach { classpath ->
-    configurations.named(classpath) {
-        attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-}
+)
 tasks.test {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
-}
-
-repositories {
-    maven("https://repo.papermc.io/repository/maven-public/")
 }
 
 dependencies {

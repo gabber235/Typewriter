@@ -17,6 +17,7 @@ import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.loader.artifact.ArtifactCoordinate
+import com.typewritermc.loader.artifact.kind
 import com.typewritermc.loader.artifactSpan
 import com.typewritermc.loader.deployment.HostDeploymentProjection
 import com.typewritermc.loader.deployment.ProjectedRuntime
@@ -229,13 +230,7 @@ class ProjectionStager(
         require(manifest.version == artifact.version) {
             "Artifact ${path.fileName} manifest version ${manifest.version} differs from ${artifact.version}."
         }
-        val actual =
-            when (manifest) {
-                is com.typewritermc.imprint.RealmManifest -> ArtifactKind.REALM
-                is com.typewritermc.imprint.EngineManifest -> ArtifactKind.ENGINE
-                is com.typewritermc.imprint.CapabilityManifest -> ArtifactKind.CAPABILITY
-                is com.typewritermc.imprint.ExtensionManifest -> ArtifactKind.EXTENSION
-            }
+        val actual = manifest.kind()
         require(actual == kind) {
             "Artifact ${path.fileName} manifest kind $actual differs from $kind."
         }

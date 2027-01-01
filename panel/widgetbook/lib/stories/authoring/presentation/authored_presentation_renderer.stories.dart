@@ -841,83 +841,14 @@ CheckedEditorCatalog _interactionCatalog() {
       arguments: const [],
     ),
   };
-  skir.PublishedType published(
-    skir.TypeDefinitionId id,
-    skir.RepresentationTemplate representation, {
-    List<skir.EffectiveFieldTemplate> effective = const [],
-  }) => skir.PublishedType(
-    name: "",
-    extension_: "",
-    searchKey: null,
-    placementField: null,
-    definition: skir.TypeDefinition(
-      id: id,
-      parameters: const [],
-      representation: representation,
-      parents: const [],
-    ),
-    display: defaultTypeDisplay(""),
-    status: skir.DeclarationStatus.ready,
-    effectiveFields: effective,
-    ancestorTemplates: const [],
-  );
-  return CheckedEditorCatalog(
-    skir.EditorCatalog(
-      chainInputs: skir.ChainInputs.defaultInstance,
-      reuse: skir.ReuseTypes.defaultInstance,
-      resourceDisplays: const [],
-      generation: skir.CatalogGeneration(value: "catalog:interaction_story"),
-      types: [
-        published(
-          root,
-          skir.RepresentationTemplate.createRecord(
-            form: skir.RecordForm.concrete,
-            fields: [
-              for (final field in fields.entries)
-                skir.FieldDeclaration(
-                  owner: skir.FieldOwner(definition: root, name: field.key),
-                  type: field.value,
-                  overrides: const [],
-                  fallback: null,
-                ),
-            ],
-          ),
-          effective: [
-            for (final field in fields.entries)
-              skir.EffectiveFieldTemplate(
-                key: field.key,
-                owner: skir.FieldOwner(definition: root, name: field.key),
-                type: field.value,
-                rules: const [],
-              ),
-          ],
-        ),
-        declaredRecord(reward, fields: {"name": text, "rarity": text}),
-        published(
-          list,
-          skir.RepresentationTemplate.createSequence(
-            item: text,
-            kind: skir.CollectionKind.list,
-          ),
-        ),
-        published(
-          map,
-          skir.RepresentationTemplate.createMapping(key: text, value: text),
-        ),
-      ],
-      realmRoot: skir.TypeDefinitionId.defaultInstance,
-      gameValue: skir.TypeDefinitionId.defaultInstance,
-      resourceOperations: const [],
-      relations: const [],
-      presentations: const [],
-      presentationMaterials: const [],
-      configuration: const [],
-      diagnostics: const [],
-      endpointBindings: const [],
-      capabilities: const [],
-      recommendations: const [],
-      roleFallbacks: const [],
-    ),
+  return testCheckedCatalog(
+    generation: skir.CatalogGeneration(value: "catalog:interaction_story"),
+    types: [
+      declaredRecord(root, fields: fields),
+      declaredRecord(reward, fields: {"name": text, "rarity": text}),
+      declaredCollection(list, text),
+      declaredMap(map, key: text, value: text),
+    ],
   );
 }
 

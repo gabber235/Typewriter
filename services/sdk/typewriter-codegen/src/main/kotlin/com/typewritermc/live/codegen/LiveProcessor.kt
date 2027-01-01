@@ -30,6 +30,7 @@ import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.isType
 import com.typewritermc.codegen.listCode
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.discovery.GeneratedProviderKind
@@ -144,7 +145,7 @@ internal class LiveProcessor(
         // A value is told changed by comparing it with the one before, which a write to either would falsify.
         val changing = type.getDeclaredProperties().filter { it.isMutable }.toList()
         // Only the engine knows what gives a value at a place in content, which is what a watched formula is.
-        val stranger = keys.firstOrNull { !it.type.resolve().isIdentity() }?.takeUnless { type.isA(TypewriterApi.Watched) }
+        val stranger = keys.firstOrNull { !it.type.resolve().isIdentity() }?.takeUnless { type isType TypewriterApi.Watched }
         when {
             type.implements(TypewriterApi.Stored) -> logger.error("A value is either live or stored.", type)
             changing.isNotEmpty() -> changing.forEach { logger.error("A live value is a snapshot, so its properties must be val.", it) }
@@ -283,7 +284,7 @@ private fun Resolver.formulaType(key: LiveField): KSType {
 }
 
 private fun LiveField.namesContent(): Boolean =
-    (type.expanded().declaration as? KSClassDeclaration)?.isA(TypewriterApi.ResourceIdentity) == true
+    (type.expanded().declaration as? KSClassDeclaration)?.isType(TypewriterApi.ResourceIdentity) == true
 
 private fun Resolver.listTypeOf(item: KSType): KSType {
     val list = checkNotNull(getClassDeclarationByName("kotlin.collections.List"))

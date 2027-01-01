@@ -1,9 +1,8 @@
-//! The `services` step. Formatting and static analysis of every module come first and are reported
-//! together, so a misplaced line break never waits for the tests.
+//! What the Kotlin services need before their tests run.
 
 use std::fs::File;
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use crate::{CommandExt as _, Context};
 
@@ -17,14 +16,4 @@ pub fn compile(ctx: &Context, log: &File) -> Result<()> {
     )
     .log_output(Some(log))?
     .run()
-}
-
-pub fn check(ctx: &Context, log: &File) -> Result<()> {
-    ctx.tool("services", "./gradlew", &["lint", "--continue"])
-        .log_output(Some(log))?
-        .run()
-        .context("formatting or static analysis failed, so no test ran")?;
-    ctx.tool("services", "./gradlew", &["check", "--continue"])
-        .log_output(Some(log))?
-        .run()
 }

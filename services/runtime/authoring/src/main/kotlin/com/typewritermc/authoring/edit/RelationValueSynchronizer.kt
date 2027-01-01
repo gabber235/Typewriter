@@ -64,7 +64,7 @@ class RelationValueSynchronizer(
             problems += ValueProblem(location = source.id.location, code = "unknown_endpoint")
             return
         }
-        val oppositeEndpoint = if (contract.first.id == source.id.endpoint) contract.second.id else contract.first.id
+        val oppositeEndpoint = contract.oppositeOf(source.id.endpoint).id
         val counterpartLocation =
             when (val counterpart = intent.value.counterpart) {
                 null -> {
@@ -80,18 +80,9 @@ class RelationValueSynchronizer(
                         } ?: CounterpartBinding.Missing
                     when (binding) {
                         is CounterpartBinding.Scalar -> {
-                            val target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null)
-                            clearPreviousOpposite(
-                                resources,
-                                LinkOccurrence(
-                                    id = LinkOccurrenceId(endpoint = oppositeEndpoint, location = binding.location),
-                                    source = intent.value.target,
-                                    target = target,
-                                ),
-                                target,
-                                problems,
-                            )
-                            writeLink(resources, binding.location, oppositeEndpoint, target, problems)
+                            val inverse = source.inverseAt(oppositeEndpoint, binding.location)
+                            clearPreviousOpposite(resources, inverse, inverse.target, problems)
+                            writeLink(resources, binding.location, oppositeEndpoint, inverse.target, problems)
                             binding.location
                         }
 
@@ -100,7 +91,7 @@ class RelationValueSynchronizer(
                                 resources,
                                 binding.location,
                                 oppositeEndpoint,
-                                LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
+                                source.backTarget,
                                 seed,
                                 problems,
                             )
@@ -135,7 +126,7 @@ class RelationValueSynchronizer(
                     clearPreviousOpposite(
                         resources,
                         existing,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
+                        source.backTarget,
                         problems,
                     )
                     if (problems.isNotEmpty()) return
@@ -143,7 +134,7 @@ class RelationValueSynchronizer(
                         resources,
                         existing.id.location,
                         existing.id.endpoint,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
+                        source.backTarget,
                         problems,
                     )
                     existing.id.location
@@ -195,7 +186,7 @@ class RelationValueSynchronizer(
                                 intent.value.target,
                                 resolvedTargetRecord,
                                 catalog,
-                            ).filter { it.path.startsWith(embedded.path) }
+                            ).filter { it.path.isWithin(embedded.path) }
                     if (locations.size != 1) {
                         problems += ValueProblem(location = counterpart.value.containing, code = "new_counterpart_location_ambiguous")
                         return
@@ -205,7 +196,7 @@ class RelationValueSynchronizer(
                         resources,
                         location,
                         oppositeEndpoint,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
+                        source.backTarget,
                         problems,
                     )
                     location
@@ -248,17 +239,11 @@ class RelationValueSynchronizer(
                 problems += ValueProblem(location = occurrence.id.location, code = "unknown_endpoint")
                 return@forEachIndexed
             }
-            val oppositeEndpoint = if (contract.first.id == occurrence.id.endpoint) contract.second.id else contract.first.id
+            val oppositeEndpoint = contract.oppositeOf(occurrence.id.endpoint).id
             val counterpart =
                 occurrence.target.opposite?.let { path ->
                     val location = ValueLocation(resource = occurrence.target.resource, path = path)
-                    CounterpartChoice.ExistingWrapper(
-                        LinkOccurrence(
-                            id = LinkOccurrenceId(endpoint = oppositeEndpoint, location = location),
-                            source = occurrence.target.resource,
-                            target = LinkTarget(resource = occurrence.source, opposite = occurrence.id.location.path, inlet = null),
-                        ),
-                    )
+                    CounterpartChoice.ExistingWrapper(occurrence.inverseAt(oppositeEndpoint, location))
                 }
             connect(
                 resources,
@@ -509,6 +494,3 @@ data class ItemSeed(
         return ItemId(value = "relation:${content.sha256Hex()}")
     }
 }
-
-private fun ValuePath.startsWith(prefix: ValuePath): Boolean =
-    segments.size >= prefix.segments.size && segments.take(prefix.segments.size) == prefix.segments

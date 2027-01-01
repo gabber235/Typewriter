@@ -2,6 +2,7 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.ValueReplacement
 import com.typewritermc.authoring.edit.insertionIndex
+import com.typewritermc.authoring.edit.isWithin
 import com.typewritermc.authoring.edit.itemsOrNull
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.edit.withItems
@@ -198,10 +199,7 @@ private fun Touch.Content.covers(other: Touch): Boolean =
         is Touch.Declaration -> at.path.segments.isEmpty() && at.resource == other.resource
     }
 
-private fun ValueLocation.holds(other: ValueLocation): Boolean =
-    resource == other.resource &&
-        path.segments.size <= other.path.segments.size &&
-        other.path.segments.subList(0, path.segments.size) == path.segments
+private fun ValueLocation.holds(other: ValueLocation): Boolean = other.isWithin(this)
 
 internal val Touch.location: ValueLocation
     get() =

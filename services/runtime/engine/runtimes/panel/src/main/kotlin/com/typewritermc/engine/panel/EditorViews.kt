@@ -12,10 +12,7 @@ import com.typewritermc.engine.observation.Observations
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
-import com.typewritermc.identity.PrincipalId
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -101,11 +98,7 @@ class EditorViews(
         user: String,
         request: WatchViewRequest,
     ): WatchViewResponse {
-        // A blank tab is no session at all.
-        val tab =
-            request.tab.value
-                .takeIf(String::isNotBlank)
-                ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
+        val tab = request.tab.sessionOf(user)
         if (tab == null || tab !in holding.held) return refused(ViewRefusal.UNKNOWN_TAB)
         if (request.view.isBlank() || request.view.length > ID_LENGTH) return refused(invalid("The view has no valid id."))
         return when (val action = request.action) {

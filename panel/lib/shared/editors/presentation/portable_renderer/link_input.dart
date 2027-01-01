@@ -94,21 +94,11 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
             entryBuilder: (context, item, index) {
               final reference = skir.BindingRef(
                 bindingId: control.control.binding.bindingId,
-                path: skir.ValuePath(
-                  segments: [
-                    ...control.control.binding.path.segments,
-                    skir.PathSegment.createItem(id: item.id),
-                  ],
-                ),
+                path: control.control.binding.path.item(item.id),
               );
               final itemLocation = skir.ValueLocation(
                 resource: location.resource,
-                path: skir.ValuePath(
-                  segments: [
-                    ...location.path.segments,
-                    skir.PathSegment.createItem(id: item.id),
-                  ],
-                ),
+                path: location.path.item(item.id),
               );
               return directLinkEntry(
                 item: item,

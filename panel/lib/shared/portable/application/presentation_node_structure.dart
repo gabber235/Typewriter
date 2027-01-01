@@ -281,6 +281,46 @@ Iterable<skir.PresentationNode> _presentationBodyNodes(
   }
 }
 
+/// The structural walk over a search provider: the providers it wraps or
+/// merges, and how a leaf presents its results.
+extension SearchProviderStructure on skir.SearchProvider {
+  Iterable<skir.SearchProvider> get childProviders => switch (this) {
+    skir.SearchProvider_gateWrapper(:final value) => [value.child],
+    skir.SearchProvider_debounceWrapper(:final value) => [value.child],
+    skir.SearchProvider_cacheWrapper(:final value) => [value.child],
+    skir.SearchProvider_rankWrapper(:final value) => [value.child],
+    skir.SearchProvider_limitWrapper(:final value) => [value.child],
+    skir.SearchProvider_distinctWrapper(:final value) => [value.child],
+    skir.SearchProvider_historyWrapper(:final value) => [value.child],
+    skir.SearchProvider_sectionWrapper(:final value) => [value.child],
+    skir.SearchProvider_mergeWrapper(:final value) => value.children,
+    skir.SearchProvider_staticValuesWrapper() ||
+    skir.SearchProvider_collectionWrapper() ||
+    skir.SearchProvider_httpJsonWrapper() ||
+    skir.SearchProvider_realmCallbackWrapper() ||
+    skir.SearchProvider_reportedWrapper() ||
+    skir.SearchProvider_unknown() => const [],
+  };
+
+  skir.SearchResultMapping? get resultMapping => switch (this) {
+    skir.SearchProvider_staticValuesWrapper(:final value) => value.result,
+    skir.SearchProvider_collectionWrapper(:final value) => value.result,
+    skir.SearchProvider_httpJsonWrapper(:final value) => value.result,
+    skir.SearchProvider_realmCallbackWrapper(:final value) => value.result,
+    skir.SearchProvider_gateWrapper() ||
+    skir.SearchProvider_debounceWrapper() ||
+    skir.SearchProvider_cacheWrapper() ||
+    skir.SearchProvider_rankWrapper() ||
+    skir.SearchProvider_limitWrapper() ||
+    skir.SearchProvider_distinctWrapper() ||
+    skir.SearchProvider_historyWrapper() ||
+    skir.SearchProvider_sectionWrapper() ||
+    skir.SearchProvider_mergeWrapper() ||
+    skir.SearchProvider_reportedWrapper() ||
+    skir.SearchProvider_unknown() => null,
+  };
+}
+
 Iterable<skir.PresentationNode> _childrenNodes(
   skir.ChildrenElement children,
 ) sync* {
@@ -342,45 +382,11 @@ Iterable<skir.PresentationNode> _connectionNodes(
   }
 }
 
-Iterable<skir.PresentationNode> _searchResultNodes(
-  skir.SearchResultMapping result,
-) sync* {
-  yield result.presentation;
-}
-
 Iterable<skir.PresentationNode> _searchProviderNodes(
   skir.SearchProvider provider,
 ) sync* {
-  switch (provider) {
-    case skir.SearchProvider_staticValuesWrapper(:final value):
-      yield* _searchResultNodes(value.result);
-    case skir.SearchProvider_collectionWrapper(:final value):
-      yield* _searchResultNodes(value.result);
-    case skir.SearchProvider_httpJsonWrapper(:final value):
-      yield* _searchResultNodes(value.result);
-    case skir.SearchProvider_realmCallbackWrapper(:final value):
-      yield* _searchResultNodes(value.result);
-    case skir.SearchProvider_gateWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_debounceWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_cacheWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_rankWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_limitWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_distinctWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_historyWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_sectionWrapper(:final value):
-      yield* _searchProviderNodes(value.child);
-    case skir.SearchProvider_mergeWrapper(:final value):
-      for (final child in value.children) {
-        yield* _searchProviderNodes(child);
-      }
-    default:
-      break;
+  if (provider.resultMapping case final result?) yield result.presentation;
+  for (final child in provider.childProviders) {
+    yield* _searchProviderNodes(child);
   }
 }

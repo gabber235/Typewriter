@@ -72,17 +72,6 @@ inline fun <reified T : Annotation> KSAnnotated.annotation(): T? = getAnnotation
 fun KSAnnotation.argument(name: String): Any? = arguments.singleOrNull { it.name?.asString() == name }?.value
 
 /**
- * Converts an open identifier into the stable upper camel form used by generated declaration names.
- *
- * Separators and other non alphanumeric characters are discarded. The result can be empty or start with a digit;
- * callers remain responsible for any additional Kotlin identifier constraints.
- */
-fun String.toUpperCamelIdentifier(): String =
-    split(Regex("[^A-Za-z0-9]+"))
-        .filter(String::isNotEmpty)
-        .joinToString("") { it.replaceFirstChar(Char::uppercase) }
-
-/**
  * Emits deterministic KotlinPoet source for a string map.
  *
  * Sorting keys keeps generated source stable across KSP runs and makes generated diffs reflect semantic changes.

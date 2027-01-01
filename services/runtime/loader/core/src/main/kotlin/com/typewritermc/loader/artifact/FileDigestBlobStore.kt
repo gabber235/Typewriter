@@ -10,14 +10,13 @@ import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.filetransfer.blob.MAXIMUM_BLOB_SIZE
 import com.typewritermc.services.libs.filetransfer.blob.StoreResult
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
+import com.typewritermc.services.libs.utils.moveReplacing
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import java.security.DigestInputStream
 import java.security.DigestOutputStream
@@ -163,7 +162,7 @@ class FileDigestBlobStore(
                     }
                     target.parent.createDirectories()
                     // Replaces a corrupt file, or a concurrent store's copy of the same verified bytes.
-                    moveReplacing(temporary, target)
+                    temporary.moveReplacing(target)
                     StoreResult.Stored(expected)
                 } finally {
                     Files.deleteIfExists(temporary)
@@ -230,15 +229,4 @@ class FileDigestBlobStore(
     fun pathFor(digest: ArtifactDigest): Path = blobPath(digest)
 
     private fun blobPath(digest: ArtifactDigest): Path = blobs.resolve(digest.value.take(2)).resolve(digest.value.drop(2))
-
-    private fun moveReplacing(
-        source: Path,
-        target: Path,
-    ) {
-        try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
 }

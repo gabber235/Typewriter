@@ -34,18 +34,18 @@ val ErrorsTest by testSuite {
         thrown.cause shouldBeSameInstanceAs cause
     }
 
-    test("suspend helper wraps once and leaves cancellation unwrapped") {
+    test("helper around suspending code wraps once and leaves cancellation unwrapped") {
         runTest {
             val cause = IllegalArgumentException("broken")
             val thrown =
                 shouldThrow<SluggedException> {
-                    withErrorSlugSuspending(ErrorSlug.of("suspend-failed")) { throw cause }
+                    withErrorSlug(ErrorSlug.of("suspend-failed")) { throw cause }
                 }
             thrown.cause shouldBeSameInstanceAs cause
 
             val cancellation = CancellationException("cancel")
             shouldThrow<CancellationException> {
-                withErrorSlugSuspending(ErrorSlug.of("must-not-wrap")) { throw cancellation }
+                withErrorSlug(ErrorSlug.of("must-not-wrap")) { throw cancellation }
             } shouldBeSameInstanceAs cancellation
         }
     }
@@ -78,12 +78,12 @@ val ErrorsTest by testSuite {
     }
 
     @Suppress("DEPRECATION")
-    test("suspend helper rethrows suppressed ThreadDeath exactly") {
+    test("helper around suspending code rethrows suppressed ThreadDeath exactly") {
         runTest {
             val fatal = ThreadDeath()
             val wrapper = IllegalStateException("wrapper").apply { addSuppressed(fatal) }
             shouldThrow<Throwable> {
-                withErrorSlugSuspending(ErrorSlug.of("must-not-wrap")) { throw wrapper }
+                withErrorSlug(ErrorSlug.of("must-not-wrap")) { throw wrapper }
             } shouldBeSameInstanceAs fatal
         }
     }

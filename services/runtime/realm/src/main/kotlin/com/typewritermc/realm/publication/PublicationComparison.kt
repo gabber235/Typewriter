@@ -30,19 +30,20 @@ data class PublicationRuntimeContent(
             engine: EngineImplementationInputs,
         ) = PublicationRuntimeContent(
             PUBLISHED_CONTENT_FORMAT_REVISION,
-            artifacts.associate {
-                it.root to
-                    CompiledArtifactReference(
-                        root = it.root,
-                        formatRevision = it.formatRevision,
-                        mediaType = it.mediaType,
-                        semanticDigest = it.semanticDigest.value,
-                    )
-            },
+            artifacts.associate { it.root to it.reference() },
             engine.token.value,
         )
     }
 }
+
+/** The reference under which a publication releases this artifact. */
+internal fun CompiledArtifact.reference() =
+    CompiledArtifactReference(
+        root = root,
+        formatRevision = formatRevision,
+        mediaType = mediaType,
+        semanticDigest = semanticDigest.value,
+    )
 
 /** A releasable change set: nonempty with distinct changes, the first one first. */
 internal fun publicationDelta(changes: List<PublicationChange>): PublicationDelta {
@@ -97,16 +98,7 @@ sealed interface PublicationComparison {
             require(artifacts.map { it.root }.distinct().size == artifacts.size)
             require(artifacts.all { it.root in candidateRoots })
             val old = selected?.roots.orEmpty()
-            val next =
-                artifacts.associate { artifact ->
-                    artifact.root to
-                        CompiledArtifactReference(
-                            root = artifact.root,
-                            formatRevision = artifact.formatRevision,
-                            mediaType = artifact.mediaType,
-                            semanticDigest = artifact.semanticDigest.value,
-                        )
-                }
+            val next = artifacts.associate { it.root to it.reference() }
             val ordering = compareBy<CompilationRoot>({ it.projection.value }, { it.resource.value })
             return buildList {
                 (old.keys + candidateRoots).sortedWith(ordering).forEach { root ->

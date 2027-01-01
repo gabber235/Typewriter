@@ -8,12 +8,7 @@ use std::{
 
 use anyhow::{Result, bail};
 use async_trait::async_trait;
-use wash_runtime::{
-    host::allowed_hosts::AllowedHost,
-    plugin::HostPlugin,
-    types::{Volume, VolumeMount},
-    wit::WitInterface,
-};
+use wash_runtime::{host::allowed_hosts::AllowedHost, plugin::HostPlugin, wit::WitInterface};
 
 use crate::{FixtureDeclaration, MessagingMock, http_mock::MockRegistry};
 
@@ -24,7 +19,6 @@ pub struct ComponentConfiguration {
     pub secret_environment: HashSet<String>,
     pub config: HashMap<String, String>,
     pub allowed_hosts: Vec<AllowedHost>,
-    pub volume_mounts: Vec<VolumeMount>,
     pub subscriptions: Vec<String>,
 }
 
@@ -39,21 +33,6 @@ impl ComponentConfiguration {
         let name = name.into();
         self.secret_environment.insert(name.clone());
         self.environment.insert(name, value.into());
-        self
-    }
-    /// Adds a component configuration value.
-    pub fn config(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.config.insert(name.into(), value.into());
-        self
-    }
-    /// Allows the component to contact one outbound HTTP authority.
-    pub fn allowed_host(mut self, host: AllowedHost) -> Self {
-        self.allowed_hosts.push(host);
-        self
-    }
-    /// Mounts a declared volume into the component.
-    pub fn mount(mut self, mount: VolumeMount) -> Self {
-        self.volume_mounts.push(mount);
         self
     }
     /// Adds one broker subscription for the component.
@@ -86,12 +65,11 @@ pub trait FixtureSpec: FixtureDeclaration + Sized {
 
 /// Fluent workload configuration assembled before a fixture starts.
 ///
-/// The builder validates component membership, volumes, subscriptions, HTTP authorities, and
+/// The builder validates component membership, subscriptions, HTTP authorities, and
 /// required capabilities before provisioning begins. Configuration errors are accumulated until
 /// [`FixtureBuilder::validate`] so fixture declarations can report one actionable failure.
 pub struct FixtureBuilder<F> {
     pub(crate) components: HashMap<String, ComponentConfiguration>,
-    pub(crate) volumes: Vec<Volume>,
     pub(crate) http_host: Option<String>,
     pub(crate) messaging: bool,
     pub(crate) streams: Vec<Stream>,
@@ -119,7 +97,6 @@ impl<F: FixtureDeclaration> FixtureBuilder<F> {
         );
         Self {
             components,
-            volumes: Vec::new(),
             http_host: None,
             messaging: false,
             streams: Vec::new(),
@@ -157,11 +134,6 @@ impl<F: FixtureDeclaration> FixtureBuilder<F> {
         let package = package.into();
         let current = self.components.remove(&package).unwrap_or_default();
         self.components.insert(package, configure(current));
-        self
-    }
-    /// Declares a volume that components may mount.
-    pub fn volume(mut self, volume: Volume) -> Self {
-        self.volumes.push(volume);
         self
     }
     /// Routes incoming HTTP for the supplied host name to the primary component.
@@ -261,14 +233,6 @@ impl<F: FixtureDeclaration> FixtureBuilder<F> {
             .push(WitInterface::from("wasi:otel/tracing@0.2.0-rc.2"));
         self
     }
-    /// Sets shared start and body, then drain and stop timeouts.
-    pub fn timeouts(mut self, start_body: Duration, drain_stop: Duration) -> Self {
-        self.start_timeout = start_body;
-        self.body_timeout = start_body;
-        self.drain_timeout = drain_stop;
-        self.stop_timeout = drain_stop;
-        self
-    }
     /// Adds a host plugin to the fixture.
     pub fn plugin(mut self, plugin: Arc<dyn HostPlugin>) -> Self {
         self.plugins.push(plugin);
@@ -301,26 +265,10 @@ impl<F: FixtureDeclaration> FixtureBuilder<F> {
         {
             bail!("HTTP host `{host}` is not DNS-valid");
         }
-        let volumes = self
-            .volumes
-            .iter()
-            .map(|volume| volume.name.as_str())
-            .collect::<HashSet<_>>();
-        if volumes.len() != self.volumes.len() {
-            bail!("duplicate volume name");
-        }
         for (package, component) in &self.components {
             let subscriptions = component.subscriptions.iter().collect::<HashSet<_>>();
             if subscriptions.len() != component.subscriptions.len() {
                 bail!("duplicate messaging subscription on `{package}`");
-            }
-            for mount in &component.volume_mounts {
-                if !volumes.contains(mount.name.as_str()) {
-                    bail!(
-                        "component `{package}` references unknown volume `{}`",
-                        mount.name
-                    );
-                }
             }
         }
         if self.messaging

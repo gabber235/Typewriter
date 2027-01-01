@@ -6,6 +6,7 @@ import com.typewritermc.authoring.computedParts
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.edit.factKey
+import com.typewritermc.authoring.edit.matches
 import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
@@ -21,10 +22,8 @@ import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.Proposal
 import com.typewritermc.realm.edit.propose
 import com.typewritermc.types.catalog.CheckedCatalog
-import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
-import com.typewritermc.types.catalog.fits
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.closedCases
 import com.typewritermc.types.endpoint
@@ -58,7 +57,6 @@ import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
-import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -442,12 +440,6 @@ private fun AuthoringRecord.proposedIf(
     proposed: Boolean,
     requested: TypeSelection,
 ): AuthoringRecord = if (proposed) copy(configuration = requested) else this
-
-/** Whether the creator's choices fit [match]; which resources a slot accepts asks this, never what binds compute. */
-private fun AuthoringRecord.matches(
-    match: ResourceMatch,
-    catalog: CheckedCatalog,
-): Boolean = catalog.fits(configuration, match, owner = null) == Fit.YES
 
 /** The occurrence a repair clears or removes. */
 private val LinkRepairIntent.occurrence: LinkOccurrenceId

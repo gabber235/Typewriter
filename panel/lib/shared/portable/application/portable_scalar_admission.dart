@@ -102,11 +102,9 @@ skir.ScalarKind? _numericScalar(
   skir.DataValue? current,
   skir.TypeUse? expected,
 ) {
-  var type = expected;
-  while (type is skir.TypeUse_nullableWrapper) {
-    type = type.value.value;
-  }
-  if (type case skir.TypeUse_scalarWrapper(:final value)) {
+  if (expected.withoutNullableWrappers case skir.TypeUse_scalarWrapper(
+    :final value,
+  )) {
     if (value is skir.ScalarKind_integerWrapper ||
         value is skir.ScalarKind_floatWrapper ||
         value == skir.ScalarKind.decimal) {

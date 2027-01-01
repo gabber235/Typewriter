@@ -19,9 +19,10 @@ use super::{E2eArgs, game};
 use crate::results::{
     self, Attempt, AttemptPolicy, Failure, Outcome, Quarantine, RunEnd, TestCase, TestRun,
 };
+use crate::review::change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::{self, typewriter};
-use crate::{CommandExt as _, Context, evidence, lock};
+use crate::{Context, evidence, lock};
 
 /// Its name on the command line and its results folder.
 const NAME: &str = "oldest-paper";
@@ -42,11 +43,7 @@ pub(super) fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
     let shown = Path::new(evidence::RESULTS).join(NAME);
     let evidence = ctx.root.join(&shown);
     let quarantine = Quarantine::load(ctx)?;
-    let commit = ctx
-        .tool(".", "git", &["rev-parse", "HEAD"])
-        .output_text()?
-        .trim()
-        .to_owned();
+    let commit = change::commit(ctx, "HEAD")?;
     let keep = ctx.root.join(super::STACK_EVIDENCE).join(NAME);
     let ((run, file, gradle), _) =
         stack::run_keeping_evidence(ctx, &typewriter::oldest_paper(), BUDGET, &keep, |stack| {

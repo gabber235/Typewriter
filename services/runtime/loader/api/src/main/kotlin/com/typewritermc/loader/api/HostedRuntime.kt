@@ -130,7 +130,7 @@ private fun MessageDigest.updateFramed(value: String) {
  *
  * Use the Realm id for Realm routing and the service id for participant coordination. [engineId] is the identity an
  * engine runs as in its Realm, and null for the Realm itself: the topology engine instance id for a primary engine,
- * `panel.<realm id>` for the Realm's panel engine, and `local.<realm id>` for a host running without topology.
+ * [panelEngineIdOf] for the Realm's panel engine, and `local.<realm id>` for a host running without topology.
  */
 data class HostedRuntimeIdentity(
     val serviceId: String,
@@ -138,6 +138,9 @@ data class HostedRuntimeIdentity(
     val placement: RuntimePlacement,
     val engineId: String?,
 )
+
+/** The identity the panel engine of the Realm [realmId] runs as. */
+fun panelEngineIdOf(realmId: String): String = "panel.$realmId"
 
 /**
  * Provides runtime state and deployment paths chosen by the loader.

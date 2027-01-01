@@ -14,6 +14,7 @@ import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.filetransfer.blob.requireStored
 import com.typewritermc.services.libs.filetransfer.blob.requireValue
 import com.typewritermc.services.libs.registrar.ServiceId
+import com.typewritermc.services.libs.utils.replaceBytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -21,13 +22,9 @@ import kotlinx.serialization.cbor.Cbor
 import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RolloutAttempt
 import skirout.service.v1.rollout.RuntimeVersion
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 
 /**
  * Publishes canonical projections as blobs and verifies retrieved content.
@@ -112,7 +109,7 @@ class FileRolloutStateRepository(
     private suspend fun update(transform: (StoredRolloutState) -> StoredRolloutState) {
         mutex.withLock {
             stored = transform(stored)
-            atomicWrite(stateFile, rolloutCbor.encodeToByteArray(StoredRolloutState.serializer(), stored))
+            stateFile.replaceBytes(rolloutCbor.encodeToByteArray(StoredRolloutState.serializer(), stored))
         }
     }
 
@@ -120,7 +117,7 @@ class FileRolloutStateRepository(
         mutex.withLock {
             val (updated, result) = transform(stored)
             stored = updated
-            atomicWrite(stateFile, rolloutCbor.encodeToByteArray(StoredRolloutState.serializer(), stored))
+            stateFile.replaceBytes(rolloutCbor.encodeToByteArray(StoredRolloutState.serializer(), stored))
             result
         }
 }
@@ -138,17 +135,3 @@ private const val MAXIMUM_PROJECTION_SIZE = 4L * 1024L * 1024L
 
 private fun readRolloutState(path: Path): StoredRolloutState =
     if (path.exists()) rolloutCbor.decodeFromByteArray(StoredRolloutState.serializer(), path.readBytes()) else StoredRolloutState()
-
-private fun atomicWrite(
-    path: Path,
-    bytes: ByteArray,
-) {
-    path.parent.createDirectories()
-    val temporary = path.resolveSibling("${path.fileName}.partial")
-    temporary.writeBytes(bytes)
-    try {
-        Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-        Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
-    }
-}

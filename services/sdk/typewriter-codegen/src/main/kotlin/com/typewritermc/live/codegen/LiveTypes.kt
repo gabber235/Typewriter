@@ -10,6 +10,7 @@ import com.google.devtools.ksp.symbol.Variance
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.isType
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.types.TypewriterType
 import kotlin.uuid.Uuid
@@ -24,8 +25,8 @@ internal class LiveType(
 ) {
     val generic: Boolean = declaration.typeParameters.isNotEmpty()
     val name: String = declaration.simpleName.asString()
-    val watched: Boolean = declaration.isA(TypewriterApi.Watched)
-    val shown: Boolean = declaration.isA(TypewriterApi.Shown) || declaration.isA(TypewriterApi.ShownHere)
+    val watched: Boolean = declaration isType TypewriterApi.Watched
+    val shown: Boolean = declaration isType TypewriterApi.Shown || declaration isType TypewriterApi.ShownHere
 
     /** What an engine names this type by: the id it declares, or for a generic one also those of its type arguments. Null when open. */
     val id: String? = if (generic) type.identityText() else declaration.typeId()
@@ -42,13 +43,13 @@ internal class LiveType(
             .map(::field)
 
     /** What a formula calls [key]: by the name of its type in a mirror, whose key says nothing about itself. */
-    fun formulaName(key: LiveField): String = if (declaration.isA(TypewriterApi.Mirror)) key.type.spokenName() else key.name
+    fun formulaName(key: LiveField): String = if (declaration isType TypewriterApi.Mirror) key.type.spokenName() else key.name
 
     /** What formulas read it by: a mirror by the name of its value, any other by its own. */
     val readerName: String get() = (mirrored?.simpleName?.asString() ?: name).replaceFirstChar { it.lowercase() }
 
     private val mirrored: KSClassDeclaration? =
-        if (declaration.isA(TypewriterApi.Mirror)) {
+        if (declaration isType TypewriterApi.Mirror) {
             fields
                 .single()
                 .type
@@ -152,7 +153,7 @@ internal fun KSType.expanded(): KSType {
 internal fun KSClassDeclaration.liveKeys(): List<KSValueParameter> =
     primaryConstructor?.parameters.orEmpty().filter { parameter ->
         parameter.annotations.any { annotation ->
-            (annotation.annotationType.resolve().declaration as? KSClassDeclaration)?.isA(TypewriterApi.Key) == true
+            (annotation.annotationType.resolve().declaration as? KSClassDeclaration)?.isType(TypewriterApi.Key) == true
         }
     }
 
@@ -161,8 +162,6 @@ internal fun KSClassDeclaration.typeId(): String? =
     (rawAnnotation(TypewriterType::class)?.argument("id") as? String)
         ?.let(Uuid::parseOrNull)
         ?.toHexString()
-
-internal fun KSClassDeclaration.isA(type: com.squareup.kotlinpoet.ClassName): Boolean = qualifiedName?.asString() == type.canonicalName
 
 private fun KSType.identityText(): String? {
     val type = expanded()

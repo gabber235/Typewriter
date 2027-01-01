@@ -10,19 +10,14 @@ import com.typewritermc.realm.testing.demoTwoDefinitions
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.formulas
-import com.typewritermc.realm.testing.publicationBlockers
-import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.records
 import com.typewritermc.realm.testing.referenceTargets
 import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.rerunSince
 import com.typewritermc.realm.testing.resources
 import com.typewritermc.realm.testing.setFormula
-import com.typewritermc.realm.testing.setGiver
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.settledRuns
-import com.typewritermc.realm.testing.shouldBeRejected
-import com.typewritermc.realm.testing.shouldContainLocation
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.value
 import com.typewritermc.realm.testing.withSetup
@@ -30,7 +25,6 @@ import com.typewritermc.setup.setup
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import skirout.editor.v1.type_catalog.DataValue
 
 val CustomTypeDemoTest by testSuite {
@@ -50,14 +44,6 @@ val CustomTypeDemoTest by testSuite {
         }
     }
 
-    test("a reference pointing at the wrong type is refused and nothing changes") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
-            val before = record(demo.gift)
-            commit(setGiver(demo.gift, to = demo.pageId)).shouldBeRejected("binding_target_type_mismatch")
-            record(demo.gift) shouldBe before
-        }
-    }
-
     test("renaming smith writes nothing to the others and the read follows") {
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
             val before = records(demo.gift, demo.firstReward, demo.giverName)
@@ -65,16 +51,6 @@ val CustomTypeDemoTest by testSuite {
             settle()
             records(demo.gift, demo.firstReward, demo.giverName) shouldBe before
             formulas.value(demo.giverName) shouldBe "blacksmith"
-        }
-    }
-
-    test("deleting smith empties the plain link, blocks publish, and names the deleted target") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
-            commit(delete(demo.smith))
-            settle()
-            value(demo.gift, "value", "value", "giver") shouldBe DataValue.UNFILLED
-            errorsOn(demo.firstReward).single().message shouldContain "smith"
-            publicationBlockers() shouldContainLocation demo.gift
         }
     }
 

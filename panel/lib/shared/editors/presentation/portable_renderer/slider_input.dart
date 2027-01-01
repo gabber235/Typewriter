@@ -75,11 +75,7 @@ extension _PortableSliderInputRendering on PortablePresentationNodeRenderer {
           ? childScope
           : childScope.withAppearance(slider.appearance!),
       _PortableEntryEditing(
-        key: ValueKey((
-          node.nodeId,
-          childScope.nativeSourceIdentity(slider.control.binding),
-          childScope.diagnosticTarget(slider.control.binding),
-        )),
+        key: _entryKey(childScope, slider.control.binding),
         scope: childScope,
         control: slider.control,
         mappings: slider.mappings,

@@ -87,9 +87,7 @@ internal class ResourceOperationRoutes(
         } catch (stale: OperationCatalogChanged) {
             InspectResourceResult.createCatalogChangedError(actualGeneration = stale.actual)
         } catch (denied: RealmCapabilityPermissionDeniedException) {
-            InspectResourceResult.createPermissionDeniedError(
-                diagnostics = listOf(operationDiagnostic("permission_denied", denied.message ?: "Permission denied")),
-            )
+            InspectResourceResult.createPermissionDeniedError(diagnostics = denied.permissionDenied())
         } catch (invalid: IllegalArgumentException) {
             invalid.rethrowExceptional()
             InspectResourceResult.createInvalidError(
@@ -115,26 +113,10 @@ internal class ResourceOperationRoutes(
                     stale.actual,
             )
         } catch (denied: RealmCapabilityPermissionDeniedException) {
-            ResolveResourceOperationsResult.createPermissionDeniedError(
-                diagnostics =
-                    listOf(
-                        operationDiagnostic(
-                            "permission_denied",
-                            denied.message ?: "Permission denied",
-                        ),
-                    ),
-            )
+            ResolveResourceOperationsResult.createPermissionDeniedError(diagnostics = denied.permissionDenied())
         } catch (failed: OperationResolutionFailure) {
             if (failed.cause is RealmCapabilityPermissionDeniedException) {
-                ResolveResourceOperationsResult.createPermissionDeniedError(
-                    diagnostics =
-                        listOf(
-                            operationDiagnostic(
-                                "permission_denied",
-                                failed.cause?.message ?: "Permission denied",
-                            ),
-                        ),
-                )
+                ResolveResourceOperationsResult.createPermissionDeniedError(diagnostics = failed.cause.permissionDenied())
             } else {
                 ResolveResourceOperationsResult.createFailedError(
                     diagnostics =
@@ -174,14 +156,10 @@ internal class ResourceOperationRoutes(
         } catch (stale: OperationCatalogChanged) {
             ResolveDropCandidatesResult.createCatalogChangedError(actualGeneration = stale.actual)
         } catch (denied: RealmCapabilityPermissionDeniedException) {
-            ResolveDropCandidatesResult.createPermissionDeniedError(
-                diagnostics = listOf(operationDiagnostic("permission_denied", denied.message ?: "Permission denied")),
-            )
+            ResolveDropCandidatesResult.createPermissionDeniedError(diagnostics = denied.permissionDenied())
         } catch (failed: OperationResolutionFailure) {
             if (failed.cause is RealmCapabilityPermissionDeniedException) {
-                ResolveDropCandidatesResult.createPermissionDeniedError(
-                    diagnostics = listOf(operationDiagnostic("permission_denied", failed.cause?.message ?: "Permission denied")),
-                )
+                ResolveDropCandidatesResult.createPermissionDeniedError(diagnostics = failed.cause.permissionDenied())
             } else {
                 ResolveDropCandidatesResult.createFailedError(
                     diagnostics = listOf(operationDiagnostic("resolution_failed", failed.message ?: "Drop candidates failed")),
@@ -282,15 +260,7 @@ internal class ResourceOperationRoutes(
 
                 is OperationPreparationResult.Failed -> {
                     if (result.cause is RealmCapabilityPermissionDeniedException) {
-                        AuthoringActionResult.createPermissionDeniedError(
-                            diagnostics =
-                                listOf(
-                                    operationDiagnostic(
-                                        "permission_denied",
-                                        result.cause.message ?: "Permission denied",
-                                    ),
-                                ),
-                        )
+                        AuthoringActionResult.createPermissionDeniedError(diagnostics = result.cause.permissionDenied())
                     } else {
                         AuthoringActionResult.createFailedError(
                             diagnostics =
@@ -313,15 +283,7 @@ internal class ResourceOperationRoutes(
             )
         } catch (failed: OperationResolutionFailure) {
             if (failed.cause is RealmCapabilityPermissionDeniedException) {
-                AuthoringActionResult.createPermissionDeniedError(
-                    diagnostics =
-                        listOf(
-                            operationDiagnostic(
-                                "permission_denied",
-                                failed.cause?.message ?: "Permission denied",
-                            ),
-                        ),
-                )
+                AuthoringActionResult.createPermissionDeniedError(diagnostics = failed.cause.permissionDenied())
             } else {
                 AuthoringActionResult.createFailedError(
                     diagnostics =
@@ -369,6 +331,8 @@ internal fun SkirOperationInvocation.decodeInvocation(): OperationInvocation {
         OperationOrigin(origin.container?.toResourceId(), origin.occurrences.map { it.requireValid() }),
     )
 }
+
+private fun Throwable?.permissionDenied() = listOf(operationDiagnostic("permission_denied", this?.message ?: "Permission denied"))
 
 private fun operationDiagnostic(
     code: String,

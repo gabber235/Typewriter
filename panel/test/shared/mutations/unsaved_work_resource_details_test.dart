@@ -72,23 +72,7 @@ void main() {
         path: target,
       ),
     ]);
-    String? clipboard;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == "Clipboard.setData") {
-          clipboard =
-              (call.arguments as Map<Object?, Object?>)["text"] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final clipboard = tester.recordClipboard();
     final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
     await panel.unsaved.open("1 not saved");
 
@@ -98,7 +82,7 @@ void main() {
 
     expect(panel.shows("Copied"), isTrue);
     expect(
-      clipboard,
+      clipboard.lastOrNull,
       allOf([
         contains("Paper Host configuration"),
         contains("Save failed: Choose a supported engine target"),
@@ -108,7 +92,11 @@ void main() {
         contains(r"Diagnostic path: $.target"),
       ]),
     );
-    expect(clipboard, isNot(contains("unsupported")), reason: "no draft data");
+    expect(
+      clipboard.lastOrNull,
+      isNot(contains("unsupported")),
+      reason: "no draft data",
+    );
   });
 
   testWidgets("resource contention details show safe retry metadata", (

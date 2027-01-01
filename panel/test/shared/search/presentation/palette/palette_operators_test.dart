@@ -141,16 +141,7 @@ void main() {
     tester,
   ) async {
     final (:panel, :source) = await tester._open();
-    final clipboard = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == "Clipboard.setData") {
-          clipboard.add((call.arguments as Map)["text"] as String);
-        }
-        return null;
-      },
-    );
+    final clipboard = tester.recordClipboard();
     const query = "!(kind:page | tag:World) & lamp";
     await panel.queryBar.type(query);
     await panel.settle();

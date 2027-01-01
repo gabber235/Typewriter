@@ -30,6 +30,7 @@ import com.typewritermc.realm.testing.demoTwoDefinitions
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.errorSet
+import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.evaluationsSince
 import com.typewritermc.realm.testing.facts
 import com.typewritermc.realm.testing.fieldKey
@@ -82,6 +83,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -347,6 +349,7 @@ val FormulaEvaluationTest by testSuite {
             commit(delete(demo.smith))
             settle()
             errorCodesOn(demo.firstReward) shouldBe listOf("formula_deleted_reference")
+            errorsOn(demo.firstReward).single().message shouldContain "smith"
             errorCodesOn(demo.giverName).shouldBeEmpty()
         }
     }

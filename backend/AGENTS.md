@@ -2,8 +2,9 @@
 
 - Validate, change and return in one SurrealQL transaction where possible, instead of several queries
   joined by Rust. Rust checks only that record identifiers belong to the expected tables.
-- Run every mutation through `wasmcloud_utils::database::retrying_transaction`, with explicit
-  `BEGIN TRANSACTION` and `COMMIT TRANSACTION`.
+- Run every mutation through `wasmcloud_utils::database::transaction_query!` or
+  `transaction_query_file!`, which retry conflicts, with explicit `BEGIN TRANSACTION` and
+  `COMMIT TRANSACTION`.
 - Bind whole `RecordId` values. Never rebuild one with `type::record`.
 - Return a domain error with `THROW` and `skir_domain_result!`. Use `skir_transaction_outcome!` only when the
   outcome carries data the database computed.

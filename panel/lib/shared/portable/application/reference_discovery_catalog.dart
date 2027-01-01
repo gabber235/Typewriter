@@ -308,12 +308,7 @@ extension _AuthoredReferenceValues on skir.AuthoringRecord {
           }
         case skir.DataValue_mapValueWrapper(:final value):
           for (final row in value.rows.toList().reversed) {
-            final rowPath = skir.ValuePath(
-              segments: [
-                ...path.segments,
-                skir.PathSegment.createItem(id: row.id),
-              ],
-            );
+            final rowPath = path.item(row.id);
             pending
               ..add((
                 row.value,

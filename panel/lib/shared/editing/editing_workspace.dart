@@ -635,11 +635,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     _tasks.remove(id)?.cancel();
     _requested.add(id);
     return _saving ??= _drain().whenComplete(() {
-      _saving = null;
-      final deferred = _deferredConfirmed;
-      _deferredConfirmed = null;
-      if (deferred != null) _admitConfirmed(deferred);
-      _readIfPending();
+      _freeLane();
       retireIdleGroups();
     });
   }
@@ -675,11 +671,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
     _saving = completion.future;
     return WorkLease(() {
       if (!_closed && identical(_saving, completion.future)) {
-        _saving = null;
-        final deferred = _deferredConfirmed;
-        _deferredConfirmed = null;
-        if (deferred != null) _admitConfirmed(deferred);
-        _readIfPending();
+        _freeLane();
         final ready = _requested.firstWhereOrNull(
           (id) => _groups[id]?.phase is EditGroupDirty<S>,
         );
@@ -688,6 +680,14 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
       retireIdleGroups();
       completion.complete();
     });
+  }
+
+  void _freeLane() {
+    _saving = null;
+    final deferred = _deferredConfirmed;
+    _deferredConfirmed = null;
+    if (deferred != null) _admitConfirmed(deferred);
+    _readIfPending();
   }
 
   _WorkspacePreparedApply<S, E>? _captureApply(EditGroupId id) {

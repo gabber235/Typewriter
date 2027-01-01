@@ -1,3 +1,4 @@
+import com.typewritermc.buildlogic.paperApi
 import xyz.jpenilla.runpaper.task.RunServer
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -43,10 +44,7 @@ dependencies {
     loaderPlugin(project(":loader-distribution"))
 }
 
-repositories { maven("https://repo.papermc.io/repository/maven-public/") }
-configurations.named("enginePaperCompileClasspath") {
-    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
+paperApi("enginePaperCompileClasspath")
 
 runPaper { disablePluginJarDetection() }
 

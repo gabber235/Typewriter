@@ -19,10 +19,7 @@ import com.typewritermc.evidence.InspectionAnswer
 import com.typewritermc.evidence.InspectionRequest
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
-import com.typewritermc.identity.PrincipalId
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
 import com.typewritermc.live.LiveKey
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -169,11 +166,7 @@ class EvidenceGateway(
         user: String,
         request: ReadEvidenceRequest,
     ): ReadEvidenceResponse {
-        // A blank tab is no session at all.
-        val tab =
-            request.tab.value
-                .takeIf(String::isNotBlank)
-                ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
+        val tab = request.tab.sessionOf(user)
         if (tab == null) return refused(EvidenceRefusal.UNKNOWN_TAB)
         if (tab !in holding.held) {
             revoke(messages, tab)

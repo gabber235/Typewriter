@@ -20,18 +20,10 @@ data class DigestProtectionState(
     /** Returns the union of all caller supplied retention roots without inspecting storage. */
     fun protectedDigests(): Set<ArtifactDigest> =
         buildSet {
-            currentDeployment?.content?.digests()?.let(::addAll)
-            previousDeployment?.content?.digests()?.let(::addAll)
+            currentDeployment?.content?.artifacts?.mapTo(this) { it.digest }
+            previousDeployment?.content?.artifacts?.mapTo(this) { it.digest }
             currentSharedArtifacts.mapNotNullTo(this) { it.digest }
             addAll(acceptedCandidateDigests)
             addAll(rolloutProjectionDigests)
         }
 }
-
-private fun com.typewritermc.loader.deployment.DeploymentContent.digests(): Set<ArtifactDigest> =
-    buildSet {
-        add(realm.digest)
-        add(primaryEngine.digest)
-        add(panelEngine.digest)
-        extensions.mapTo(this) { it.digest }
-    }

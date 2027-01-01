@@ -49,6 +49,16 @@ extension EditorValuePathOperations on skir.ValuePath {
     ],
   );
 
+  /// The item [id] of the collection here, or the [branch] of that map row.
+  skir.ValuePath item(skir.ItemId id, [skir.PathSegment? branch]) =>
+      skir.ValuePath(
+        segments: [
+          ...segments,
+          skir.PathSegment.createItem(id: id),
+          ?branch,
+        ],
+      );
+
   /// The fields on this path the way a form names them.
   String get said => [
     for (final segment in segments)

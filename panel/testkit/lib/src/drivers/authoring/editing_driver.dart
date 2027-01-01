@@ -16,6 +16,27 @@ extension EditingDrivers on PanelDriver {
     return editing;
   }
 
+  /// Shows the inspection of [resource] above the surface, in a pane that
+  /// scrolls, editing it through [editing] under [commitPolicy].
+  Future<void> inspect(
+    skir.ResourceId resource,
+    RealmEditing editing, {
+    EditorCommitPolicy commitPolicy = EditorCommitPolicy.applyResource,
+    ValueChanged<skir.ResourceId>? openResource,
+  }) => showAbove(
+    Scaffold(
+      body: SingleChildScrollView(
+        child: AuthoredResourceInspection(
+          resource: resource,
+          workspace: editing,
+          commands: world.requireRealm.commands,
+          commitPolicy: commitPolicy,
+          openResource: openResource,
+        ),
+      ),
+    ),
+  );
+
   /// Shows the inspection of [fixture]'s resource for [role] above the
   /// surface, editing it through the panel's editing under [policy], and
   /// returns that editing.

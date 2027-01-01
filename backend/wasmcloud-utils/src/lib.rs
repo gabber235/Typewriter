@@ -39,8 +39,7 @@ pub use skir_client;
 // Proc macros are re exported here so component crates use one public contract surface.
 pub use wasmcloud_utils_macros::{
     read_query, skir_domain_result, skir_transaction_outcome, skir_variant,
-    transaction_outcome_index, transaction_outcome_index_file, transaction_query,
-    transaction_query_file,
+    transaction_outcome_index_file, transaction_query, transaction_query_file,
 };
 
 // Response classification and conversion from database outcomes. The transport generator
@@ -87,22 +86,4 @@ macro_rules! validate_record_ids {
             )));
         }
     }};
-}
-
-/// Decode a SKIR message while dropping fields unknown to this component.
-///
-/// Decoding failures are translated to `skir-decode-failed`. Unknown fields are not
-/// retained for a later round trip; callers must still handle unknown enum variants.
-///
-/// # Example
-/// ```rust,ignore
-/// let request = decode_skir!(GetEntityPermissionRequest, &msg.body)?;
-/// ```
-#[macro_export]
-macro_rules! decode_skir {
-    ($ty:ty, $body:expr) => {
-        <$ty>::serializer()
-            .from_bytes($body, $crate::skir_client::UnrecognizedValues::Drop)
-            .map_err(|e| $crate::otel_wasi::Error::new("skir-decode-failed", e))
-    };
 }

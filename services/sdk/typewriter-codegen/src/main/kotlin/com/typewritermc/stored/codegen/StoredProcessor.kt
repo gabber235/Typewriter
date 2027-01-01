@@ -6,7 +6,6 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.validate
@@ -26,15 +25,16 @@ import com.squareup.kotlinpoet.ksp.toTypeName
 import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.TypewriterApi
-import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.events.codegen.EnginePartProviderProcessor
+import com.typewritermc.live.codegen.isIdentity
+import com.typewritermc.live.codegen.liveKeys
+import com.typewritermc.live.codegen.typeId
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
-import kotlin.uuid.Uuid
 
 private const val PACKAGE = "com.typewritermc.stored"
 private val stored = ClassName(PACKAGE, "Stored")
@@ -66,8 +66,7 @@ internal class StoredProcessor(
         return deferred
     }
 
-    private fun KSClassDeclaration.validStoredRecord(id: String) =
-        Uuid.parseOrNull(id) != null && typeParameters.isEmpty() && Modifier.DATA in modifiers
+    private fun KSClassDeclaration.validStoredRecord() = typeParameters.isEmpty() && Modifier.DATA in modifiers
 
     /** One key of a stored value in generated code: a parameter of its accessor, and how that and a row give the key. */
     private class StoredKey(
@@ -108,23 +107,15 @@ internal class StoredProcessor(
     fun record(type: KSClassDeclaration) {
         if (!type.implements(stored) || type.rawAnnotation(TypewriterRecordContract::class) != null) return
         if (!seen.add(type.qualifiedName?.asString() ?: return)) return
-        val id = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
-        if (id == null || !type.validStoredRecord(id)) {
+        val id = type.typeId()
+        if (id == null || !type.validStoredRecord()) {
             logger.error("A stored value must be a concrete data class with a Typewriter type id.", type)
             return
         }
         val record = type.toClassName()
         val name = record.simpleName.replaceFirstChar { it.lowercase() }
         val accessor = FunSpec.builder(name).returns(settable.parameterizedBy(record))
-        val keys =
-            type.primaryConstructor?.parameters.orEmpty().filter { parameter ->
-                parameter.annotations.any {
-                    it.annotationType
-                        .resolve()
-                        .declaration.qualifiedName
-                        ?.asString() == "$PACKAGE.Key"
-                }
-            }
+        val keys = type.liveKeys()
         val storedKeys = keys.map { storedKey(it) ?: return }
         val arguments = storedKeys.map { it.argument }
         val fields = storedKeys.map { it.field }
@@ -134,7 +125,7 @@ internal class StoredProcessor(
             settable,
             place,
             declared,
-            Uuid.parse(id).toHexString(),
+            id,
             arguments.joinToCode(),
             ValuePath::class,
             root,
@@ -155,7 +146,7 @@ internal class StoredProcessor(
                             "declaration",
                             ClassName(PACKAGE, "Declaration"),
                             KModifier.OVERRIDE,
-                        ).initializer("%T(%S)", declared, Uuid.parse(id).toHexString())
+                        ).initializer("%T(%S)", declared, id)
                         .build(),
                 ).addProperty(
                     PropertySpec
@@ -206,7 +197,7 @@ internal class StoredProcessor(
                             "return %T(%T(%S), keys, %T.%M)",
                             place,
                             declared,
-                            Uuid.parse(id).toHexString(),
+                            id,
                             ValuePath::class,
                             root,
                         ).build(),
@@ -214,12 +205,6 @@ internal class StoredProcessor(
         output.write(GeneratedFile.builder(record.packageName, shape.simpleName).addType(shapeType).build(), type)
         engineParts.provideGenerated(shape, listOf(shapeContract, TypewriterApi.EnginePart), type)
     }
-
-    private fun KSType.isIdentity(): Boolean =
-        !isMarkedNullable && (
-            declaration.qualifiedName?.asString() == TypewriterApi.Identity.canonicalName ||
-                (declaration as? KSClassDeclaration)?.implements(TypewriterApi.Identity) == true
-        )
 
     private fun KSFunctionDeclaration.invalidTransactionSignature() =
         this.parentDeclaration != null || this.extensionReceiver != null || this.typeParameters.isNotEmpty() ||

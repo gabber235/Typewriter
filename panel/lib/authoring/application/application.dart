@@ -38,6 +38,7 @@ export "followed_draft.dart";
 export "kept_places.dart";
 export "kinds_before.dart";
 export "link_inputs.dart";
+export "link_writes.dart";
 export "nats_realm_editor_catalog_source.dart";
 export "nats_realm_presentation_search_transport.dart";
 export "nats_realm_publication_source.dart";

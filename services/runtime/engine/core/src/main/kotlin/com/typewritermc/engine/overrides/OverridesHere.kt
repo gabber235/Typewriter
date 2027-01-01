@@ -3,6 +3,7 @@ package com.typewritermc.engine.overrides
 import com.typewritermc.engine.audiences.AudienceParents
 import com.typewritermc.engine.audiences.outsideParents
 import com.typewritermc.engine.events.AppliesTo
+import com.typewritermc.engine.events.BY_PRECEDENCE
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.ThisEngine
@@ -64,12 +65,8 @@ private data object OverridesByVariable : Query<EngineState, Map<ResourceId, Lis
     override fun compute(): Map<ResourceId, List<ResourceIdentity<*>>> =
         reads
             .read(EntriesOf(OverrideEntry::class, null))
-            .sortedWith(
-                compareBy({ it.priority }, { it.id.resource.value }, {
-                    it.id.path.segments
-                        .joinToString("/")
-                }),
-            ).groupBy({ (it.entry as OverrideEntry<*>).variable.target.toSkir() }, { it.id })
+            .sortedWith(BY_PRECEDENCE)
+            .groupBy({ (it.entry as OverrideEntry<*>).variable.target.toSkir() }, { it.id })
 }
 
 /** The overrides on [variable]. Its answer cuts off, so another override changes nothing for its readers. */

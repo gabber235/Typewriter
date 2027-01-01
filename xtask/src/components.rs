@@ -20,6 +20,7 @@ use crate::digest::sha256;
 use crate::results::{
     self, Attempt, AttemptPolicy, Failure, Outcome, Quarantine, RunEnd, TestCase, TestRun,
 };
+use crate::review::change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{CommandExt, Context, deploy};
 
@@ -83,11 +84,7 @@ pub fn run(ctx: &Context, args: &ComponentTestArgs, log: Option<&File>) -> Resul
         args,
         manifest: &manifest,
         log,
-        commit: ctx
-            .tool(".", "git", &["rev-parse", "HEAD"])
-            .output_text()?
-            .trim()
-            .to_owned(),
+        commit: change::commit(ctx, "HEAD")?,
     };
     // The whole suite runs without filters; the listing check proved it is exactly `selected`.
     let everything = args.fixture.is_none();

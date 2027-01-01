@@ -344,27 +344,21 @@ internal class Pool(
         session: Peer,
         message: Message,
     ) {
-        (ofSession[message.kind] ?: ::toGame)(session, message)
+        when (message) {
+            is Message.JoinWrapper -> join(session, message.value)
+            is Message.SubmitWrapper -> submit(session, message.value)
+            Message.END -> session.send(Message.ENDED)
+            is Message.ReclaimWrapper -> reclaim(session, message.value)
+            is Message.QuitWrapper -> quit(session, message.value)
+            is Message.RejoinWrapper -> rejoin(session, message.value)
+            is Message.ResultWrapper -> result(session, message.value)
+            is Message.ConcludedWrapper -> runs.concluded(message.value.testId, message.value.conclusion)
+            is Message.RequestWrapper -> request(session, message)
+            else -> session.sentUnexpected(message)
+        }
     }
 
-    /** What the pool does with each kind of message a session sends; every other kind is for the game ([toGame]). */
-    private val ofSession: Map<Message.Kind, (Peer, Message) -> Unit> =
-        mapOf(
-            Message.Kind.JOIN_WRAPPER to handler<Message.JoinWrapper> { session, it -> join(session, it.value) },
-            Message.Kind.SUBMIT_WRAPPER to handler<Message.SubmitWrapper> { session, it -> submit(session, it.value) },
-            Message.Kind.END_CONST to { session, _ -> session.send(Message.ENDED) },
-            Message.Kind.RECLAIM_WRAPPER to handler<Message.ReclaimWrapper> { session, it -> reclaim(session, it.value) },
-            Message.Kind.QUIT_WRAPPER to handler<Message.QuitWrapper> { session, it -> quit(session, it.value) },
-            Message.Kind.REJOIN_WRAPPER to handler<Message.RejoinWrapper> { session, it -> rejoin(session, it.value) },
-            Message.Kind.RESULT_WRAPPER to handler<Message.ResultWrapper> { session, it -> result(session, it.value) },
-            Message.Kind.CONCLUDED_WRAPPER to
-                handler<Message.ConcludedWrapper> {
-                    _,
-                    it,
-                    ->
-                    it.value.let { c -> runs.concluded(c.testId, c.conclusion) }
-                },
-        )
+    private fun Peer.sentUnexpected(message: Message) = PoolLog.line("$this sent ${message.kind}, which a session never sends")
 
     /**
      * [session] joins the pool's run. A session of another run is refused: its test JVM found this pool
@@ -412,31 +406,16 @@ internal class Pool(
      * What a session sends the game for its attempt's players: probes for Paper, inputs and anchors for
      * their clients. A message naming a player the session's attempt does not hold reaches neither.
      */
-    private fun toGame(
+    private fun request(
         session: Peer,
-        message: Message,
+        message: Message.RequestWrapper,
     ) {
-        val named = playersNamedBy(message)
-        if (named == null) return PoolLog.line("$session sent ${message.kind}, which a session never sends")
+        val request = message.value
+        val ask = request.ask
+        val named = playersAskedOf(ask) ?: return session.sentUnexpected(message)
         if (named.isEmpty() || !named.all { holds(session, it) }) return
-        when (message) {
-            is Message.RequestWrapper -> {
-                val request = message.value
-                val ask = request.ask
-                if (ask is Ask.ClientWrapper) {
-                    route(
-                        clientOf(ask.value.player)?.peer,
-                        session,
-                        request,
-                    )
-                } else {
-                    route(paper.peer, session, request)
-                }
-            }
-
-            // playersNamedBy turned every other message away above.
-            else -> {}
-        }
+        val peer = if (ask is Ask.ClientWrapper) clientOf(ask.value.player)?.peer else paper.peer
+        route(peer, session, request)
     }
 
     /** Sends [peer] the session's [request] under a pool wide request id, remembering which session asked under which id. */
@@ -447,13 +426,6 @@ internal class Pool(
     ) {
         peer?.send(Message.RequestWrapper(request.copy(id = requests.route(session, request.id))))
     }
-
-    /** The players a message for the game acts on, or null for a message a session never sends. */
-    private fun playersNamedBy(message: Message): List<String>? =
-        when (message) {
-            is Message.RequestWrapper -> playersAskedOf(message.value.ask)
-            else -> null
-        }
 
     /** The players [ask] acts on, or null for an ask this build does not know. */
     private fun playersAskedOf(ask: Ask): List<String>? =
@@ -1115,7 +1087,3 @@ internal class Pool(
         }
     }
 }
-
-/** Hands [handle] a message of kind [M]; a dispatch keyed by message kind passes it only messages of that kind. */
-private inline fun <reified M : Message> handler(crossinline handle: (Peer, M) -> Unit): (Peer, Message) -> Unit =
-    { peer, message -> handle(peer, message as M) }

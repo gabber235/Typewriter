@@ -181,18 +181,10 @@ final class _Inspector {
         );
       };
     }
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: fixture.subject,
-            workspace: inspector.workspace,
-            commands: realm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-            openResource: (_) {},
-          ),
-        ),
-      ),
+    await panel.inspect(
+      fixture.subject,
+      inspector.workspace,
+      openResource: (_) {},
     );
     await panel.settle();
     return inspector;

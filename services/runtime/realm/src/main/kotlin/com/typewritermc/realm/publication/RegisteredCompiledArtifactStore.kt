@@ -11,7 +11,6 @@ import com.typewritermc.services.libs.filetransfer.blob.BlobMetadata
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import com.typewritermc.services.libs.filetransfer.blob.requireStored
-import skirout.editor.v1.compiled_content.CompiledArtifactReference
 import skirout.editor.v1.compiled_content.CompiledBlobPointer
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.PublishedOutput
@@ -34,13 +33,7 @@ class RegisteredCompiledArtifactStore(
         val outputs =
             sources.map { (artifact, metadata) ->
                 PublishedOutput(
-                    reference =
-                        CompiledArtifactReference(
-                            root = artifact.root,
-                            formatRevision = artifact.formatRevision,
-                            mediaType = artifact.mediaType,
-                            semanticDigest = artifact.semanticDigest.value,
-                        ),
+                    reference = artifact.reference(),
                     blob = blobs.storeVerified(metadata, artifact.payload).pointer(),
                 )
             }
@@ -77,14 +70,7 @@ class RegisteredCompiledArtifactStore(
         val missing =
             compiled.mapNotNull { artifact ->
                 val output = expected.getValue(artifact.root)
-                val reference =
-                    CompiledArtifactReference(
-                        root = artifact.root,
-                        formatRevision = artifact.formatRevision,
-                        mediaType = artifact.mediaType,
-                        semanticDigest = artifact.semanticDigest.value,
-                    )
-                check(output.reference == reference)
+                check(output.reference == artifact.reference())
                 val digest = output.blob.digest.artifactDigest()
                 when (val metadata = blobs.metadata(digest)) {
                     is BlobResult.Success -> {

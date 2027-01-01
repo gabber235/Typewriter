@@ -54,6 +54,7 @@ import com.typewritermc.realm.publication.CompiledRootStatuses
 import com.typewritermc.realm.publication.PublicationFixture
 import com.typewritermc.realm.publication.ResourceGraphArtifactProducer
 import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.realm.storage.Retries
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
@@ -75,7 +76,6 @@ import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
-import com.typewritermc.services.libs.utils.CoroutineDelayScheduler
 import com.typewritermc.services.libs.utils.RetryPolicy
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
@@ -393,7 +393,7 @@ internal suspend fun withInvalidations(
     val catalogs = RealmCatalogStore().apply { installTestCatalog(generation) }
     // The retry waits in virtual time, so a long delay costs nothing and proves no wall clock is involved.
     val process =
-        RealmCatalogInvalidationProcess(catalogs, scope, telemetry.telemetry, RetryPolicy.fixed(30.seconds), CoroutineDelayScheduler)
+        RealmCatalogInvalidationProcess(catalogs, scope, Retries(telemetry.telemetry, RetryPolicy.fixed(30.seconds)))
     val context = InvalidationContext(telemetry)
     try {
         context.test(process)

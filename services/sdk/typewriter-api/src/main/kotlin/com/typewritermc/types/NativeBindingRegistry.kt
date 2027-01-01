@@ -154,12 +154,7 @@ class FactoryNativeBindingRegistry(
     override fun over(catalog: CheckedCatalog): NativeBindingRegistry = FactoryNativeBindingRegistry(catalog, factories, initializers)
 
     override fun bind(actual: CheckedType): NativeBinding<*> {
-        if (actual.catalog != catalog.generation) {
-            throw NativeBindingException(
-                "catalog_generation_mismatch",
-                "The checked type belongs to catalog ${actual.catalog.value}, but this registry belongs to ${catalog.generation.value}.",
-            )
-        }
+        requireCurrentCatalog(actual)
         return synchronized(bindings) {
             bindings[actual.use] ?: DeferredNativeBinding(actual).also { deferred ->
                 bindings[actual.use] = deferred
@@ -212,20 +207,7 @@ class FactoryNativeBindingRegistry(
         val checked = resolve(expectedUse)
         val authored = value.value
         val portable = if (authored is DataValue.NamedWrapper) authored.payload else authored
-        val complete =
-            when (val result = checked.complete(portable)) {
-                is CompletenessResult.Complete -> {
-                    result.value
-                }
-
-                is CompletenessResult.Unfinished -> {
-                    throw NativeBindingException("unfinished_native_projection", result.locations.joinToString())
-                }
-
-                is CompletenessResult.Invalid -> {
-                    throw NativeBindingException("invalid_native_projection", result.problems.joinToString())
-                }
-            }
+        val complete = checked.complete(portable).requireComplete("unfinished_native_projection", "invalid_native_projection")
         return bind(checked).decode(complete)
     }
 
@@ -234,7 +216,6 @@ class FactoryNativeBindingRegistry(
         fields: Map<String, Any?>,
         values: EvaluationValues,
     ): Any? {
-        requireCurrentCatalog(actual)
         val binding = bind(actual)
         val completed =
             actual.schema.fields.associate { field ->
@@ -264,7 +245,7 @@ class FactoryNativeBindingRegistry(
         }
     }
 
-    private fun binding(actual: CheckedType): NativeBinding<*> = bind(actual)
+    private fun bind(use: TypeUse): NativeBinding<*> = bind(resolve(use))
 
     private fun createBinding(actual: CheckedType): NativeBinding<*> =
         when (val use = actual.use) {
@@ -273,7 +254,7 @@ class FactoryNativeBindingRegistry(
             }
 
             is TypeUse.NullableWrapper -> {
-                NullableNativeBinding(actual, use) { binding(resolve(use.value.value)) }
+                NullableNativeBinding(actual, use) { bind(use.value.value) }
             }
 
             is TypeUse.NamedWrapper -> {
@@ -286,7 +267,7 @@ class FactoryNativeBindingRegistry(
 
             // A function value is its stored body: the Formula record's binding reads and writes it.
             is TypeUse.FunctionWrapper -> {
-                binding(resolve(use.storedUse))
+                bind(use.storedUse)
             }
 
             else -> {
@@ -325,7 +306,7 @@ class FactoryNativeBindingRegistry(
         use: NamedTypeUse,
     ): NativeBinding<*>? {
         if (use.definition != StandardTypes.Patch.id) return null
-        return PatchNativeBinding(use, actual, { binding(resolve(it)) }, ::wholeContribution)
+        return PatchNativeBinding(use, actual, { bind(it) }, ::wholeContribution)
     }
 
     /** Assigning an entire native record supplies every one of its fields, including nulls. */
@@ -351,7 +332,7 @@ class FactoryNativeBindingRegistry(
     ): NativeBinding<*>? {
         if (use.definition != VAR_DEFINITION) return null
         val value = use.arguments.firstOrNull() ?: return null
-        return VarNativeBinding(actual, PolymorphicNativeBinding(actual, use, catalog, this), value) { binding(resolve(value)) }
+        return VarNativeBinding(actual, PolymorphicNativeBinding(actual, use, catalog, this), value) { bind(value) }
     }
 
     /** The plain case of a Var, whose stored data may hold formulas where its Kotlin class has no place for them. */
@@ -366,7 +347,7 @@ class FactoryNativeBindingRegistry(
         use: NamedTypeUse,
     ): NativeBinding<*>? {
         if (use.definition != StandardTypes.intRange) return null
-        return IntRangeNativeBinding(use, actual) { binding(resolve(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)) }
+        return IntRangeNativeBinding(use, actual) { bind(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) }
     }
 
     /** The SDK's own class again: its type argument is what the field takes, so the value needs only the location. */
@@ -378,8 +359,8 @@ class FactoryNativeBindingRegistry(
     private fun appliedArguments(use: NamedTypeUse): com.typewritermc.authoring.AppliedNativeArguments =
         com.typewritermc.authoring.AppliedNativeArguments(
             use.arguments,
-            use.arguments.map { binding(resolve(it)) },
-            NativeBindingResolver { binding(resolve(it)) },
+            use.arguments.map { bind(it) },
+            NativeBindingResolver { bind(it) },
         )
 
     internal fun resolve(use: TypeUse): CheckedType =
@@ -395,8 +376,8 @@ class FactoryNativeBindingRegistry(
         when (val representation = actual.schema.representation) {
             is ResolvedRepresentation.SequenceWrapper -> {
                 when (representation.value.kind) {
-                    CollectionKind.LIST -> ListNativeBinding(use, actual) { binding(resolve(representation.value.item)) }
-                    CollectionKind.SET -> SetNativeBinding(use, actual) { binding(resolve(representation.value.item)) }
+                    CollectionKind.LIST -> ListNativeBinding(use, actual) { bind(representation.value.item) }
+                    CollectionKind.SET -> SetNativeBinding(use, actual) { bind(representation.value.item) }
                     else -> unknownVariant(representation.value.kind)
                 }
             }
@@ -405,8 +386,8 @@ class FactoryNativeBindingRegistry(
                 MapNativeBinding(
                     use,
                     actual,
-                    resolveKey = { binding(resolve(representation.value.key)) },
-                    resolveValue = { binding(resolve(representation.value.value)) },
+                    resolveKey = { bind(representation.value.key) },
+                    resolveValue = { bind(representation.value.value) },
                 )
             }
 
@@ -502,7 +483,7 @@ private class DeferredNativeBinding(
 
     override fun encode(value: Any?): DataValue = requireDelegate().encodeAny(value)
 
-    override fun decode(value: CompleteValue): Any? = requireDelegate().decodeAny(value)
+    override fun decode(value: CompleteValue): Any? = requireDelegate().decode(value)
 
     override fun decodeAuthored(value: DataValue): Any? = requireDelegate().decodeAuthoredAny(value)
 
@@ -591,7 +572,7 @@ private class PortableNativeBinding(
             stored.actualType,
             fields(stored.actualType) { name, field ->
                 val held = record.field(name) ?: throw NativeBindingException("missing_native_field", "Missing native field $name.")
-                field.toValueAny(field.decodeAny(complete(field, held)), values)
+                field.toValueAny(field.decode(complete(field, held)), values)
             },
         )
     }
@@ -715,31 +696,16 @@ private class PolymorphicNativeBinding(
                     throw NativeBindingException("unresolved_polymorphic_type", resolution.diagnostics.joinToString())
                 }
             }
-        val complete =
-            when (val result = concrete.complete(named)) {
-                is CompletenessResult.Complete -> {
-                    result.value
-                }
-
-                is CompletenessResult.Unfinished -> {
-                    throw NativeBindingException("unfinished_polymorphic_value", result.locations.joinToString())
-                }
-
-                is CompletenessResult.Invalid -> {
-                    throw NativeBindingException("invalid_polymorphic_value", result.problems.joinToString())
-                }
-            }
-        return registry.bind(concrete).decodeAny(complete) as Any
+        val complete = concrete.complete(named).requireComplete("unfinished_polymorphic_value", "invalid_polymorphic_value")
+        return registry.bind(concrete).decode(complete) as Any
     }
 }
-
-private typealias CheckedNativeBinding = GeneratedCheckedNativeBinding
 
 private class FactoryCheckedNativeBinding(
     override val checked: CheckedType,
     private val delegate: NativeBinding<*>,
 ) : NativeBinding<Any?>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val provider: NativeBindingId get() = delegate.provider
     override val signature: String get() = delegate.signature
     override val actualType: TypeUse get() = delegate.actualType
@@ -748,7 +714,7 @@ private class FactoryCheckedNativeBinding(
 
     override fun encode(value: Any?): DataValue = delegate.encodeAny(value)
 
-    override fun decode(value: CompleteValue): Any? = delegate.decodeAny(value)
+    override fun decode(value: CompleteValue): Any? = delegate.decode(value)
 
     override fun fromValue(
         value: Any?,
@@ -772,7 +738,7 @@ private class VarNativeBinding(
     private val value: TypeUse,
     resolveValue: () -> NativeBinding<*>,
 ) : NativeBinding<Any>,
-    CheckedNativeBinding,
+    GeneratedCheckedNativeBinding,
     AuthoredNativeBinding {
     private val valueBinding by lazy(LazyThreadSafetyMode.SYNCHRONIZED, resolveValue)
     override val provider: NativeBindingId get() = stored.provider
@@ -809,7 +775,7 @@ private class VarValueNativeBinding(
     private val plain: NativeBinding<*>,
     private val catalog: CheckedCatalog,
 ) : NativeBinding<Any?>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val provider: NativeBindingId get() = plain.provider
     override val signature: String get() = plain.signature
     override val actualType: TypeUse get() = plain.actualType
@@ -820,7 +786,7 @@ private class VarValueNativeBinding(
 
     override fun decode(value: CompleteValue): Any? {
         val parts = catalog.computedParts(Position(checked.use, value.value, ValueLocation.of(NATIVE_VALUE)))
-        return if (parts.isEmpty()) plain.decodeAny(value) else Var.Mixed<Any?, Any?>(value.value)
+        return if (parts.isEmpty()) plain.decode(value) else Var.Mixed<Any?, Any?>(value.value)
     }
 
     override fun fromValue(
@@ -953,7 +919,7 @@ private class ScalarNativeBinding(
     override val checked: CheckedType,
     override val actualType: TypeUse.ScalarWrapper,
 ) : NativeBinding<Any?>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     override val signature: String = actualType.canonicalText
 
@@ -1066,7 +1032,7 @@ private class NullableNativeBinding(
     override val actualType: TypeUse.NullableWrapper,
     resolveInner: () -> NativeBinding<*>,
 ) : NativeBinding<Any?>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     private val inner by lazy(LazyThreadSafetyMode.SYNCHRONIZED, resolveInner)
     override val signature: String get() = "nullable(${inner.signature})"
@@ -1093,7 +1059,7 @@ private class PatchNativeBinding(
     private val binding: (TypeUse) -> NativeBinding<*>,
     private val whole: (NamedTypeUse, Any) -> Patch<*>,
 ) : NativeBinding<Patch<*>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     private val target = requireNotNull(application.arguments.single().named)
     override val actualType = application.use
     override val provider = FRAMEWORK_NATIVE_BINDING
@@ -1180,7 +1146,7 @@ private class IntRangeNativeBinding(
     override val checked: CheckedType,
     resolveBound: () -> NativeBinding<*>,
 ) : NativeBinding<IntRange>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     override val signature: String = "intRange"
@@ -1219,7 +1185,7 @@ private class BoundPathNativeBinding(
     private val application: NamedTypeUse,
     override val checked: CheckedType,
 ) : NativeBinding<BoundPath<*>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     override val signature: String = "boundPath(${application.arguments.single().canonicalText})"
@@ -1264,7 +1230,7 @@ private class ListNativeBinding(
     override val checked: CheckedType,
     resolveItem: () -> NativeBinding<*>,
 ) : NativeBinding<List<*>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     private val item by lazy(LazyThreadSafetyMode.SYNCHRONIZED, resolveItem)
@@ -1304,7 +1270,7 @@ private class SetNativeBinding(
     override val checked: CheckedType,
     resolveItem: () -> NativeBinding<*>,
 ) : NativeBinding<Set<*>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     private val item by lazy(LazyThreadSafetyMode.SYNCHRONIZED, resolveItem)
@@ -1352,7 +1318,7 @@ private class MapNativeBinding(
     resolveKey: () -> NativeBinding<*>,
     resolveValue: () -> NativeBinding<*>,
 ) : NativeBinding<Map<*, *>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     private val key by lazy(LazyThreadSafetyMode.SYNCHRONIZED, resolveKey)
@@ -1407,7 +1373,7 @@ private class LinkNativeBinding(
     override val checked: CheckedType,
     private val endpoint: EndpointId,
 ) : NativeBinding<Ref<*, *>>,
-    CheckedNativeBinding {
+    GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
     override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
     override val signature: String = "link(${endpoint.value})"
@@ -1450,8 +1416,6 @@ private fun NativeBinding<*>.encodeAny(value: Any?): DataValue {
     return (this as NativeBinding<Any?>).encode(value)
 }
 
-private fun NativeBinding<*>.decodeAny(value: CompleteValue): Any? = decode(value)
-
 /** The Kotlin value of an evaluation [value], through a binding of any type. */
 fun NativeBinding<*>.fromValueAny(
     value: Any?,
@@ -1477,23 +1441,26 @@ internal val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
 private val NATIVE_VALUE = ResourceId("native")
 
 private fun NativeBinding<*>.decodeAuthoredAny(value: DataValue): Any? =
-    if (this is AuthoredNativeBinding) decodeAuthored(value) else decodeAny(complete(this, value))
+    if (this is AuthoredNativeBinding) decodeAuthored(value) else decode(complete(this, value))
 
 private fun complete(
     binding: NativeBinding<*>,
     value: DataValue,
 ): CompleteValue {
     val checked =
-        (binding as? CheckedNativeBinding)?.checked
+        (binding as? GeneratedCheckedNativeBinding)?.checked
             ?: throw NativeBindingException("nested_binding_schema_unavailable", "The nested native binding has no checked schema.")
     return checked.complete(value).requireComplete()
 }
 
-private fun CompletenessResult.requireComplete(): CompleteValue =
+private fun CompletenessResult.requireComplete(
+    unfinishedCode: String = "unfinished_native_value",
+    invalidCode: String = "invalid_native_value",
+): CompleteValue =
     when (this) {
         is CompletenessResult.Complete -> value
-        is CompletenessResult.Unfinished -> throw NativeBindingException("unfinished_native_value", locations.joinToString())
-        is CompletenessResult.Invalid -> throw NativeBindingException("invalid_native_value", problems.joinToString())
+        is CompletenessResult.Unfinished -> throw NativeBindingException(unfinishedCode, locations.joinToString())
+        is CompletenessResult.Invalid -> throw NativeBindingException(invalidCode, problems.joinToString())
     }
 
 private inline fun <reified T : DataValue> CompleteValue.payload(): T {

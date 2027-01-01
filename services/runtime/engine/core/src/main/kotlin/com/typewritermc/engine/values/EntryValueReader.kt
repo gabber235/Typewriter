@@ -61,6 +61,7 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
+import com.typewritermc.types.unwrapNamed
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeUse
@@ -177,7 +178,7 @@ internal class ReadAtOnce(
         scope: RecordRoot,
         path: ValuePath,
     ): List<ItemId> =
-        when (val stored = with(values) { scope.stored(path) }?.unwrapped()) {
+        when (val stored = with(values) { scope.stored(path) }?.unwrapNamed()) {
             is DataValue.ListValueWrapper -> stored.value.items.map { it.id }
             is DataValue.SetValueWrapper -> stored.value.items.map { it.id }
             is DataValue.MapValueWrapper -> stored.value.rows.map { it.id }
@@ -496,8 +497,6 @@ private fun Values<*>?.run(): FormulaRun {
 private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 
 internal fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
-
-private tailrec fun DataValue.unwrapped(): DataValue = if (this is DataValue.NamedWrapper) value.payload.unwrapped() else this
 
 /** The binding of [type] in the applied publication's catalog. */
 context(reads: QueryReads<EngineState>)

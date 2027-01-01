@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::{CommandExt, Context};
 
-/// The legacy reference that is read, never changed (AGENTS.md), so neither indexed nor reviewed.
+/// The legacy reference that is read, never changed (AGENTS.md), so not reviewed.
 const LEGACY: &str = "legacy/";
 
 /// The branches work merges into, which CI also runs on after each push (`ci.yml`). What they
@@ -359,40 +359,6 @@ pub fn commit(ctx: &Context, reference: &str) -> Result<String> {
     Ok(hash.trim().to_string())
 }
 
-/// Every reviewed file at `commit` whose path passes `wanted`, with its contents.
-pub fn files_at(
-    ctx: &Context,
-    commit: &str,
-    wanted: impl Fn(&Path) -> bool,
-) -> Result<BTreeMap<PathBuf, String>> {
-    let listing = git(ctx, &["ls-tree", "-r", "-z", "--full-tree", commit]).output_text()?;
-    let mut paths = Vec::new();
-    let mut objects = String::new();
-    for entry in listing.split('\0').filter(|entry| !entry.is_empty()) {
-        let Some((meta, path)) = entry.split_once('\t') else {
-            continue;
-        };
-        let mut fields = meta.split(' ');
-        let (Some(_mode), Some("blob"), Some(object)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            continue;
-        };
-        let path = PathBuf::from(path);
-        if reviewed(&path) && wanted(&path) {
-            objects.push_str(object);
-            objects.push('\n');
-            paths.push(path);
-        }
-    }
-    let blobs = cat_blobs(ctx, objects)?;
-    Ok(paths
-        .into_iter()
-        .zip(blobs)
-        .filter_map(|(path, blob)| Some((path, String::from_utf8(blob).ok()?)))
-        .collect())
-}
-
 /// The path of every reviewed file at `commit`, of any type.
 pub fn paths_at(ctx: &Context, commit: &str) -> Result<Vec<PathBuf>> {
     let listing = git(
@@ -438,72 +404,6 @@ pub fn legacy_exclude() -> String {
     format!(":(exclude){LEGACY}")
 }
 
-/// Every reviewed file of the working tree (tracked or untracked, not ignored, plus the generated
-/// sources `.ignore` re-includes) whose path passes `wanted`, with its contents. Generated code
-/// calls handwritten code, so references from it count.
-pub fn working_files(
-    ctx: &Context,
-    wanted: impl Fn(&Path) -> bool,
-) -> Result<BTreeMap<PathBuf, String>> {
-    let mut listing = git(
-        ctx,
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-    )
-    .output_text()?;
-    let generated = generated_pathspecs(ctx)?;
-    if !generated.is_empty() {
-        let mut command = git(
-            ctx,
-            &[
-                "ls-files",
-                "-z",
-                "--others",
-                "--ignored",
-                "--exclude-standard",
-                "--",
-            ],
-        );
-        listing.push_str(&command.args(&generated).output_text()?);
-    }
-    Ok(listing
-        .split('\0')
-        .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty() && reviewed(path) && wanted(path))
-        .filter_map(|path| {
-            let text = fs::read_to_string(ctx.root.join(&path)).ok()?;
-            Some((path, text))
-        })
-        .collect())
-}
-
-/// The generated source paths `.ignore` re-includes for search (`!pattern` lines), as Git glob
-/// pathspecs.
-fn generated_pathspecs(ctx: &Context) -> Result<Vec<String>> {
-    let path = ctx.root.join(".ignore");
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error).with_context(|| format!("cannot read {}", path.display())),
-    };
-    Ok(text
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix('!'))
-        .map(|pattern| {
-            let pattern = pattern.trim_start_matches('/');
-            match pattern.strip_suffix('/') {
-                Some(directory) => format!(":(glob){directory}/**"),
-                None => format!(":(glob){pattern}"),
-            }
-        })
-        .collect())
-}
-
 /// The contents of `path` at `commit`, or `None` when it did not exist there.
 pub fn file_at(ctx: &Context, commit: &str, path: &Path) -> Result<Option<String>> {
     let output = git(ctx, &["show"])
@@ -515,51 +415,6 @@ pub fn file_at(ctx: &Context, commit: &str, path: &Path) -> Result<Option<String
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned()))
-}
-
-/// Reads the blobs named one per line in `objects` through a single `git cat-file --batch`.
-fn cat_blobs(ctx: &Context, objects: String) -> Result<Vec<Vec<u8>>> {
-    let mut child = git(ctx, &["cat-file", "--batch"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .context("cannot start git cat-file")?;
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| anyhow!("git cat-file has no stdin"))?;
-    let count = objects.lines().count();
-    // Written from its own thread: git blocks on a full stdout while we would block on stdin.
-    let writer = thread::spawn(move || stdin.write_all(objects.as_bytes()));
-    let mut reader = BufReader::new(
-        child
-            .stdout
-            .take()
-            .ok_or_else(|| anyhow!("git cat-file has no stdout"))?,
-    );
-    let mut blobs = Vec::with_capacity(count);
-    let mut header = String::new();
-    for _ in 0..count {
-        header.clear();
-        reader.read_line(&mut header)?;
-        let size = header
-            .trim_end()
-            .rsplit(' ')
-            .next()
-            .and_then(|size| size.parse::<usize>().ok())
-            .ok_or_else(|| anyhow!("git cat-file printed {header:?}"))?;
-        let mut blob = vec![0; size + 1];
-        reader.read_exact(&mut blob)?;
-        blob.pop();
-        blobs.push(blob);
-    }
-    writer
-        .join()
-        .map_err(|_| anyhow!("the git cat-file writer panicked"))??;
-    if !child.wait()?.success() {
-        bail!("git cat-file failed");
-    }
-    Ok(blobs)
 }
 
 /// The files and line numbers of a `git diff -U0`.

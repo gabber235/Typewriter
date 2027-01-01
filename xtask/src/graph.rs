@@ -32,8 +32,8 @@ use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, Tes
 use crate::short_list::Part;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, ready,
-    review, services, unit_tests,
+    Context, components, database, display, docs, generate, gitops, panel, ready, review, services,
+    unit_tests,
 };
 
 /// How many trailing log lines a failure prints.
@@ -52,7 +52,7 @@ pub struct Reuse {
 /// The checks of one kind of source.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Area {
-    /// Kotlin services, including the imprint build, tests and ktlint.
+    /// The compile and the ktlint of the Kotlin services, and their tests before a merge.
     Services,
     /// The seeded realm measurement and the realm's scale gates, minutes on their own; nightly.
     RealmScale,
@@ -62,10 +62,9 @@ pub enum Area {
     Components,
     /// Skir formatting and the protocol generator's typecheck and tests.
     Protocol,
-    /// Flutter analysis of the panel, its testkit and its widgetbook, and the tests of the latter
-    /// two.
+    /// Flutter analysis of the panel, its testkit and its widgetbook, and their tests before a merge.
     Panel,
-    /// The panel app's own Flutter tests, as long as the rest of the panel's steps together.
+    /// The sources the panel app's own Flutter tests read. The night runs those tests outside the graph.
     PanelApp,
     /// Renders and validates every cluster in backend/_clusters.
     Gitops,
@@ -215,9 +214,9 @@ pub struct Step {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
-    /// Before a merge, in place of a [`When::Night`] step that takes longer.
+    /// Before a merge, in place of the night's full runs.
     Merge,
-    /// At night and before a release: every test, in its full form.
+    /// At night and before a release, in full. The night runs the Kotlin and panel tests outside the graph.
     Night,
     Always,
 }
@@ -269,11 +268,6 @@ impl Step {
         self
     }
 
-    const fn after(mut self, step: &'static str) -> Self {
-        self.after = Some(step);
-        self
-    }
-
     /// Every test of its area; [`When::Merge`] steps run the ones worth waiting for.
     const fn at_night(mut self) -> Self {
         self.when = When::Night;
@@ -289,13 +283,8 @@ impl Step {
     /// what the tests it runs read beyond them.
     pub fn sources(&self, ctx: &Context) -> Result<Vec<&'static str>> {
         let mut sources = self.generates.to_vec();
-        if self.area == Area::Services && self.when != When::Merge {
-            // It hands Gradle every test, past [`unit_tests::run`].
-            sources.extend(TEST_SOURCES.iter().flat_map(|(_, sources)| *sources));
-        } else {
-            let units = ready::units_of(ctx, self.name)?;
-            sources.extend(sources_of_units(units.iter().map(String::as_str)));
-        }
+        let units = ready::units_of(ctx, self.name)?;
+        sources.extend(sources_of_units(units.iter().map(String::as_str)));
         Ok(sources)
     }
 
@@ -384,20 +373,6 @@ pub const CHECKS: &[Step] = &[
         SERVICES_SOURCES,
         Some(KOTLIN_COMPILE),
     ),
-    // The root `check` includes the imprint build.
-    Step {
-        name: "services",
-        area: Area::Services,
-        run: Run::Native {
-            run: services::check,
-        },
-        heavy: true,
-        generates: SERVICES_SOURCES,
-        junit: Some("services"),
-        after: None,
-        when: When::Night,
-        judges_change: false,
-    },
     // `:realm:test` leaves the realm measurements out, so they run here alone.
     program(
         "realm-scale",
@@ -519,33 +494,6 @@ pub const CHECKS: &[Step] = &[
         PANEL_TEST_SOURCES,
         Some(PANEL_ANALYZE),
     ),
-    program("panel:app", Area::PanelApp, "panel", "flutter", &["test"])
-        .heavy()
-        .reads(PANEL_APP_SOURCES)
-        .after(PANEL_ANALYZE)
-        .at_night(),
-    program(
-        "panel:testkit",
-        Area::Panel,
-        "panel/testkit",
-        "flutter",
-        &["test"],
-    )
-    .heavy()
-    .reads(PANEL_SOURCES)
-    .after(PANEL_ANALYZE)
-    .at_night(),
-    program(
-        "panel:widgetbook",
-        Area::Panel,
-        "panel/widgetbook",
-        "flutter",
-        &["test"],
-    )
-    .heavy()
-    .reads(PANEL_SOURCES)
-    .after(PANEL_ANALYZE)
-    .at_night(),
     Step {
         name: "gitops",
         area: Area::Gitops,
@@ -705,7 +653,14 @@ pub fn sources(areas: &[Area]) -> Vec<&'static str> {
     if areas.is_empty() {
         generate::ALL.to_vec()
     } else {
-        generators(&select(areas))
+        // The night runs these areas' tests outside the graph.
+        let tests = areas.iter().flat_map(|area| match area {
+            Area::Services => SERVICES_SOURCES,
+            Area::PanelApp => PANEL_APP_SOURCES,
+            _ => &[],
+        });
+        let steps = generators(&select(areas));
+        each_once(steps.into_iter().chain(tests.copied()))
     }
 }
 
@@ -738,11 +693,7 @@ pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<Vec<F
     process::install_interrupt_handler();
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
-    let commit = ctx
-        .tool(".", "git", &["rev-parse", "HEAD"])
-        .output_text()?
-        .trim()
-        .to_owned();
+    let commit = review::change::commit(ctx, "HEAD")?;
     let proofs = Proofs::of(ctx);
     let run = |step: &Step| run_step(ctx, step, &logs, &commit, proofs.as_ref(), reuse);
     let mut needed = Vec::new();
@@ -1078,10 +1029,7 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
     let mut file = unit_tests::log(log)?;
     let mut command = match &step.run {
         Run::Program { cwd, program, args } => {
-            let mut command = ctx.tool(cwd, program, args);
-            if *program == "flutter" && *args == ["test"] {
-                command.arg(panel::test_concurrency(&[]));
-            }
+            let command = ctx.tool(cwd, program, args);
             writeln!(file, "$ cd {cwd} && {}", display(&command))?;
             command
         }
@@ -1189,7 +1137,7 @@ mod tests {
     /// Flutter or Gradle to write the panel's and the SDK's sources.
     #[test]
     fn each_check_generates_only_the_sources_its_steps_read() {
-        let generators_of = |areas: &[Area]| generators(&select(areas));
+        let generators_of = |areas: &[Area]| sources(areas);
         assert_eq!(
             generators_of(&[Area::Backend]),
             ["protocol", "frame-vectors"]
@@ -1210,7 +1158,7 @@ mod tests {
         );
         assert_eq!(
             generators_of(&[Area::Services, Area::Backend]),
-            ["protocol", "sdk-fixtures", "frame-vectors"]
+            ["protocol", "frame-vectors", "sdk-fixtures"]
         );
     }
 
@@ -1223,23 +1171,8 @@ mod tests {
         assert!(sources_of_units([]).is_empty());
     }
 
-    /// A Kotlin step before a merge picks its tests and runs them through [`unit_tests::run`], which
-    /// generates what they read. Any other one hands Gradle every test, so it has to ask for all of it.
     #[test]
-    fn a_step_that_runs_every_kotlin_test_brings_what_any_of_them_reads_up_to_date() {
-        let root = TempRoot::new();
-        let whole: Vec<&Step> = CHECKS
-            .iter()
-            .filter(|step| step.area == Area::Services && step.when != When::Merge)
-            .collect();
-        assert!(whole.iter().any(|step| step.name == "services"));
-        for step in whole {
-            let sources = step.sources(&root.ctx).unwrap();
-            for source in TEST_SOURCES.iter().flat_map(|(_, sources)| *sources) {
-                assert!(sources.contains(source), "{} misses {source}", step.name);
-            }
-        }
-        // What every Kotlin run brings up to date still leaves them out.
+    fn what_every_kotlin_run_brings_up_to_date_leaves_out_what_single_tests_read() {
         for source in TEST_SOURCES.iter().flat_map(|(_, sources)| *sources) {
             assert!(!sources(&[Area::Services]).contains(source), "{source}");
             assert!(!sources_of(Part::Kotlin).contains(source), "{source}");
@@ -1291,7 +1224,7 @@ mod tests {
     fn a_panel_change_runs_the_panel_and_the_project_rules_only() {
         assert_eq!(
             area_names(&affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")])),
-            BTreeSet::from(["panel", "panel-app", "quality"].map(String::from))
+            BTreeSet::from(["panel", "quality"].map(String::from))
         );
     }
 

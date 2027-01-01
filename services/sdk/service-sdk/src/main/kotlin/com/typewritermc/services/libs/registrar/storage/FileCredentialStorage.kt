@@ -10,6 +10,7 @@ import com.typewritermc.services.libs.registrar.RedactedSecret
 import com.typewritermc.services.libs.registrar.ServiceId
 import com.typewritermc.services.libs.registrar.ServiceIdentity
 import com.typewritermc.services.libs.registrar.ServiceRole
+import com.typewritermc.services.libs.utils.moveReplacing
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -17,10 +18,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.cbor.Cbor
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermission
 import kotlin.coroutines.CoroutineContext
@@ -89,16 +88,7 @@ class FileCredentialStorage(
                     channel.force(true)
                 }
                 setOwnerOnlyPermissions(temporary)
-                try {
-                    Files.move(
-                        temporary,
-                        path,
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
-                }
+                temporary.moveReplacing(path)
                 setOwnerOnlyPermissions(path)
                 CredentialStoreResult.Success
             } catch (failure: Throwable) {

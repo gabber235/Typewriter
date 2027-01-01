@@ -42,14 +42,16 @@ final class _LargeRealm {
     final catalog = snapshot.toMutable()
       ..types = [
         ...snapshot.types,
-        _recordType(_position, {
-          for (final axis in ["x", "y", "z"]) axis: _integer,
-        }),
-        _recordType(_spokenLine, {
-          "text": _string,
-          "pause": _integer,
-          "sound": _string,
-        }),
+        declaredRecord(
+          _position,
+          fields: {
+            for (final axis in ["x", "y", "z"]) axis: _integer,
+          },
+        ),
+        declaredRecord(
+          _spokenLine,
+          fields: {"text": _string, "pause": _integer, "sound": _string},
+        ),
         publishedType(
           _spokenLines,
           representation: skir.RepresentationTemplate.createSequence(
@@ -67,9 +69,9 @@ final class _LargeRealm {
               ),
             ),
           ),
-          _recordType(
+          declaredRecord(
             kind.type,
-            {...kind.fields, "page": _template(kind.pageLink)},
+            fields: {...kind.fields, "page": _template(kind.pageLink)},
             display: skir.TypeDisplay(
               name: kind.name,
               description: "",
@@ -247,36 +249,6 @@ skir.NamedTypeTemplate _namedTemplate(skir.TypeDefinitionId type) =>
     skir.NamedTypeTemplate(definition: type, arguments: const []);
 skir.TypeTemplate _template(skir.TypeDefinitionId type) =>
     skir.TypeTemplate.wrapNamed(_namedTemplate(type));
-
-skir.PublishedType _recordType(
-  skir.TypeDefinitionId type,
-  Map<String, skir.TypeTemplate> fields, {
-  skir.TypeDisplay? display,
-}) => publishedType(
-  type,
-  display: display,
-  representation: skir.RepresentationTemplate.createRecord(
-    form: skir.RecordForm.concrete,
-    fields: [
-      for (final MapEntry(:key, :value) in fields.entries)
-        skir.FieldDeclaration(
-          owner: skir.FieldOwner(definition: type, name: key),
-          type: value,
-          overrides: const [],
-          fallback: null,
-        ),
-    ],
-  ),
-  fields: [
-    for (final MapEntry(:key, :value) in fields.entries)
-      skir.EffectiveFieldTemplate(
-        key: key,
-        owner: skir.FieldOwner(definition: type, name: key),
-        type: value,
-        rules: const [],
-      ),
-  ],
-);
 
 final _books = [
   showcaseBook,

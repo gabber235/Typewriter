@@ -14,16 +14,12 @@ use crate::{
             member::OrganizationMembersChanged,
             organization::UserOrganizationsChanged,
         },
-        service::v1::{
-            organization::OrganizationServicesChanged,
-            topology::{OrganizationTopologyChanged, WatchHostExecutionResponse},
-        },
+        service::v1::organization::OrganizationServicesChanged,
     },
-    transport::{OrganizationScope, ServiceScope, UserScope},
+    transport::{OrganizationScope, UserScope},
     transport_routes::{
-        HostExecutionWatchRoute, OrganizationJoinCodesWatchRoute,
-        OrganizationJoinRequestsWatchRoute, OrganizationMembersWatchRoute,
-        OrganizationServicesWatchRoute, OrganizationTopologyWatchRoute, UserJoinRequestsWatchRoute,
+        OrganizationJoinCodesWatchRoute, OrganizationJoinRequestsWatchRoute,
+        OrganizationMembersWatchRoute, OrganizationServicesWatchRoute, UserJoinRequestsWatchRoute,
         UserOrganizationsWatchRoute,
     },
 };
@@ -66,14 +62,6 @@ pub enum TransientFact {
     Services {
         organization: String,
         event: OrganizationServicesChanged,
-    },
-    Topology {
-        organization: String,
-        event: OrganizationTopologyChanged,
-    },
-    DesiredExecution {
-        service: String,
-        event: WatchHostExecutionResponse,
     },
 }
 
@@ -199,33 +187,15 @@ impl MembershipFact {
 
 impl TransientFact {
     async fn publish(self) -> Result<(), crate::otel_wasi::Error> {
-        match self {
-            Self::Services {
-                organization,
-                event,
-            } => {
-                OrganizationServicesWatchRoute::delivery(&OrganizationScope::from_tokens(
-                    organization.as_str(),
-                )?)
-                .publish(event)
-                .await
-            }
-            Self::Topology {
-                organization,
-                event,
-            } => {
-                OrganizationTopologyWatchRoute::delivery(&OrganizationScope::from_tokens(
-                    organization.as_str(),
-                )?)
-                .publish(event)
-                .await
-            }
-            Self::DesiredExecution { service, event } => {
-                HostExecutionWatchRoute::delivery(&ServiceScope::from_tokens(service.as_str())?)
-                    .publish(event)
-                    .await
-            }
-        }
+        let Self::Services {
+            organization,
+            event,
+        } = self;
+        OrganizationServicesWatchRoute::delivery(&OrganizationScope::from_tokens(
+            organization.as_str(),
+        )?)
+        .publish(event)
+        .await
     }
 }
 

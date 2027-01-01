@@ -1,5 +1,7 @@
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.edit.inverseAt
+import com.typewritermc.authoring.edit.oppositeOf
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.field
@@ -206,15 +208,9 @@ internal class OperationClonePreparation(
             val counterpart =
                 if (oppositeLocation != null) {
                     val contract = contracts.getValue(old.id.endpoint)
-                    val endpoint = if (contract.first.id == old.id.endpoint) contract.second.id else contract.first.id
+                    val endpoint = contract.oppositeOf(old.id.endpoint).id
                     connected += LinkOccurrenceId(endpoint = endpoint, location = requireNotNull(oldOpposite))
-                    CounterpartChoice.ExistingWrapper(
-                        LinkOccurrence(
-                            id = LinkOccurrenceId(endpoint = endpoint, location = oppositeLocation),
-                            source = target,
-                            target = LinkTarget(resource = source.source, opposite = sourceLocation.path, inlet = null),
-                        ),
-                    )
+                    CounterpartChoice.ExistingWrapper(source.inverseAt(endpoint, oppositeLocation))
                 } else {
                     relations.counterpartFor(source, target, operation.choices)
                 }

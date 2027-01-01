@@ -246,7 +246,6 @@ fn workload<F: FixtureDeclaration>(
             local_resources: LocalResources {
                 config: config.config.clone(),
                 environment: config.environment.clone(),
-                volume_mounts: config.volume_mounts.clone(),
                 allowed_hosts: config.allowed_hosts.clone().into(),
                 ..Default::default()
             },
@@ -256,7 +255,7 @@ fn workload<F: FixtureDeclaration>(
             ..Default::default()
         }],
         host_interfaces: interfaces,
-        volumes: builder.volumes.clone(),
+        volumes: Vec::new(),
         owner: None,
         plugin_secrets: Vec::new(),
     })

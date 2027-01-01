@@ -54,23 +54,11 @@ pub fn transaction_query_file(input: TokenStream) -> TokenStream {
     }
 }
 
-/// Return the compile time result index of the transaction's top level outcome statement.
-///
-/// This is useful when a caller must share the index with another query construction path. The
-/// same transaction ordering rules as [`transaction_query`] apply.
-#[proc_macro]
-pub fn transaction_outcome_index(input: TokenStream) -> TokenStream {
-    let query = parse_macro_input!(input as syn::LitStr);
-    match database_query::expand_transaction_outcome_index(query) {
-        Ok(tokens) => tokens.into(),
-        Err(error) => error.to_compile_error().into(),
-    }
-}
-
 /// Return the transaction outcome index for a manifest relative query file.
 ///
-/// The file is validated during compilation and embedded in the expansion to keep the path a
-/// compile time dependency.
+/// This is useful when a caller must share the index with another query construction path. The
+/// same transaction ordering rules as [`transaction_query`] apply. The file is validated during
+/// compilation and embedded in the expansion to keep the path a compile time dependency.
 #[proc_macro]
 pub fn transaction_outcome_index_file(input: TokenStream) -> TokenStream {
     let path = parse_macro_input!(input as syn::LitStr);

@@ -339,12 +339,7 @@ extension ReferencePlanning on PortableAuthoringView {
         );
         embedded = skir.ValueLocation(
           resource: target.resource,
-          path: skir.ValuePath(
-            segments: [
-              ...value.containing.path.segments,
-              skir.PathSegment.createItem(id: item),
-            ],
-          ),
+          path: value.containing.path.item(item),
         );
       } else {
         materializations.add(
@@ -453,12 +448,7 @@ extension ReferencePlanning on PortableAuthoringView {
                 endpoint: plan.opposite.id,
                 location: skir.ValueLocation(
                   resource: target.resource,
-                  path: skir.ValuePath(
-                    segments: [
-                      ...selectedCollection.path.segments,
-                      skir.PathSegment.createItem(id: item),
-                    ],
-                  ),
+                  path: selectedCollection.path.item(item),
                 ),
               ),
               source: target.resource,
@@ -545,12 +535,7 @@ Iterable<PortableNewCounterpartChoice> _newCounterpartChoices({
             }
           }
         }
-        final next = skir.ValuePath(
-          segments: [
-            ...path.segments,
-            skir.PathSegment.createField(name: value.name),
-          ],
-        );
+        final next = path.field(value.name);
         final named = catalog.namedUse(field.type);
         if (named == null) return;
         yield* visit(next, selectionOfUse(named), index + 1);
@@ -572,16 +557,7 @@ Iterable<PortableNewCounterpartChoice> _newCounterpartChoices({
           PortablePathUnavailable() => null,
         };
         for (final item in items ?? const <skir.ListItem>[]) {
-          yield* visit(
-            skir.ValuePath(
-              segments: [
-                ...path.segments,
-                skir.PathSegment.createItem(id: item.id),
-              ],
-            ),
-            selectionOfUse(named),
-            index + 1,
-          );
+          yield* visit(path.item(item.id), selectionOfUse(named), index + 1);
         }
       default:
     }

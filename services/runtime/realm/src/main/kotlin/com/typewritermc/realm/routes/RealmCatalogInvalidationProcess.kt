@@ -1,15 +1,10 @@
 package com.typewritermc.realm.routes
 
-import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.editorCatalogWatch
 import com.typewritermc.realm.catalog.RealmCatalogStore
+import com.typewritermc.realm.storage.Retries
 import com.typewritermc.services.libs.communicator.client.Communicator
-import com.typewritermc.services.libs.telemetry.ErrorSlug
-import com.typewritermc.services.libs.telemetry.ServiceTelemetry
-import com.typewritermc.services.libs.telemetry.mainSpan
-import com.typewritermc.services.libs.utils.DelayScheduler
-import com.typewritermc.services.libs.utils.RetryPolicy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -32,9 +27,7 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 class RealmCatalogInvalidationProcess internal constructor(
     private val catalogs: RealmCatalogStore,
     private val scope: CoroutineScope,
-    private val telemetry: ServiceTelemetry,
-    private val retryPolicy: RetryPolicy,
-    private val delayScheduler: DelayScheduler,
+    private val retries: Retries,
 ) {
     private var publisher: Job? = null
 
@@ -58,35 +51,15 @@ class RealmCatalogInvalidationProcess internal constructor(
                     .map { it.value }
                     .distinctUntilChanged()
                     .collectLatest { generation ->
-                        var retry = 0L
-                        while (true) {
-                            val published =
-                                runCatching {
-                                    telemetry.mainSpan(
-                                        name = "realm.editor.catalog.invalidate",
-                                        unhandledFailureSlug = ErrorSlug.of("realm-editor-catalog-invalidation-failed"),
-                                    ) {
-                                        communicator
-                                            .publishUpdate(
-                                                contract = contract,
-                                                address = address,
-                                                update =
-                                                    CatalogInvalidated(generation = CatalogGeneration(value = generation)),
-                                            ).requirePublished()
-                                    }
-                                }.fold(
-                                    onSuccess = { true },
-                                    onFailure = {
-                                        it.rethrowExceptional()
-                                        false
-                                    },
-                                )
-                            if (published) {
-                                announced.complete(Unit)
-                                break
-                            }
-                            delayScheduler.delay(retryPolicy.delayFor(retry++))
+                        retries.until("realm.editor.catalog.invalidate", "realm-editor-catalog-invalidation-failed") {
+                            communicator
+                                .publishUpdate(
+                                    contract = contract,
+                                    address = address,
+                                    update = CatalogInvalidated(generation = CatalogGeneration(value = generation)),
+                                ).requirePublished()
                         }
+                        announced.complete(Unit)
                     }
             }
         replacement.invokeOnCompletion { failure ->
