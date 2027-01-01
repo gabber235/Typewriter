@@ -64,7 +64,7 @@ void main() {
 
   testWidgets("Shift with a number pins there, and the number goes there and "
       "back", (tester) async {
-    final panel = await open(tester, motion: true);
+    final panel = await open(tester);
     await go(panel, intro.pageId);
     await pin(panel, LogicalKeyboardKey.digit3);
     await go(panel, far.pageId);
@@ -161,7 +161,7 @@ void main() {
   });
 
   testWidgets("a deleted place gives its number back", (tester) async {
-    final panel = await open(tester, motion: true);
+    final panel = await open(tester);
     await go(panel, far.pageId);
     await pin(panel, LogicalKeyboardKey.digit1);
     await go(panel, intro.pageId);
@@ -391,7 +391,7 @@ void main() {
     testWidgets("at once it replaces, and undo brings the pin back", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester, motion: true);
+      final (panel, drag, spots) = await take(tester);
       final semantics = tester.ensureSemantics();
       await drag.moveTo(spots[6]);
       await pass(tester, soon);
@@ -416,7 +416,7 @@ void main() {
     testWidgets("while the pin fills up it opens, and pins nothing", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester, motion: true);
+      final (panel, drag, spots) = await take(tester);
       await drag.moveTo(spots[3]);
       await pass(tester, filling);
       expect(place(panel), exampleTagsId.value);
@@ -431,7 +431,7 @@ void main() {
     testWidgets("a hand that goes on stops the opening at once", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester, motion: true);
+      final (panel, drag, spots) = await take(tester);
       await drag.moveTo(spots[3]);
       await pass(tester, filling);
       await drag.moveBy(const Offset(12, 0));

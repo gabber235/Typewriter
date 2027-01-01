@@ -144,7 +144,7 @@ class PlaceRailState extends State<PlaceRail> {
     });
   }
 
-  double _place() {
+  double _place({required bool still}) {
     final before = {for (final it in _items) it.key: it};
     final places = <Object, ({double left, double width})>{};
     var left = 0.0;
@@ -157,6 +157,7 @@ class PlaceRailState extends State<PlaceRail> {
       final stood = _places[key];
       if (places.containsKey(key) || stood == null) continue;
       _keys.remove(key);
+      if (still) continue;
       _leaving[key] = (item: value, left: stood.left, width: stood.width);
     }
     _places = places;
@@ -200,9 +201,9 @@ class PlaceRailState extends State<PlaceRail> {
       final end = widget.end;
       final endWidth = min(end?.width ?? 0, all);
       final room = max(0.0, all - (end == null ? 0 : endWidth + PlaceRail.gap));
-      final width = _place();
       // Only what a person does glides. A window that changes takes all along.
       final still = _all != all || MediaQuery.disableAnimationsOf(context);
+      final width = _place(still: still);
       final shown = (widget.current, _places[widget.current]?.left);
       if (_all != all || _shown != shown) _showCurrent(glides: _all == all);
       _shown = shown;
@@ -243,7 +244,7 @@ class PlaceRailState extends State<PlaceRail> {
                             excluding: true,
                             child: TweenAnimationBuilder<double>(
                               tween: Tween(begin: 1, end: 0),
-                              duration: still ? Duration.zero : _leave,
+                              duration: _leave,
                               onEnd: () {
                                 if (!mounted) return;
                                 setState(() => _leaving.remove(gone.item.key));

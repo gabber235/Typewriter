@@ -284,6 +284,29 @@ void main() {
     expect(selected(panel), isEmpty);
   });
 
+  testWidgets("a finger that rests during a pinch presses nothing", (
+    tester,
+  ) async {
+    final panel = await pumpCanvas(tester, [graphNode("a")]);
+    final middle = panel.graph.center + const Offset(0, 150);
+    final rests = await tester.startGesture(middle, pointer: 71);
+    final moves = await tester.startGesture(
+      middle + const Offset(200, 0),
+      pointer: 72,
+    );
+    for (var step = 0; step < 10; step++) {
+      await moves.moveBy(const Offset(-12, 0));
+      await tester.pump();
+    }
+    await moves.up();
+    final left = panel.graph.rectOf("a");
+    await rests.moveBy(const Offset(1, 0));
+    await rests.up();
+    await panel.settle();
+
+    expect(panel.graph.rectOf("a"), rectMoreOrLessEquals(left, epsilon: 2));
+  });
+
   testWidgets("a card dropped on another one lands next to it", (tester) async {
     final moves = <GraphMoveCommitPayload>[];
     final panel = await pumpCanvas(tester, [
