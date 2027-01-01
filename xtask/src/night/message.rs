@@ -77,8 +77,10 @@ pub fn message(
                 label(section).to_owned(),
                 match Stage::named_in(reason).filter(|_| section.holds_secrets()) {
                     Some(stage) => {
-                        let step = facts.cluster.as_ref().and_then(Report::stopped_in);
-                        let step = step.map(|it| format!(", in {it}")).unwrap_or_default();
+                        let step = match facts.cluster.as_ref().and_then(Report::stopped_in) {
+                            Some(step) => format!(", in {step}"),
+                            None => String::new(),
+                        };
                         format!(
                             "The {} job stopped while {}{step}.",
                             section.name(),

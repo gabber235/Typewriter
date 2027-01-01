@@ -132,10 +132,16 @@ fn run_in_private(
     if status.success() {
         return Ok(Ok(()));
     }
-    let mut cluster: Report = fs::read(&report)
-        .ok()
-        .and_then(|kept| serde_json::from_slice(&kept).ok())
-        .unwrap_or_default();
+    let mut cluster = match fs::read(&report).map(|kept| serde_json::from_slice::<Report>(&kept)) {
+        Ok(Ok(cluster)) => cluster,
+        // It failed before there was a cluster to ask.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Report::default(),
+        // The error can quote the report, which is then not what this may print.
+        Ok(Err(_)) | Err(_) => {
+            println!("what the cluster said in public cannot be read");
+            Report::default()
+        }
+    };
     cluster.steps = report::steps_in(&printed);
     found.cluster = Some(cluster).filter(|it| *it != Report::default());
     found.sealed = match seal(ctx, &path, out) {
