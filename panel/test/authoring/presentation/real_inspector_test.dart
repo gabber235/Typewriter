@@ -202,6 +202,39 @@ void main() {
     expect(saved(), "keeper_grateful");
   });
 
+  testWidgets("an element gives its name up like any other text", (
+    tester,
+  ) async {
+    const named = "Simple Message Action: keeper_thanks";
+    final panel = await _inspect(tester, named);
+
+    await panel.field("Name").type("");
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.settle();
+
+    expect(panel.field("Name").value, "");
+    expect(
+      panel.workingDocument.resource(_named(named))!.authoredField("name"),
+      skir.DataValue.wrapStringValue(""),
+    );
+    expect(find.text("With a name, formulas can use it."), findsOne);
+  });
+
+  testWidgets("a variable that loses its name is wrong at the title, which is "
+      "marked and says so below it", (tester) async {
+    final panel = await _inspect(tester, "Variable: coins");
+    Color? mark() => tester.widget<NameField>(find.byType(NameField)).mark;
+    expect(mark(), isNull);
+
+    await panel.field("Name").type("");
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.settle();
+
+    expect(mark(), isNotNull);
+    expect(find.text("Must not be empty"), findsOne);
+    expect(find.text("With a name, formulas can use it."), findsNothing);
+  });
+
   testWidgets("a field is found by its name, also inside a folded part", (
     tester,
   ) async {

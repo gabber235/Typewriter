@@ -29,7 +29,7 @@ void main() {
       await panel.submit("Name", "");
       await panel.press("See what changed");
       await panel.expectVisible("Fix one problem to publish");
-      await panel.expectVisible("Text must not be blank");
+      await panel.expectVisible("Name: Must not be blank");
       // Only the changes say this, while the inspector names the problem too.
       await panel.expectVisible("Fix before you publish");
       await panel.capture("publish-blocked");

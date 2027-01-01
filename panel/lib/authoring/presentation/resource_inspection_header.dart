@@ -82,6 +82,17 @@ class _OneTitle extends HookConsumerWidget {
             .where((issue) => issue.locations.contains(named))
             .map((issue) => issue.diagnostic),
     ];
+    // What a name would do for it, for as long as it has none.
+    final nameless = name == null || name.trim().isNotEmpty
+        ? null
+        : switch (field?.segments.singleOrNull) {
+            skir.PathSegment_fieldWrapper(:final value) => catalog.fieldText(
+              record.configuration,
+              value.name,
+              (it) => it.description,
+            ),
+            _ => null,
+          };
     final workspace = ref.watch(realmEditingProvider(scope));
     final owner = document.relations.parents[resource]?.singleOrNull;
     final around = owner == null ? null : document.resource(owner);
@@ -109,7 +120,11 @@ class _OneTitle extends HookConsumerWidget {
                         child: NameField(
                           key: ValueKey(resource),
                           name: name,
-                          hint: name.trim().isEmpty ? appearance.name : null,
+                          mark: nameProblems.isEmpty
+                              ? null
+                              : nameProblems.areSevere
+                              ? context.colors.danger
+                              : context.colors.warning,
                           onTyping: (typed) => naming.value =
                               typed == null || typed.trim().isEmpty
                               ? null
@@ -138,6 +153,13 @@ class _OneTitle extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           PortableDiagnosticMessages(diagnostics: nameProblems),
+          if (nameless case final text? when nameProblems.isEmpty)
+            Text(
+              text,
+              style: context.theme.textTheme.bodySmall?.copyWith(
+                color: Surface.secondaryForegroundOf(context),
+              ),
+            ),
           _KindAndPlace(
             kind: catalog.kindInWords(record.configuration),
             place: around == null ? null : catalog.appearanceOf(around).name,

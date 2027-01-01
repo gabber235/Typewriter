@@ -52,8 +52,8 @@ val PotionEffectFormulaTest by testSuite {
         withSetup(page, catalog = potionCatalog) { demo ->
             serve(emptyList(), emptyMap())
             errorCodesOn(demo.named("endless")).shouldBeEmpty()
-            errorsOn(demo.named("weakest")).map { it.message } shouldContainExactly listOf("Value is outside the allowed range")
-            errorsOn(demo.named("over")).map { it.message } shouldContainExactly listOf("Value is below its minimum")
+            errorsOn(demo.named("weakest")).map { it.message } shouldContainExactly listOf("Must be from 1 to 256")
+            errorsOn(demo.named("over")).map { it.message } shouldContainExactly listOf("Must be at least 1ms")
         }
     }
 

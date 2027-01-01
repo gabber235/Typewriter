@@ -114,13 +114,14 @@ extension ProblemsTold on List<PortablePresentationDiagnostic> {
   bool get areSevere =>
       any((it) => it.severity == skir.DiagnosticSeverity.error);
 
-  /// What they say, each once and the worst first, and whether it is severe.
+  /// What they say away from their fields, each once and the worst first, and
+  /// whether it is severe.
   List<(String, bool)> get told {
     final severity = <String, bool>{};
     for (final problem in this) {
       final severe = problem.severity == skir.DiagnosticSeverity.error;
       severity.update(
-        problem.message,
+        problem.toldAway,
         (before) => before || severe,
         ifAbsent: () => severe,
       );
@@ -133,6 +134,6 @@ extension ProblemsTold on List<PortablePresentationDiagnostic> {
   }
 }
 
-/// What [problems] say, each once, or null without any.
+/// What [problems] say away from their fields, each once, or null without any.
 String? problemWords(List<PortablePresentationDiagnostic> problems) =>
     problems.told.map((it) => it.$1.replaceAll("`", "")).join("\n").nullIfEmpty;
