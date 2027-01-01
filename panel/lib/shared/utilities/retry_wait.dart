@@ -30,16 +30,32 @@ class RetryWait extends ValueNotifier<DateTime?> {
   StreamSubscription<void>? _online;
   Timer? _timer;
   int _failures = 0;
+  int _limitedAttempts = 0;
+
+  /// The current attempt in the limited schedule, counting from one.
+  int get limitedAttempt => _limitedAttempts;
   bool _attempting = false;
 
   /// Plans the next attempt, because the last one failed.
-  void failed() {
+  ///
+  /// With [pauses], stop at the end of that list. Going online can bring
+  /// an attempt forward, but only a success restores the full allowance.
+  void failed({List<Duration>? pauses}) {
     _attempting = false;
-    final whole = _first * pow(2, min(_failures, 10));
-    _failures++;
-    final pause =
-        (whole < _longest ? whole : _longest) *
-        (0.5 + _random.nextDouble() / 2);
+    final Duration pause;
+    if (pauses != null) {
+      if (_limitedAttempts >= pauses.length) {
+        _forget();
+        return;
+      }
+      pause = pauses[_limitedAttempts++];
+    } else {
+      final whole = _first * pow(2, min(_failures, 10));
+      _failures++;
+      pause =
+          (whole < _longest ? whole : _longest) *
+          (0.5 + _random.nextDouble() / 2);
+    }
     _timer?.cancel();
     _timer = Timer(pause, now);
     value = clock.now().add(pause);
@@ -58,6 +74,7 @@ class RetryWait extends ValueNotifier<DateTime?> {
   void succeeded() {
     _attempting = false;
     _failures = 0;
+    _limitedAttempts = 0;
     _forget();
   }
 
