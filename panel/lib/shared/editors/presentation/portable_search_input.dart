@@ -345,8 +345,10 @@ final class PortableSearchInput extends HookWidget {
                         queryField: queryField,
                         opening: openings.value,
                         progress: progress,
-                        leading: outsideLeading ? null : leading,
-                        suffix: outsideSuffix ? null : suffix,
+                        leading: adornments.insideLeading,
+                        suffix: adornments.suffixStandsOut
+                            ? null
+                            : adornments.suffix,
                         surface: surface,
                       ),
                     )
