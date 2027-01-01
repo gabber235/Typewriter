@@ -135,6 +135,7 @@ mod tests {
                 commit: "c".to_owned(),
                 seed: None,
                 trouble: trouble.map(str::to_owned),
+                cluster: None,
                 units: BTreeMap::from([(":a A".to_owned(), unit)]),
             },
         )])

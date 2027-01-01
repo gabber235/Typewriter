@@ -473,6 +473,36 @@ void main() {
     );
   });
 
+  testWidgets("holding Unlink in the action row removes the service", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    panel.world.nats.registerHandler(
+      _unbindSubject,
+      (_) => skir.UnbindServiceResponse.serializer.toBytes(
+        skir.UnbindServiceResponse.createSuccess(),
+      ),
+    );
+    await panel.services.card("Discord service", "Discord Bridge").select();
+
+    await tester.hold(
+      find.descendant(
+        of: find.byType(ActionRow),
+        matching: find.text("Unlink"),
+      ),
+    );
+
+    await panel.eventually(
+      () => expect(
+        panel.services.cards,
+        isNot(contains(startsWith("Discord service"))),
+      ),
+    );
+  });
+
   testWidgets("a rejected Unlink keeps the service and tells the author", (
     tester,
   ) async {

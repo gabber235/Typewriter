@@ -11,6 +11,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::history::{self, FACTS, Facts, LINES, Lines, Sections};
 use super::incident::{KEPT_SOURCES, Section, step_test};
+use crate::cluster::report::{self, Report};
 use crate::e2e::{self, E2eArgs, Stage, Suite};
 use crate::graph::{self, Area, Reuse};
 use crate::lock::HeavyTurn;
@@ -30,7 +31,7 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
     let mut found = Found::default();
     let ended = match section {
         Section::Kotlin | Section::Panel => with_a_short_list(ctx, section, &mut found),
-        _ => whole(ctx, section, &mut found),
+        _ => whole(ctx, section, out, &mut found),
     };
     if let Err(error) = &ended {
         found.trouble.get_or_insert_with(|| format!("{error:#}"));
@@ -57,6 +58,9 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
         failed.len(),
         out.join(FACTS).display()
     );
+    if let Some(cluster) = &facts.cluster {
+        print!("{cluster}");
+    }
     if let Some(trouble) = facts.trouble {
         bail!("{} did not finish: {trouble}", section.name());
     }
@@ -70,14 +74,16 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
 /// message.
 fn facts(section: Section, commit: String, found: Found) -> Facts {
     let private = section.holds_secrets();
+    let kept = if found.sealed { SEALED } else { PRIVATE };
     let mut facts = Facts {
         commit,
         seed: found.seed,
         trouble: found.trouble.map(|trouble| match (private, found.stage) {
-            (true, Some(stage)) => format!("it stopped while {}, and {PRIVATE}", stage.says()),
-            (true, None) => format!("it stopped early, and {PRIVATE}"),
+            (true, Some(stage)) => format!("it stopped while {}, and {kept}", stage.says()),
+            (true, None) => format!("it stopped early, and {kept}"),
             (false, _) => trouble,
         }),
+        cluster: found.cluster,
         ..Facts::default()
     };
     for mut ran in found.ran {
@@ -92,14 +98,28 @@ fn facts(section: Section, commit: String, found: Found) -> Facts {
 /// Why nothing more is said about a section that holds secrets. Looking for the secrets in its text would
 /// miss the ones nobody thought of.
 const PRIVATE: &str = "its text stays on the machine it ran on, because it can hold secrets";
+const SEALED: &str =
+    "its text is encrypted beside the facts, because it can hold secrets (harness/night-key.txt)";
+
+/// Who can read the encrypted text of a night, as `age` takes it.
+const READERS: &str = "harness/night-key.txt";
 
 /// Runs the suite of a section that holds secrets with all it prints in a file, since the log of a job is
-/// public too. Says the last stage it reached and how it ended.
-fn run_in_private(ctx: &Context, suite: Suite) -> Result<(Option<Stage>, Result<()>)> {
+/// public too. Notes in `found` what everybody may know of a failure, leaves the file encrypted in `out`
+/// and says how it ended.
+fn run_in_private(
+    ctx: &Context,
+    suite: Suite,
+    out: &Path,
+    found: &mut Found,
+) -> Result<Result<()>> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
     let path = logs.join(format!("night-{}.log", suite.name()));
     let log = File::create(&path)?;
+    let report = ctx.root.join(report::FILE);
+    // One of an earlier run says nothing about this one.
+    let _ = fs::remove_file(&report);
     let mut command = Command::new(process::this_program()?);
     command
         .args(["e2e", suite.name()])
@@ -107,12 +127,47 @@ fn run_in_private(ctx: &Context, suite: Suite) -> Result<(Option<Stage>, Result<
         .log_output(Some(&log))?;
     let status = Group::spawn(&mut command)?.wait(None)?;
     let printed = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
-    let stage = Stage::last_in(&String::from_utf8_lossy(&printed));
-    let ended = match status.success() {
-        true => Ok(()),
-        false => Err(anyhow!("{status}")),
+    let printed = String::from_utf8_lossy(&printed);
+    found.stage = Stage::last_in(&printed);
+    if status.success() {
+        return Ok(Ok(()));
+    }
+    let mut cluster = match fs::read(&report).map(|kept| serde_json::from_slice::<Report>(&kept)) {
+        Ok(Ok(cluster)) => cluster,
+        // It failed before there was a cluster to ask.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Report::default(),
+        // The error can quote the report, which is then not what this may print.
+        Ok(Err(_)) | Err(_) => {
+            println!("what the cluster said in public cannot be read");
+            Report::default()
+        }
     };
-    Ok((stage, ended))
+    cluster.steps = report::steps_in(&printed);
+    found.cluster = Some(cluster).filter(|it| *it != Report::default());
+    found.sealed = match seal(ctx, &path, out) {
+        Ok(()) => true,
+        // The failure it is about matters more.
+        Err(error) => {
+            println!(
+                "the private text of {} is not kept: {error:#}",
+                suite.name()
+            );
+            false
+        }
+    };
+    Ok(Err(anyhow!("{status}")))
+}
+
+/// Leaves `text` in `out` for [`READERS`] only, since everybody can download what is there.
+fn seal(ctx: &Context, text: &Path, out: &Path) -> Result<()> {
+    let name = text.file_name().context("the text has no name")?;
+    let sealed = out.join(name).with_extension("log.age");
+    let mut age = ctx.tool(".", "age", &["--encrypt", "--recipients-file", READERS]);
+    age.arg("--output").arg(&sealed).arg(text);
+    age.run().inspect_err(|_| {
+        // Half of it cannot be read.
+        let _ = fs::remove_file(&sealed);
+    })
 }
 
 #[derive(Default)]
@@ -123,6 +178,9 @@ struct Found {
     trouble: Option<String>,
     /// How far a section that holds secrets came, which can be told when its trouble cannot.
     stage: Option<Stage>,
+    cluster: Option<Report>,
+    /// Whether all it printed is beside the facts, encrypted.
+    sealed: bool,
 }
 
 /// Every test in its full form. What is too slow for the short list that way runs again in its short
@@ -243,7 +301,7 @@ fn new_seed() -> Result<String> {
 }
 
 /// A section that has no short list, which runs before a merge as it does here or not at all.
-fn whole(ctx: &Context, section: Section, found: &mut Found) -> Result<()> {
+fn whole(ctx: &Context, section: Section, out: &Path, found: &mut Found) -> Result<()> {
     let suites: &[Suite] = match section {
         Section::JourneysBrowser => &[Suite::PanelWeb],
         Section::JourneysGame => &[Suite::Game, Suite::Playtest, Suite::OldestPaper],
@@ -268,9 +326,7 @@ fn whole(ctx: &Context, section: Section, found: &mut Found) -> Result<()> {
     };
     for suite in suites {
         let ended = if section.holds_secrets() {
-            let (stage, ended) = run_in_private(ctx, *suite)?;
-            found.stage = stage;
-            ended
+            run_in_private(ctx, *suite, out, found)?
         } else {
             e2e::run(ctx, &E2eArgs::only(*suite, Vec::new()))
         };
@@ -336,6 +392,7 @@ fn steps(ctx: &Context, areas: &[Area], found: &mut Found) -> Result<()> {
 mod tests {
     use super::*;
     use crate::short_list::TestId;
+    use crate::test_support::TempRoot;
 
     fn ran(name: &str, millis: u64, fails: bool) -> Ran {
         Ran {
@@ -378,6 +435,17 @@ mod tests {
             game.contains("token abc") && game.contains("\"no\""),
             "{game}"
         );
+    }
+
+    #[test]
+    fn what_cannot_be_encrypted_leaves_nothing_behind() {
+        let root = TempRoot::new();
+        root.write(READERS, "nobody\n");
+        root.write("night-full.log", "token abc");
+        let out = root.dir("out");
+        root.write("out/night-full.log.age", "half of it");
+        assert!(seal(&root.ctx, &root.path("night-full.log"), &out).is_err());
+        assert_eq!(fs::read_dir(out).unwrap().count(), 0);
     }
 
     #[test]

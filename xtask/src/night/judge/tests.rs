@@ -128,6 +128,7 @@ fn night(commit: &str, units: &[(&str, bool)]) -> Sections {
             commit: commit.to_owned(),
             seed: None,
             trouble: None,
+            cluster: None,
             units,
         },
     )])

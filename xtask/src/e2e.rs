@@ -406,7 +406,6 @@ impl Target for CiCluster {
         // the cluster that takes all of a runner's memory.
         Stage::Build.begin();
         stack::build_own(ctx, &[])?;
-        Stage::Cluster.begin();
         let ci = cluster::create_ci(ctx, &secrets)?;
         Stage::Release.begin();
         deploy::deploy_ci(ctx, &ci, &commit)?;

@@ -385,6 +385,11 @@ class Button extends HookWidget {
     }
 
     controller?._press = available ? pressCenter : null;
+    controller?._act = available
+        ? () async {
+            if (context.mounted) await run();
+          }
+        : null;
     final dialog = strength == ButtonStrength.solid && !iconOnly
         ? DialogMainAction.of(context)
         : null;
@@ -686,6 +691,7 @@ class Button extends HookWidget {
 /// it, and tells whether its action runs.
 class ButtonController extends ChangeNotifier {
   VoidCallback? _press;
+  Future<void> Function()? _act;
   bool _running = false;
 
   bool get running => _running;
@@ -694,6 +700,10 @@ class ButtonController extends ChangeNotifier {
   void press() {
     if (!_running) _press?.call();
   }
+
+  /// Runs the action for a person who already held it somewhere else. The
+  /// button shows that it runs and what went wrong, like after its own hold.
+  Future<void> act() async => _act?.call();
 
   // Only the button tells this.
   // ignore: avoid_positional_boolean_parameters

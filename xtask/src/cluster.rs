@@ -19,8 +19,13 @@ use anyhow::{Context as _, Result, ensure};
 use clap::Subcommand;
 use serde::Deserialize;
 
+use crate::e2e::Stage;
 use crate::secrets::Ci;
 use crate::{CommandExt, Context, Scratch};
+
+pub mod report;
+
+use report::Report;
 
 /// Tools the cluster commands run, for the doctor.
 pub const TOOLS: &[&str] = &["devenv", "kubectl", "flux", "git"];
@@ -269,8 +274,10 @@ fn write_private(path: &Path, contents: &str) -> Result<()> {
 /// Creates the cluster through the pinned revision's `ci:up` task and returns it. The `ci`
 /// secrets reach the task in its environment, never on a command line.
 pub fn create_ci(ctx: &Context, secrets: &Ci) -> Result<CiCluster> {
+    Stage::Infrastructure.begin();
     let infrastructure = Infrastructure::pinned(ctx, &secrets.infrastructure_deploy_key)?;
     let cluster = infrastructure.cluster()?;
+    Stage::Cluster.begin();
     // The tasks run in Infrastructure's own environment, not in the one this process runs in.
     let task = |name: &str| {
         let mut task = ctx.tool(CHECKOUT, "devenv", &["tasks", "run", name]);
@@ -303,8 +310,9 @@ pub fn create_ci(ctx: &Context, secrets: &Ci) -> Result<CiCluster> {
 
 /// What explains a cluster that did not come up, beyond what `ci:status` lists: its bootstrap order
 /// runs through OpenBao's self init and the Terraform that configures it, which report nowhere else.
-/// CI logs are public, so this reads state and errors only: no Secret contents, Terraform state or
-/// full controller logs. The cluster and everything in it are thrown away with the runner.
+/// It reads no Secret contents, Terraform state or full controller logs, but messages and log lines can
+/// hold anything, so it is not for a public log: that is what [`Report`] is for. The cluster and
+/// everything in it are thrown away with the runner.
 const FAILURE_REPORT: &[&[&str]] = &[
     &[
         "-n",
@@ -444,9 +452,8 @@ const FAILURE_REPORT: &[&[&str]] = &[
     ],
 ];
 
-/// Refuses a source that holds anything but `commit`, such as what it held before it was pointed there.
-fn ensure_fetched(fetched: &str, commit: &CheckedOut) -> Result<()> {
-    let CheckedOut { branch, revision } = commit;
+/// Refuses a source that holds anything but `revision`, such as what it held before it was pointed there.
+fn ensure_fetched(fetched: &str, branch: &str, revision: &str) -> Result<()> {
     ensure!(
         fetched.ends_with(revision),
         "Flux fetched {fetched}, not {revision} of {branch}",
@@ -551,9 +558,14 @@ fn crashed_containers(pods: &str) -> Result<Vec<CrashedContainer>> {
 }
 
 impl CiCluster {
-    /// Prints [`FAILURE_REPORT`]. A step that fails says so and the rest still run, since a broken
-    /// cluster is what this reads.
+    /// Prints [`FAILURE_REPORT`], and leaves a [`Report`] for who may only tell what is public. A step
+    /// that fails says so and the rest still run, since a broken cluster is what this reads.
     pub(crate) fn print_failure(&self, ctx: &Context) {
+        let report = Report::of(ctx, |ctx, args| self.kubectl(ctx, args));
+        if let Err(error) = crate::night::history::write_json(&ctx.root.join(report::FILE), &report)
+        {
+            eprintln!("{error:#}");
+        }
         for args in FAILURE_REPORT {
             eprintln!("--- kubectl {}", args.join(" "));
             if let Err(error) = self.kubectl(ctx, args).run() {
@@ -694,90 +706,116 @@ impl CiCluster {
         .run()?;
         // The source must hold the commit before the Kustomizations resume, or they would turn
         // Ready at the revision the tenant started from.
-        self.flux(ctx, &["reconcile", "source", "git", &tenant.source])
-            .args(["--timeout", "15m"])
-            .run()
-            .context("Flux cannot fetch the commit under test")?;
-        let fetched = self
-            .kubectl(
-                ctx,
-                &[
-                    "--namespace",
-                    "flux-system",
-                    "get",
-                    "gitrepository",
-                    &tenant.source,
-                    "--output",
-                    "jsonpath={.status.artifact.revision}",
-                ],
-            )
-            .output_text()?;
-        ensure_fetched(fetched.trim(), commit)?;
-        // Without --wait, resuming several Kustomizations returns before any of them is Ready.
-        self.flux(ctx, &["resume", "kustomization"])
-            .args(&tenant.kustomizations)
-            .args(["--wait", "--timeout", "20m"])
-            .run()?;
-        for kustomization in &tenant.kustomizations {
-            let applied = self
-                .kubectl(
-                    ctx,
-                    &[
-                        "--namespace",
-                        "flux-system",
-                        "get",
-                        "kustomization",
-                        kustomization,
-                        "--output",
-                        "jsonpath={.status.lastAppliedRevision}",
-                    ],
-                )
-                .output_text()?;
-            ensure!(
-                applied.trim().ends_with(&commit.revision),
-                "{kustomization} applied {}, not {}",
-                applied.trim(),
-                commit.revision
-            );
-        }
-        // An applied WorkloadDeployment is only a request: Ready says its component runs on a host
-        // and answers its subjects.
-        self.kubectl(
+        let flux = Flux {
             ctx,
-            &[
-                "wait",
-                "workloaddeployments",
-                "--all",
-                "--all-namespaces",
-                "--for=condition=Ready",
-                "--timeout=10m",
-            ],
-        )
-        .run()
-        .context("the backend's components did not start on a host")
+            context: &self.clients.context,
+        };
+        flux.fetch(&tenant.source, &commit.branch, &commit.revision)?;
+        flux.resume(&tenant.kustomizations, &commit.revision)?;
+        flux.wait_for_components()
     }
 
-    /// flux against this cluster's `flux-system` namespace only.
-    fn flux(&self, ctx: &Context, args: &[&str]) -> Command {
-        let mut command = ctx.tool(
+    /// kubectl against this cluster only.
+    pub(crate) fn kubectl(&self, ctx: &Context, args: &[&str]) -> Command {
+        Flux {
+            ctx,
+            context: &self.clients.context,
+        }
+        .kubectl(args)
+    }
+}
+
+/// Flux and workload checks shared by the local mirror and the GitHub-backed CI tenant.
+pub(crate) struct Flux<'a> {
+    pub ctx: &'a Context,
+    pub context: &'a str,
+}
+
+impl Flux<'_> {
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = self.ctx.tool(
             ".",
             "flux",
-            &[
-                "--context",
-                &self.clients.context,
-                "--namespace",
-                "flux-system",
-            ],
+            &["--context", self.context, "--namespace", "flux-system"],
         );
         command.args(args);
         command
     }
 
-    /// kubectl against this cluster only.
-    pub(crate) fn kubectl(&self, ctx: &Context, args: &[&str]) -> Command {
-        let mut command = ctx.tool(".", "kubectl", &["--context", &self.clients.context]);
+    pub fn kubectl(&self, args: &[&str]) -> Command {
+        let mut command = self.ctx.tool(".", "kubectl", &["--context", self.context]);
         command.args(args);
         command
+    }
+
+    pub fn fetch(&self, source: &str, branch: &str, revision: &str) -> Result<()> {
+        self.command(&["reconcile", "source", "git", source, "--timeout", "15m"])
+            .run()
+            .context("Flux cannot fetch the backend commit")?;
+        let fetched = self
+            .kubectl(&[
+                "--namespace",
+                "flux-system",
+                "get",
+                "gitrepository",
+                source,
+                "--output",
+                "jsonpath={.status.artifact.revision}",
+            ])
+            .output_text()?;
+        ensure_fetched(fetched.trim(), branch, revision)
+    }
+
+    pub fn suspend(&self, names: &[&str]) -> Result<()> {
+        self.command(&["suspend", "kustomization"])
+            .args(names)
+            .run()
+    }
+
+    pub fn resume(&self, names: &[impl AsRef<str>], revision: &str) -> Result<()> {
+        // Without --wait, resuming several Kustomizations returns before any is Ready.
+        self.command(&["resume", "kustomization"])
+            .args(names.iter().map(AsRef::as_ref))
+            .args(["--wait", "--timeout", "20m"])
+            .run()?;
+        for name in names {
+            self.ensure_applied(name.as_ref(), revision)?;
+        }
+        Ok(())
+    }
+
+    fn ensure_applied(&self, name: &str, revision: &str) -> Result<()> {
+        let applied = self
+            .kubectl(&[
+                "--namespace",
+                "flux-system",
+                "get",
+                "kustomization",
+                name,
+                "--output",
+                "jsonpath={.status.lastAppliedRevision}",
+            ])
+            .output_text()?;
+        ensure!(
+            applied.trim().ends_with(revision),
+            "{name} applied {}, not {revision}",
+            applied.trim()
+        );
+        Ok(())
+    }
+
+    // An applied WorkloadDeployment is only a request. Ready says its component runs on a host.
+    pub fn wait_for_components(&self) -> Result<()> {
+        self.kubectl(&[
+            "wait",
+            "workloaddeployments",
+            "--all",
+            "--all-namespaces",
+            "--for=condition=Ready",
+            "--timeout=10m",
+        ])
+        .run()
+        .context("the backend's components did not start on a host")
     }
 }
 
@@ -797,9 +835,13 @@ mod tests {
             commit.source_patch()[0]["value"],
             serde_json::json!({ "branch": "main", "commit": "abc" })
         );
-        assert!(ensure_fetched("main@sha1:abc", &commit).is_ok());
+        assert!(ensure_fetched("main@sha1:abc", &commit.branch, &commit.revision).is_ok());
 
-        let error = refusal(ensure_fetched("main@sha1:def", &commit));
+        let error = refusal(ensure_fetched(
+            "main@sha1:def",
+            &commit.branch,
+            &commit.revision,
+        ));
         assert!(error.contains("main@sha1:def"), "{error}");
         assert!(error.contains("not abc"), "{error}");
     }
