@@ -31,8 +31,6 @@ skir-client = "0.1"
 toml = "1"
 tree-sitter = "0.27"
 tree-sitter-dart = "0.3"
-tree-sitter-kotlin-ng = "1.1"
-tree-sitter-rust = "0.24"
 
 [dev-dependencies]
 # The rules of the short list hold for every set of facts, not only for the ones a person thinks of.
@@ -40,7 +38,7 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 # Temp dirs for the harness's own tests; already in the lock through secretspec.
 tempfile = "3"
 
-# Parsing the repository is the review tools' main cost. An optimized tree-sitter runtime halves
-# it; the grammars stay unoptimized, since their large generated parsers compile slowly.
+# The runtime that parses the panel's Dart sources is optimized; the grammar stays unoptimized,
+# since its large generated parser compiles slowly.
 [profile.dev.package.tree-sitter]
 opt-level = 3

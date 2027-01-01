@@ -3,8 +3,6 @@
 //! commit.
 
 pub(crate) mod change;
-mod context;
-mod index;
 mod investigate;
 mod rules;
 

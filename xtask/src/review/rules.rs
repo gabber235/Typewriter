@@ -50,7 +50,7 @@ pub struct RulePosition {
 }
 
 /// The project rules (sgconfig.yml) over `files`.
-pub fn scan_rules(ctx: &Context, files: &[&Path]) -> Result<Vec<RuleMatch>> {
+fn scan_rules(ctx: &Context, files: &[&Path]) -> Result<Vec<RuleMatch>> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
