@@ -141,7 +141,10 @@ class RealmChangesButton extends HookConsumerWidget {
     if (now != null) last.value = now;
     return (
       status: last.value,
-      working: now == null || now is PublishingRealmChanges,
+      working:
+          now == null ||
+          now is PublishingRealmChanges ||
+          now is UnansweredRealmChanges,
     );
   }
 
@@ -184,6 +187,7 @@ class RealmChangesContent extends HookConsumerWidget {
       look: ref.read(look.notifier),
       work: ref.read(localWorkControllerProvider),
       onClose: onClose,
+      editingPaused: ref.watch(realmInteractionProvider).suspended,
       openLocation: (location) async {
         ref
             .read(realmChangesPopupProvider(scope))

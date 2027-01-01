@@ -16,6 +16,9 @@ sealed class RealmChangesStatus with _$RealmChangesStatus {
   /// Problems in saved content.
   const factory RealmChangesStatus.problems(int count) = ProblemRealmChanges;
 
+  /// The realm does not answer, and is asked again until it does.
+  const factory RealmChangesStatus.unanswered() = UnansweredRealmChanges;
+
   /// Publishing itself does not work.
   const factory RealmChangesStatus.stuck() = StuckRealmChanges;
   const factory RealmChangesStatus.publishing() = PublishingRealmChanges;
@@ -37,6 +40,7 @@ extension RealmChangesStatusProjection on RealmChangesState {
         changes.length,
       ),
       _ when issues.isNotEmpty => RealmChangesStatus.problems(issues.length),
+      UnansweredRealmPublication() => const RealmChangesStatus.unanswered(),
       BlockedRealmPublication() ||
       UnavailableRealmPublication() ||
       UncertainRealmPublication() => const RealmChangesStatus.stuck(),
@@ -56,6 +60,7 @@ extension RealmChangesStatusAppearance on RealmChangesStatus {
     UnsavedRealmChanges(:final count) => "$count not saved",
     ProblemRealmChanges(:final count) =>
       "$count ${count == 1 ? "problem" : "problems"}",
+    UnansweredRealmChanges() => "Checking again…",
     StuckRealmChanges() => "Cannot publish",
     PublishingRealmChanges() => "Publishing",
     ReadyRealmChanges(:final count) =>
@@ -65,6 +70,7 @@ extension RealmChangesStatusAppearance on RealmChangesStatus {
   IconData get icon => switch (this) {
     QuietRealmChanges() => Icons.check_rounded,
     UnsavedRealmChanges() => Icons.cloud_off_rounded,
+    UnansweredRealmChanges() => Icons.sync_rounded,
     ProblemRealmChanges() || StuckRealmChanges() => Icons.warning_amber_rounded,
     PublishingRealmChanges() ||
     ReadyRealmChanges() => Icons.arrow_upward_rounded,
@@ -73,6 +79,7 @@ extension RealmChangesStatusAppearance on RealmChangesStatus {
   Color color(BuildContext context) => switch (this) {
     QuietRealmChanges() => context.colors.success,
     UnsavedRealmChanges() => context.colors.danger,
+    UnansweredRealmChanges() => context.colors.contentSecondary,
     ProblemRealmChanges() || StuckRealmChanges() => context.colors.warning,
     PublishingRealmChanges() || ReadyRealmChanges() => context.colors.brand,
   };
