@@ -109,7 +109,8 @@ extension on CheckedEditorCatalog {
   ) {
     final starts = {
       for (final field
-          in ExampleRealm.starts[selection] ?? const <skir.FieldValue>[])
+          in ExampleRealm.starts[selection]?.fields ??
+              const <skir.FieldValue>[])
         field.name: field.value,
     };
     final fields = this.fields(selection);
