@@ -1,7 +1,6 @@
 package com.typewritermc.loader.deployment
 
 import com.typewritermc.imprint.ArtifactId
-import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.ArtifactRequirement
 import com.typewritermc.imprint.CapabilityExtensionSourcePart
 import com.typewritermc.imprint.CommonExtensionSourcePart
@@ -13,6 +12,7 @@ import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.loader.artifact.ArtifactProvenance
 import com.typewritermc.loader.artifact.DeploymentArtifact
+import com.typewritermc.loader.artifact.kind
 
 /**
  * Pairs imported bytes with a validated manifest and positive import revision.
@@ -60,8 +60,7 @@ class CandidateIndex(
 
     /** The manifest of every artifact [content] selects, or null when one of those exact artifacts is no longer accepted. */
     fun manifestsOf(content: DeploymentContent): Map<ArtifactId, ImprintManifest>? {
-        val artifacts = listOf(content.realm, content.primaryEngine, content.panelEngine) + content.extensions
-        return artifacts
+        return content.artifacts
             .map { artifact -> accepted.firstOrNull { it.artifact == artifact } ?: return null }
             .associate { it.manifest.id to it.manifest }
     }
@@ -171,14 +170,6 @@ fun resolveDeployment(
 
 private fun ArtifactCandidate.supports(hostApi: com.typewritermc.imprint.ArtifactVersion): Boolean =
     (manifest as HostedArtifactManifest).hostApi.accepts(hostApi)
-
-private fun ImprintManifest.kind(): ArtifactKind =
-    when (this) {
-        is RealmManifest -> ArtifactKind.REALM
-        is EngineManifest -> ArtifactKind.ENGINE
-        is com.typewritermc.imprint.CapabilityManifest -> ArtifactKind.CAPABILITY
-        is ExtensionManifest -> ArtifactKind.EXTENSION
-    }
 
 private fun ImprintManifest.validateIntegrity(): Unit =
     when (this) {

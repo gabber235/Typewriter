@@ -31,8 +31,8 @@ class NatsKeyValueBuckets(
     private val connection: NatsConnection,
 ) : KeyValueBuckets {
     override suspend fun open(name: String): KeyValueOpen =
-        attempt {
-            val jetStream = connection.jetStream() ?: return@attempt KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
+        guarded(KeyValueOpen::Failed) {
+            val jetStream = connection.jetStream() ?: return@guarded KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
             try {
                 KeyValueOpen.Opened(JetStreamBucket(jetStream.keyValueManager.get(name), broken()))
             } catch (missing: JetStreamApiException) {
@@ -43,9 +43,9 @@ class NatsKeyValueBuckets(
     override suspend fun ensure(bucket: KeyValueBucketDeclaration): KeyValueOpen =
         when (val opened = open(bucket.name)) {
             KeyValueOpen.Missing -> {
-                attempt {
+                guarded(KeyValueOpen::Failed) {
                     val jetStream =
-                        connection.jetStream() ?: return@attempt KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
+                        connection.jetStream() ?: return@guarded KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
                     val created =
                         jetStream.keyValueManager.create {
                             name = bucket.name
@@ -67,43 +67,26 @@ class NatsKeyValueBuckets(
         return { connection.breaks.first { it != opened } }
     }
 
-    private suspend inline fun attempt(block: () -> KeyValueOpen): KeyValueOpen =
-        try {
-            block()
-        } catch (failure: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            KeyValueOpen.Failed(failure)
-        } catch (failure: NatsClientException) {
-            KeyValueOpen.Failed(failure)
-        } catch (failure: IOException) {
-            KeyValueOpen.Failed(failure)
-        }
-
     /** One bucket of a connection: [broken] returns once that connection broke, which ends every watch of the bucket. */
     internal class JetStreamBucket(
         private val bucket: NatsBucket,
         private val broken: suspend () -> Unit,
     ) : KeyValueBucket {
         override suspend fun get(key: String): KeyValueRead =
-            try {
-                val entry = bucket.get(key)
-                when {
-                    // natskt's key value get returns the broker's not found reply to a get of a missing key as an
-                    // entry of revision 0, which no stored entry has. Remove once natskt's key value get fails with
-                    // not found.
-                    entry.revision == 0uL -> KeyValueRead.Absent
+            guarded(KeyValueRead::Failed) {
+                try {
+                    val entry = bucket.get(key)
+                    when {
+                        // natskt's key value get returns the broker's not found reply to a get of a missing key as an
+                        // entry of revision 0, which no stored entry has. Remove once natskt's key value get fails with
+                        // not found.
+                        entry.revision == 0uL -> KeyValueRead.Absent
 
-                    else -> entry.read()
+                        else -> entry.read()
+                    }
+                } catch (failure: JetStreamApiException) {
+                    if (failure.error?.code == NOT_FOUND) KeyValueRead.Absent else KeyValueRead.Failed(failure)
                 }
-            } catch (failure: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                KeyValueRead.Failed(failure)
-            } catch (failure: JetStreamApiException) {
-                if (failure.error?.code == NOT_FOUND) KeyValueRead.Absent else KeyValueRead.Failed(failure)
-            } catch (failure: NatsClientException) {
-                KeyValueRead.Failed(failure)
-            } catch (failure: IOException) {
-                KeyValueRead.Failed(failure)
             }
 
         /** A delete marker or the marker of an expired key reads as absent. */
@@ -135,16 +118,7 @@ class NatsKeyValueBuckets(
          * as when the broker's heartbeats stop or the connection closed, so the watcher watches again.
          */
         override suspend fun watch(filter: String): KeyValueWatch =
-            try {
-                KeyValueWatch.Watching(changes(bucket.watchEvents(filter)))
-            } catch (failure: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                KeyValueWatch.Failed(failure)
-            } catch (failure: NatsClientException) {
-                KeyValueWatch.Failed(failure)
-            } catch (failure: IOException) {
-                KeyValueWatch.Failed(failure)
-            }
+            guarded(KeyValueWatch::Failed) { KeyValueWatch.Watching(changes(bucket.watchEvents(filter))) }
 
         private fun changes(events: Flow<KeyValueWatchEvent>): Flow<KeyValueChange> {
             val delivered =
@@ -177,17 +151,12 @@ class NatsKeyValueBuckets(
             }
 
         private suspend inline fun write(block: () -> ULong): KeyValueWrite =
-            try {
-                KeyValueWrite.Written(block().toLong())
-            } catch (failure: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                KeyValueWrite.Failed(failure)
-            } catch (failure: JetStreamApiException) {
-                if (failure.error?.errCode == WRONG_LAST_SEQUENCE) KeyValueWrite.Conflict else KeyValueWrite.Failed(failure)
-            } catch (failure: NatsClientException) {
-                KeyValueWrite.Failed(failure)
-            } catch (failure: IOException) {
-                KeyValueWrite.Failed(failure)
+            guarded(KeyValueWrite::Failed) {
+                try {
+                    KeyValueWrite.Written(block().toLong())
+                } catch (failure: JetStreamApiException) {
+                    if (failure.error?.errCode == WRONG_LAST_SEQUENCE) KeyValueWrite.Conflict else KeyValueWrite.Failed(failure)
+                }
             }
     }
 
@@ -201,3 +170,18 @@ class NatsKeyValueBuckets(
         const val NOT_FOUND = 404
     }
 }
+
+private suspend inline fun <T> guarded(
+    failed: (Throwable) -> T,
+    block: () -> T,
+): T =
+    try {
+        block()
+    } catch (failure: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        failed(failure)
+    } catch (failure: NatsClientException) {
+        failed(failure)
+    } catch (failure: IOException) {
+        failed(failure)
+    }

@@ -1,10 +1,9 @@
 package com.typewritermc.loader
 
 import com.typewritermc.services.libs.registrar.console.BindingTokenOutput
-import java.nio.file.AtomicMoveNotSupportedException
+import com.typewritermc.services.libs.utils.moveReplacing
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 
@@ -29,11 +28,7 @@ internal class FileBindingTokenOutput(
             }
         try {
             Files.writeString(temporary, token)
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
-            }
+            temporary.moveReplacing(file)
         } finally {
             Files.deleteIfExists(temporary)
         }

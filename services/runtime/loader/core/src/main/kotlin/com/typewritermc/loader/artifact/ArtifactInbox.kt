@@ -1,11 +1,7 @@
 package com.typewritermc.loader.artifact
 
 import com.typewritermc.imprint.ArtifactKind
-import com.typewritermc.imprint.CapabilityManifest
-import com.typewritermc.imprint.EngineManifest
-import com.typewritermc.imprint.ExtensionManifest
 import com.typewritermc.imprint.ImprintManifest
-import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.imprint.archive.ImprintArchive
 import com.typewritermc.loader.artifactSpan
 import com.typewritermc.loader.deployment.ArtifactCandidate
@@ -270,13 +266,5 @@ private enum class ImportOutcome {
     ACCEPTED,
     QUARANTINED,
 }
-
-private fun ImprintManifest.kind(): ArtifactKind =
-    when (this) {
-        is RealmManifest -> ArtifactKind.REALM
-        is EngineManifest -> ArtifactKind.ENGINE
-        is CapabilityManifest -> ArtifactKind.CAPABILITY
-        is ExtensionManifest -> ArtifactKind.EXTENSION
-    }
 
 private const val DIGEST_BUFFER_SIZE = 256 * 1024

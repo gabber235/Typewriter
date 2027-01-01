@@ -3,6 +3,11 @@ package com.typewritermc.loader.artifact
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.ArtifactVersion
+import com.typewritermc.imprint.CapabilityManifest
+import com.typewritermc.imprint.EngineManifest
+import com.typewritermc.imprint.ExtensionManifest
+import com.typewritermc.imprint.ImprintManifest
+import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import kotlinx.serialization.Serializable
@@ -64,3 +69,12 @@ sealed interface ArtifactProvenance {
 value class RepositoryId(
     val value: String,
 )
+
+/** The kind of artifact that carries this manifest. */
+internal fun ImprintManifest.kind(): ArtifactKind =
+    when (this) {
+        is RealmManifest -> ArtifactKind.REALM
+        is EngineManifest -> ArtifactKind.ENGINE
+        is CapabilityManifest -> ArtifactKind.CAPABILITY
+        is ExtensionManifest -> ArtifactKind.EXTENSION
+    }
