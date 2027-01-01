@@ -79,26 +79,19 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
   }
 
   void _observe() {
-    _subscription = repository.watch().listen(
-      (observation) {
-        if (_closed) return;
-        _observation = observation;
-        if (observation case AvailablePublicationObservation(:final view)) {
-          _last = view;
-          if (view.id.value != _awaitingView) _awaitingView = null;
-          if (view.status is! skir.PublicationStatus_readyWrapper &&
-              view.status is! skir.PublicationStatus_checkingWrapper) {
-            _replaced = false;
-          }
+    _subscription = repository.watch().listen((observation) {
+      if (_closed) return;
+      _observation = observation;
+      if (observation case AvailablePublicationObservation(:final view)) {
+        _last = view;
+        if (view.id.value != _awaitingView) _awaitingView = null;
+        if (view.status is! skir.PublicationStatus_readyWrapper &&
+            view.status is! skir.PublicationStatus_checkingWrapper) {
+          _replaced = false;
         }
-        notifyListeners();
-      },
-      onError: (Object error) {
-        if (_closed) return;
-        _observation = PublicationObservation.unavailable(error.toString());
-        notifyListeners();
-      },
-    );
+      }
+      notifyListeners();
+    });
   }
 
   Iterable<MutationSubmission<Object?>> get _requests =>
@@ -118,18 +111,18 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
         _awaitingView != null) {
       return RealmPublicationView.requestActive(display: display);
     }
-    if (_observation case UnavailablePublicationObservation(:final message)) {
-      return RealmPublicationView.unavailable(message, display: display);
+    if (_observation is UnansweredPublicationObservation) {
+      return RealmPublicationView.unanswered(display: display);
+    }
+    if (_observation is UnavailablePublicationObservation) {
+      return RealmPublicationView.unavailable(display: display);
     }
     if (_observation is FetchingPublicationObservation) {
       return RealmPublicationView.checking(display: display);
     }
     final observed = (_observation as AvailablePublicationObservation).view;
     if (observed.id.value.isEmpty || !validPublicationStatus(observed.status)) {
-      return RealmPublicationView.unavailable(
-        "The publication view has no identity",
-        display: display,
-      );
+      return RealmPublicationView.unavailable(display: display);
     }
     return switch (observed.status) {
       skir.PublicationStatus_emptyWrapper(:final value) =>
@@ -155,15 +148,9 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
       ),
       skir.PublicationStatus_publishingWrapper(:final value) =>
         RealmPublicationView.publishing(value),
-      skir.PublicationStatus_unavailableWrapper(:final value) =>
-        RealmPublicationView.unavailable(
-          value.failure.toString(),
-          display: observed.status,
-        ),
-      _ => RealmPublicationView.unavailable(
-        "The publication review could not be interpreted",
-        display: display,
-      ),
+      skir.PublicationStatus_unavailableWrapper() =>
+        RealmPublicationView.unavailable(display: observed.status),
+      _ => RealmPublicationView.unavailable(display: display),
     };
   }
 
@@ -254,6 +241,7 @@ WorkDriverSnapshot publicationWorkSnapshot({
     CheckingRealmPublication() => "Checking saved content",
     PublishingRealmPublication() => "Publishing saved content",
     RequestActiveRealmPublication() => "Awaiting publication status",
+    UnansweredRealmPublication() => "Waiting for the realm",
     UnavailableRealmPublication() => "Publication review unavailable",
     UncertainRealmPublication() => "Publication outcome unknown",
   };
