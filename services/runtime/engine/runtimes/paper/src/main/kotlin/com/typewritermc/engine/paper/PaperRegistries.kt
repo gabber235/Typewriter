@@ -57,14 +57,12 @@ import com.typewritermc.engine.minecraft.key.VillagerTypeTag
 import com.typewritermc.engine.minecraft.key.WolfSoundVariant
 import com.typewritermc.engine.minecraft.key.WolfVariant
 import com.typewritermc.engine.minecraft.key.ZombieNautilusVariant
-import com.typewritermc.engine.minecraft.server.BlockTagFacts
 import com.typewritermc.engine.minecraft.server.EnchantmentFacts
-import com.typewritermc.engine.minecraft.server.EntityTypeTagFacts
 import com.typewritermc.engine.minecraft.server.GameRuleFacts
 import com.typewritermc.engine.minecraft.server.GameRuleValue
-import com.typewritermc.engine.minecraft.server.ItemTagFacts
 import com.typewritermc.engine.minecraft.server.RegistryReport
 import com.typewritermc.engine.minecraft.server.ReportRegistries
+import com.typewritermc.engine.minecraft.server.nested
 import com.typewritermc.identity.Engine
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Reporter
@@ -100,10 +98,9 @@ class PaperRegistries(
             RegistryReport(
                 engine = engine,
                 keys = keys,
-                itemTags = plugin.onMainThread { tags({ RegistryKey.ITEM }, ItemTag, ItemType, ::ItemTagFacts) },
-                blockTags = plugin.onMainThread { tags({ RegistryKey.BLOCK }, BlockTag, BlockType, ::BlockTagFacts) },
-                entityTypeTags =
-                    plugin.onMainThread { tags({ RegistryKey.ENTITY_TYPE }, EntityTypeTag, EntityType, ::EntityTypeTagFacts) },
+                itemTags = plugin.onMainThread { tags({ RegistryKey.ITEM }, ItemTag, ItemType) }?.nested(),
+                blockTags = plugin.onMainThread { tags({ RegistryKey.BLOCK }, BlockTag, BlockType) }?.nested(),
+                entityTypeTags = plugin.onMainThread { tags({ RegistryKey.ENTITY_TYPE }, EntityTypeTag, EntityType) }?.nested(),
                 enchantments =
                     plugin.onMainThread {
                         described({ RegistryKey.ENCHANTMENT }, Enchantment) { EnchantmentFacts(it.startLevel, it.maxLevel) }
@@ -208,18 +205,17 @@ internal fun <T : Any> ifSupported(read: () -> T): T? {
 }
 
 /** What is in each tag of [registry], with the tags inside it already taken apart, or null when this Paper cannot say. */
-private fun <T : Keyed, K : Any, M : Any, F> tags(
+private fun <T : Keyed, K : Any, M : Any> tags(
     registry: () -> RegistryKey<T>,
     tag: KeyKind<K>,
     member: KeyKind<M>,
-    facts: (Set<M>) -> F,
-): Map<K, F>? =
+): Map<K, Set<M>>? =
     registryOf(registry)
         ?.let { values -> ifSupported { values.tags } }
         ?.sortedBy { it.tagKey().key().asString() }
         ?.associate { found ->
             val members = found.values().map { it.key().asString() }.sorted()
-            tag.of(found.tagKey().key().asString()) to facts(members.mapTo(LinkedHashSet<M>()) { member.of(it) })
+            tag.of(found.tagKey().key().asString()) to members.mapTo(LinkedHashSet()) { member.of(it) }
         }
 
 /** The [facts] of each value of [registry], or null when the game this Paper runs is older than the registry. */

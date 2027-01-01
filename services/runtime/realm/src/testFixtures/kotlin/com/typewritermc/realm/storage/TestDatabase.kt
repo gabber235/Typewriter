@@ -35,13 +35,22 @@ internal suspend fun storedDatabase(
     emptiedAtOnce: Int = 500,
     clock: Clock = Clock.systemUTC(),
     body: suspend (StoredRepository) -> Unit,
+) = storedRows(publication, keptRefusals, emptiedAtOnce, clock) { _, store -> body(store) }
+
+/** As [storedDatabase], with the database itself for what only its rows can tell. */
+internal suspend fun storedRows(
+    publication: String? = "publication",
+    keptRefusals: Int = 10,
+    emptiedAtOnce: Int = 500,
+    clock: Clock = Clock.systemUTC(),
+    body: suspend (Surreal, StoredRepository) -> Unit,
 ) {
     Surreal().use { database ->
         database.openTestDatabase("stored")
         database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
         val store = StoredRepository(database, clock, keptRefusals, emptiedAtOnce)
         if (publication != null) store.publication(publication)
-        body(store)
+        body(database, store)
     }
 }
 

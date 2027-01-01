@@ -171,7 +171,8 @@ internal class StoredFieldReads(
 
 internal data class StoredProof(
     val executable: String?,
-    val direct: Map<StoredAddress, JsonElement?>,
+    /** What each row it read held then, as [mark] tells values apart. */
+    val direct: Map<StoredAddress, String?>,
     val membership: Map<StoredQuery, Set<StoredAddress>>,
     val fields: List<StoredFieldEvidence>,
     val answers: Map<StoredAddress, JsonElement?>,

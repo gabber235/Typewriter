@@ -1,13 +1,42 @@
+-- The parts of text that is too long for its row. A list of rows is read a thousand at a time, whatever limit was asked, and
+-- no answer of TiKV may be over 4 MB. Parts are never changed, and go once no row names them.
+DEFINE TABLE OVERWRITE stored_text SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE text ON stored_text TYPE string;
+DEFINE EVENT OVERWRITE stored_value_value ON stored_value WHEN $before.value != $after.value AND type::is_array($before.value) THEN {
+    DELETE $before.value;
+};
+DEFINE EVENT OVERWRITE stored_value_mentioned ON stored_value WHEN $before.mentioned != $after.mentioned AND type::is_array($before.mentioned) THEN {
+    DELETE $before.mentioned;
+};
+DEFINE EVENT OVERWRITE stored_invalidation_changes ON stored_invalidation WHEN $before.changes != $after.changes AND type::is_array($before.changes) THEN {
+    DELETE $before.changes;
+};
+DEFINE EVENT OVERWRITE stored_invalidation_subscribers ON stored_invalidation WHEN $before.subscribers != $after.subscribers AND type::is_array($before.subscribers) THEN {
+    DELETE $before.subscribers;
+};
+DEFINE EVENT OVERWRITE stored_invalidation_lifetimes ON stored_invalidation WHEN $before.lifetimes != $after.lifetimes AND type::is_array($before.lifetimes) THEN {
+    DELETE $before.lifetimes;
+};
+DEFINE EVENT OVERWRITE stored_work_before ON stored_work WHEN $before.before != $after.before AND type::is_array($before.before) THEN {
+    DELETE $before.before;
+};
+DEFINE EVENT OVERWRITE stored_work_after ON stored_work WHEN $before.after != $after.after AND type::is_array($before.after) THEN {
+    DELETE $before.after;
+};
+DEFINE EVENT OVERWRITE stored_dependency_evidence ON stored_dependency WHEN $before.evidence != $after.evidence AND type::is_array($before.evidence) THEN {
+    DELETE $before.evidence;
+};
+
 DEFINE TABLE OVERWRITE stored_value SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE address ON stored_value TYPE string;
 DEFINE FIELD OVERWRITE declaration ON stored_value TYPE string;
 DEFINE FIELD OVERWRITE path ON stored_value TYPE string;
 DEFINE FIELD OVERWRITE owners ON stored_value TYPE array<string>;
 DEFINE FIELD OVERWRITE bindings ON stored_value TYPE array<string>;
-DEFINE FIELD OVERWRITE value ON stored_value TYPE string;
+DEFINE FIELD OVERWRITE value ON stored_value TYPE string | array<record<stored_text>>;
 -- What finds this row when something its value points to ends, and what of the value goes then.
 DEFINE FIELD OVERWRITE mentions ON stored_value TYPE array<string>;
-DEFINE FIELD OVERWRITE mentioned ON stored_value TYPE option<string>;
+DEFINE FIELD OVERWRITE mentioned ON stored_value TYPE string | array<record<stored_text>>;
 -- The number of the change that wrote it.
 DEFINE FIELD OVERWRITE at ON stored_value TYPE int;
 -- An index over a list is used only when it names each item of it.
@@ -43,13 +72,12 @@ DEFINE TABLE OVERWRITE stored_invalidation SCHEMAFULL TYPE NORMAL PERMISSIONS NO
 DEFINE FIELD OVERWRITE sources ON stored_invalidation TYPE array<string>;
 DEFINE INDEX OVERWRITE stored_invalidation_sources ON stored_invalidation FIELDS sources.*;
 DEFINE FIELD OVERWRITE sequence ON stored_invalidation TYPE int;
-DEFINE FIELD OVERWRITE changes ON stored_invalidation TYPE string;
-DEFINE FIELD OVERWRITE before ON stored_invalidation TYPE string;
+DEFINE FIELD OVERWRITE changes ON stored_invalidation TYPE string | array<record<stored_text>>;
 DEFINE FIELD OVERWRITE population ON stored_invalidation TYPE array<string>;
-DEFINE FIELD OVERWRITE lifetimes ON stored_invalidation TYPE string;
+DEFINE FIELD OVERWRITE lifetimes ON stored_invalidation TYPE string | array<record<stored_text>>;
 DEFINE FIELD OVERWRITE cursor ON stored_invalidation TYPE option<string>;
 DEFINE FIELD OVERWRITE providers ON stored_invalidation TYPE array<string>;
-DEFINE FIELD OVERWRITE subscribers ON stored_invalidation TYPE string;
+DEFINE FIELD OVERWRITE subscribers ON stored_invalidation TYPE string | array<record<stored_text>>;
 DEFINE FIELD OVERWRITE led ON stored_invalidation TYPE string;
 DEFINE INDEX OVERWRITE stored_invalidation_order ON stored_invalidation FIELDS sequence;
 
@@ -61,8 +89,8 @@ DEFINE FIELD OVERWRITE owner_keys ON stored_work TYPE array<string>;
 DEFINE FIELD OVERWRITE earliest ON stored_work TYPE int;
 DEFINE FIELD OVERWRITE carried ON stored_work TYPE option<int>;
 DEFINE INDEX OVERWRITE stored_work_carried ON stored_work FIELDS carried;
-DEFINE FIELD OVERWRITE before ON stored_work TYPE string;
-DEFINE FIELD OVERWRITE after ON stored_work TYPE string;
+DEFINE FIELD OVERWRITE before ON stored_work TYPE string | array<record<stored_text>>;
+DEFINE FIELD OVERWRITE after ON stored_work TYPE string | array<record<stored_text>>;
 DEFINE FIELD OVERWRITE deadline ON stored_work TYPE option<string>;
 DEFINE FIELD OVERWRITE subscription ON stored_work TYPE option<string>;
 DEFINE FIELD OVERWRITE led ON stored_work TYPE string;
@@ -91,17 +119,10 @@ DEFINE FIELD OVERWRITE queries ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE declarations ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE publication ON stored_dependency TYPE string;
 DEFINE FIELD OVERWRITE executable ON stored_dependency TYPE option<string>;
-DEFINE FIELD OVERWRITE expected ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE direct_expected ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE direct_membership ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE fields ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE answers ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE membership ON stored_dependency TYPE string;
-DEFINE FIELD OVERWRITE lifetimes ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE evidence ON stored_dependency TYPE string | array<record<stored_text>>;
 DEFINE FIELD OVERWRITE absent_owners ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE observed_owner_keys ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE providers ON stored_dependency TYPE array<string>;
-DEFINE FIELD OVERWRITE provider_tokens ON stored_dependency TYPE string;
 DEFINE INDEX OVERWRITE stored_dependency_providers ON stored_dependency FIELDS providers.*;
 DEFINE INDEX OVERWRITE stored_dependency_observed_owners ON stored_dependency FIELDS observed_owner_keys.*;
 DEFINE INDEX OVERWRITE stored_dependency_exact ON stored_dependency FIELDS exact.*;

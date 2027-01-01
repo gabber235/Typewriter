@@ -48,8 +48,9 @@ internal class VariableEvents(
         event.subscribers.flatMap { (address, subscription) ->
             val owners = event.lifetimes.filterKeys(address.owners::contains)
             if (owners.size != address.owners.size) return@flatMap emptyList()
-            val before = mapOf(address to event.before[address]) + subscription.before
-            val after = mapOf(address to event.changes[address]) + subscription.after
+            val change = event.changes[address] as? StoredChange.Told
+            val before = mapOf(address to change?.before) + subscription.before
+            val after = mapOf(address to change?.after) + subscription.after
             subscription.entries.map { entry ->
                 StoredDependent(key(entry, event, address), owners, after = after, before = before, asksWhatEnded = true)
             }

@@ -174,6 +174,17 @@ All stored data is owned by the realm, also the values of a running step, and ev
 
 Stored data and `Due` are never put on NATS streams: they need transactions and exactly once delivery, which the realm owns.
 
+### How much a row takes
+
+Decided and built 2027-01-01, after the three reports of one server took 6 MB in the changes that wait, and the database refused to give them: SurrealDB takes no answer of TiKV over 4 MB, and reads up to a thousand rows in one answer, whatever limit it was asked for.
+
+- **A change names the row, not its value.** Whoever hears of it reads the row as it is by then, and a later change is one of its own. Only where someone acts on that very change does it keep what the row was and became: a variable an event follows, a declaration with a Kotlin handler, and which run of a server is on.
+- **What an answer was computed from** is kept as a hash of each value, since it only has to tell whether that changed.
+- **A stored value says each type once** and points to it by number. An item ID that only counts where the item is, as every list from code has, is left out and comes back when it is read. The types stay with the value, so an old row can still be read once a type changes.
+- **Long text stands beside its row** in parts, so a list of rows does not grow with what they hold. Only what finds a row is always in it: the names of what it points to, belongs to or was computed from.
+- **Background work that fails holds up nothing else.** Each kind of it runs on its own, and the log names the one that failed.
+- **Facts are said once.** A report holds what its rows have in common one time, such as the blocks that many tags share, and its facts give each row in full.
+
 ## Change operations
 
 Stored data changes through the operations below. Each one reads the value, works out the new one and sets it inside a transaction. The realm stores the result only when everything the transaction read is still the same, and otherwise evaluates it again on the fresh values. This also works when no engine is running.

@@ -22,11 +22,13 @@ internal class StoredMaintenance(
         require(pageSize > 0)
     }
 
-    suspend fun step(): Boolean {
-        currentCoroutineContext().ensureActive()
+    val steps: Map<StoredStep, suspend () -> Boolean> =
+        mapOf(StoredStep.Changes to ::invalidate, StoredStep.Scans to ::scan, StoredStep.Work to ::work)
+
+    suspend fun step(failed: StoredStepFailed = { _, failure -> throw failure }): Boolean = steps.runEach(failed)
+
+    private suspend fun work(): Boolean {
         var progressed = false
-        progressed = invalidate() || progressed
-        progressed = scan() || progressed
         val selected = (repository.work(pageSize) + repository.work(1, foreground = false)).distinctBy { it.key }
         for (work in selected) {
             currentCoroutineContext().ensureActive()

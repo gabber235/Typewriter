@@ -117,9 +117,11 @@ object Registries {
             CowSoundVariant.listed(CowSoundVariant::key),
             PigSoundVariant.listed(PigSoundVariant::key),
             WolfSoundVariant.listed(WolfSoundVariant::key),
-            ItemTag.described(ItemTag::key, RegistryReport::itemTags) { counted(it.items.size, "item") },
-            BlockTag.described(BlockTag::key, RegistryReport::blockTags) { counted(it.blocks.size, "block") },
-            EntityTypeTag.described(EntityTypeTag::key, RegistryReport::entityTypeTags) { counted(it.entityTypes.size, "entity type") },
+            ItemTag.described(ItemTag::key, { it.itemTags.facts(::ItemTagFacts) }) { counted(it.items.size, "item") },
+            BlockTag.described(BlockTag::key, { it.blockTags.facts(::BlockTagFacts) }) { counted(it.blocks.size, "block") },
+            EntityTypeTag.described(EntityTypeTag::key, { it.entityTypeTags.facts(::EntityTypeTagFacts) }) {
+                counted(it.entityTypes.size, "entity type")
+            },
             SoundEvent.listed(SoundEvent::key),
             Font.listed(Font::key),
             ItemModel.listed(ItemModel::key),
@@ -176,6 +178,9 @@ private inline fun <reified K : Any, reified F : Any> KeyKind<K>.described(
         describe = describe,
     )
 }
+
+private fun <T : Any, M : Any, F> Map<T, TagContents<T, M>>?.facts(facts: (Set<M>) -> F): Map<T, F>? =
+    this?.members()?.mapValues { (_, members) -> facts(members) }
 
 private fun counted(
     amount: Int,
