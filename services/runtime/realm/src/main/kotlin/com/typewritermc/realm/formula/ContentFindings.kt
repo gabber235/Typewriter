@@ -188,9 +188,7 @@ internal data class EntryFindings(
         // Display names come with the catalog, and only a new generation changes the catalog, which resets the graph.
         val name =
             reads.environment.view.catalog.displays
-                .publishedType(type)
-                ?.display
-                ?.name ?: "this entry"
+                .kindName(type) ?: "this entry"
         return ContentFinding(
             code = "no_engine_runs",
             message = "No engine runs $name: it ${needs.joinToString("; ")}.",

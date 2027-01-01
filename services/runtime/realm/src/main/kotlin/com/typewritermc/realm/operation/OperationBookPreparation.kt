@@ -312,7 +312,7 @@ internal class OperationBookPreparation(
     private fun told(entered: Collection<ResourceId>): String {
         fun names(resources: Collection<ResourceId>) =
             resources
-                .map(relations::nameOf)
+                .map(relations::toldNameOf)
                 .distinct()
                 .sorted()
                 .joinToString()

@@ -420,7 +420,7 @@ class _FieldFrame extends StatelessWidget {
             ? colors.danger
             : look.warning != null
             ? colors.warning
-            : null,
+            : look.mark,
         ring: keyboard && (standing || typing) ? colors.focusRing : null,
         fill: shape.fill,
         side: shape.side,

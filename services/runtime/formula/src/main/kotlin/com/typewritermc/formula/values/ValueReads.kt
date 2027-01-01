@@ -1,6 +1,8 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFunction
@@ -215,4 +217,10 @@ abstract class ResourceKey {
     abstract val resource: ResourceId
 
     final override fun hashCode(): Int = 31 * javaClass.name.hashCode() + resource.hashCode()
+}
+
+/** The name a creator gave [resource], or null when it is gone or has none. */
+fun ValueReads.givenName(resource: ResourceId): String? {
+    val stored = (value(ValueLocation.of(resource).field("name")) as? Availability.Available)?.value
+    return (stored as? DataValue.StringValueWrapper)?.value?.takeIf { it.isNotBlank() }
 }

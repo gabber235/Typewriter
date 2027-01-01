@@ -86,6 +86,58 @@ void main() {
     );
   });
 
+  testWidgets("a heading that never moves does not move the list below it", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Center(
+          child: SizedBox(
+            width: 200,
+            height: 300,
+            child: CustomScrollView(
+              controller: scroll,
+              slivers: [
+                const PinnedHeaderSliver(
+                  child: Column(
+                    children: [
+                      SizedBox(height: 200),
+                      SizedBox(
+                        height: 50,
+                        child: _Row(key: ValueKey(0), label: "0"),
+                      ),
+                    ],
+                  ),
+                ),
+                SliverFixedExtentList.builder(
+                  itemExtent: 50,
+                  itemCount: 30,
+                  itemBuilder: (context, index) =>
+                      _Row(key: ValueKey(index + 1), label: "${index + 1}"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    glideToMiddle(tester.element(row(0)));
+    await panel.settle();
+    expect(scroll.offset, 0);
+
+    glideToMiddle(
+      tester.element(find.byKey(const ValueKey(4), skipOffstage: false)),
+    );
+    await panel.settle();
+    expect(
+      scroll.offset,
+      greaterThan(0),
+      reason: "what does move still glides",
+    );
+  });
+
   testWidgets("a click does not move the list under the pointer", (
     tester,
   ) async {

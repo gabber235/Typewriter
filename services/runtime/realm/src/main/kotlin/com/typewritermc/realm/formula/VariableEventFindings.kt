@@ -15,17 +15,18 @@ import com.typewritermc.formula.check.Written
 import com.typewritermc.formula.check.written
 import com.typewritermc.formula.execution.StartingFields
 import com.typewritermc.formula.graph.GraphKey
+import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
-import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.givenName
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.linksAtEnd
-import com.typewritermc.types.toResourceId
+import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.TraversalDirection
@@ -140,8 +141,14 @@ context(reads: RealmReads)
 internal fun isForPlayer(resource: ResourceId): Boolean =
     keysOf(resource).orEmpty().any { it.name == PROTAGONIST_SLOT && it.type == PLAYER }
 
+/** What a message calls [resource]: the name a creator gave it, or else what kind it is, as its card says. */
+@OptIn(UntrackedEnvironment::class)
 context(reads: RealmReads)
-internal fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
+internal fun nameOf(resource: ResourceId): String =
+    valuesOf(reads).givenName(resource)
+        // Kinds come with the catalog, and only a new generation changes the catalog, which resets the graph.
+        ?: tracked().configuredType(resource)?.let(reads.environment.view.catalog.displays::kindName)
+        ?: resource.value
 
 internal fun ValuePath.on(resource: ResourceId) = ValueLocation(resource = resource, path = this)
 

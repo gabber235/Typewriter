@@ -56,5 +56,13 @@ abstract class PortablePresentationDiagnostic
     @Default({}) Map<String, String> details,
     skir.DiagnosticId? id,
     skir.RuleOrigin? origin,
+
+    /// What a creator calls the field it is about. Null for a whole resource.
+    String? field,
   }) = _PortablePresentationDiagnostic;
+  const PortablePresentationDiagnostic._();
+
+  /// What it says anywhere but at its field, where the [message] alone would
+  /// not tell what is wrong.
+  String get toldAway => field == null ? message : "$field: $message";
 }

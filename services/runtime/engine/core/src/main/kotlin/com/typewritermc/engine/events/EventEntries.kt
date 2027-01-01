@@ -68,9 +68,11 @@ suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
 suspend fun <E : CancelableEvent> E.rule(entry: Candidate<CancelableEventEntry<E>>): Verdict =
     when {
         !entry.condition() -> pass()
-        entry.cancel() -> deny(EventReason(code = "cancelled", message = "${entry.name()} cancels this.")) { entry.fire(produced()) }
+        entry.cancel() -> deny(EventReason(code = "cancelled", message = "${entry.called()} cancels this.")) { entry.fire(produced()) }
         else -> pass { entry.fire(produced()) }
     }
+
+private fun Candidate<*>.called(): String = entry.name.ifBlank { "An entry without a name" }
 
 /** What an entry about events of [type] produces: the event, on every link it goes on through. */
 internal fun <E : Event> eventOutput(type: KClass<E>): Output<E> = Output(EVENT, type.ruleType())

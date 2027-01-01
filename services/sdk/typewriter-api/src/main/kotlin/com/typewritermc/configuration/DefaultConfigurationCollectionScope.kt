@@ -155,12 +155,12 @@ internal class RuntimeConfigurationBinding(
     fun helper(
         operation: ConfigurationRuleHelper,
         arguments: List<Any?>,
-        message: String = helperMessage(operation),
     ) {
         if (operation == ConfigurationRuleHelper.REGEX) {
             require(arguments.singleOrNull() is String) { "A regular expression rule requires one text pattern." }
         }
-        PendingRule(operation.predicate(representation, arguments) { constant(it, expected, constants) }).error(message)
+        PendingRule(operation.predicate(representation, arguments) { constant(it, expected, constants) })
+            .error(helperMessage(operation, representation, arguments))
     }
 
     fun <Expressions> uniqueBy(callback: Expressions.() -> Expr<*, MissingPolicy>) {
@@ -169,7 +169,7 @@ internal class RuntimeConfigurationBinding(
             VALUE_EXPRESSION.typed<List<Any?>>().uniqueBy {
                 checkedGeneratedScope<Expressions>(factory.scope, factory.create(this)).callback().typed<Any?>()
             }
-        PendingRule(predicate).error("Collection values must have unique keys")
+        PendingRule(predicate).error("Must not have two items with the same key")
     }
 
     fun <Scope> nested(
@@ -412,25 +412,69 @@ private fun constant(
         },
     )
 
-internal fun helperMessage(name: ConfigurationRuleHelper): String =
-    when (name) {
-        ConfigurationRuleHelper.NON_EMPTY -> "Value must not be empty"
-        ConfigurationRuleHelper.NON_BLANK -> "Text must not be blank"
-        ConfigurationRuleHelper.MINIMUM_LENGTH -> "Value is shorter than allowed"
-        ConfigurationRuleHelper.MAXIMUM_LENGTH -> "Value is longer than allowed"
-        ConfigurationRuleHelper.LENGTH_BETWEEN -> "Value length is outside the allowed range"
-        ConfigurationRuleHelper.SINGLE_LINE -> "Text must be on one line"
-        ConfigurationRuleHelper.REGEX -> "Text does not match the required pattern"
-        ConfigurationRuleHelper.STARTS_WITH -> "Text does not start with the required prefix"
-        ConfigurationRuleHelper.ENDS_WITH -> "Text does not end with the required suffix"
-        ConfigurationRuleHelper.MINIMUM -> "Value is below its minimum"
-        ConfigurationRuleHelper.MAXIMUM -> "Value is above its maximum"
-        ConfigurationRuleHelper.BETWEEN -> "Value is outside the allowed range"
-        ConfigurationRuleHelper.POSITIVE -> "Value must be positive"
-        ConfigurationRuleHelper.NON_NEGATIVE -> "Value must not be negative"
-        ConfigurationRuleHelper.UNIQUE -> "Collection values must be unique"
-        ConfigurationRuleHelper.NOT_NULL -> "Value is required"
-        else -> "Value does not satisfy $name"
+/**
+ * What a creator reads about a value that breaks the rule [name] makes of [arguments], with its limits. It has no name for
+ * the value: below its field nothing else can be meant, and elsewhere the panel puts the name of the field before it.
+ */
+internal fun helperMessage(
+    name: ConfigurationRuleHelper,
+    representation: RepresentationKind,
+    arguments: List<Any?>,
+): String {
+    fun limit(index: Int): String = arguments[index].inWords()
+
+    fun count(
+        index: Int,
+        one: String,
+    ): String = if (arguments[index] == 1) "1 $one" else "${limit(index)} ${one}s"
+
+    val letter = if (representation == RepresentationKind.BYTES) "byte" else "character"
+    val reached = arguments.getOrNull(1) as? Boolean ?: true
+    return when (name) {
+        ConfigurationRuleHelper.NON_EMPTY -> "Must not be empty"
+        ConfigurationRuleHelper.NON_BLANK -> "Must not be blank"
+        ConfigurationRuleHelper.MINIMUM_LENGTH -> "Must be at least ${count(0, letter)} long"
+        ConfigurationRuleHelper.MAXIMUM_LENGTH -> "Must be at most ${count(0, letter)} long"
+        ConfigurationRuleHelper.LENGTH_BETWEEN -> "Must be ${limit(0)} to ${count(1, letter)} long"
+        ConfigurationRuleHelper.MINIMUM_LINES -> "Must be at least ${count(0, "line")} long"
+        ConfigurationRuleHelper.MAXIMUM_LINES -> "Must be at most ${count(0, "line")} long"
+        ConfigurationRuleHelper.SINGLE_LINE -> "Must be on one line"
+        ConfigurationRuleHelper.REGEX -> "Must match the pattern ${limit(0)}"
+        ConfigurationRuleHelper.STARTS_WITH -> "Must start with \"${limit(0)}\""
+        ConfigurationRuleHelper.ENDS_WITH -> "Must end with \"${limit(0)}\""
+        ConfigurationRuleHelper.MINIMUM -> "Must be ${if (reached) "at least" else "more than"} ${limit(0)}"
+        ConfigurationRuleHelper.MAXIMUM -> "Must be ${if (reached) "at most" else "less than"} ${limit(0)}"
+        ConfigurationRuleHelper.BETWEEN -> "Must be from ${limit(0)} to ${limit(1)}"
+        ConfigurationRuleHelper.POSITIVE -> "Must be more than 0"
+        ConfigurationRuleHelper.NON_NEGATIVE -> "Must not be negative"
+        ConfigurationRuleHelper.MULTIPLE_OF -> "Must be a multiple of ${limit(0)}"
+        ConfigurationRuleHelper.MAXIMUM_SCALE -> "Must have at most ${count(0, "decimal")}"
+        ConfigurationRuleHelper.MINIMUM_ITEMS -> "Must have at least ${count(0, "item")}"
+        ConfigurationRuleHelper.MAXIMUM_ITEMS -> "Must have at most ${count(0, "item")}"
+        ConfigurationRuleHelper.ITEMS_BETWEEN -> "Must have ${limit(0)} to ${count(1, "item")}"
+        ConfigurationRuleHelper.UNIQUE -> "Must not have the same item twice"
+        ConfigurationRuleHelper.NOT_NULL -> "Must be filled in"
+        ConfigurationRuleHelper.NOT_BEFORE -> "Must not be before ${limit(0)}"
+        ConfigurationRuleHelper.NOT_AFTER -> "Must not be after ${limit(0)}"
+        ConfigurationRuleHelper.ONE_OF -> oneOfMessage(arguments)
+        ConfigurationRuleHelper.OPAQUE -> "Must not be see through"
+    }
+}
+
+/** Names the choices when each is something a creator can type. What another value is called, only its own type knows. */
+private fun oneOfMessage(choices: List<Any?>): String =
+    if (choices.all { it is String || it is kotlin.Number }) {
+        "Must be one of these: ${choices.joinToString { it.inWords() }}"
+    } else {
+        "Must be one of the offered choices"
+    }
+
+/** A limit as a creator would write it: a whole number has no decimals, whatever its type. */
+private fun Any?.inWords(): String =
+    when (this) {
+        is Float, is Double -> toString().toBigDecimalOrNull()?.inWords() ?: toString()
+        is BigDecimal -> stripTrailingZeros().toPlainString()
+        else -> toString()
     }
 
 private val VALUE_EXPRESSION = inputExpression<Any?, MissingPolicy>(ExpressionBindingId(value = "configured_value"))

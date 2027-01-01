@@ -182,6 +182,7 @@ private enum class Waits(
     val stall: String = "shut",
     val welcome: Boolean = true,
     val beside: String = "others",
+    val event: String = "finished",
 ) {
     NOT(null),
     READY("ready"),
@@ -196,6 +197,7 @@ private enum class Waits(
     OPEN("ready", ONCE_OPEN, stall = "open", welcome = false),
     KEPT_SHUT("ready", ONCE_KEPT_OPEN),
     KEPT_OPEN("ready", ONCE_KEPT_OPEN, stall = "open"),
+    NAMELESS("delivered", event = ""),
 }
 
 private const val ONCE_OPEN = "if (stall.name == \"open\") value else value + 1.hours"
@@ -264,7 +266,7 @@ private fun smithy(
                     named["finished"] =
                         elements
                             .deadlineEventEntry<Protagonist, Instant>("finished", ProtagonistDefinition.id.use(), moment) {
-                                this.name("finished")
+                                this.name(waits.event)
                                 variable = variables.getValue(waits.variable)
                                 deadline(Var.Computed(Formula(waits.deadline)))
                                 changes(Var.Computed(Formula("count += 1")))
@@ -323,6 +325,8 @@ val DeadlineReviewTest by testSuite {
             save(Waits.MOVED)
             blocker().run { primary to this.message } shouldBe
                 (ValueLocation(resource = event, path = DeadlineSubscriberFields.variable.path) to message)
+            save(Waits.NAMELESS)
+            blocker().message shouldBe message.replace("finished", "Deadline Event")
             save(Waits.NOT)
             blocker().message shouldBe message
 

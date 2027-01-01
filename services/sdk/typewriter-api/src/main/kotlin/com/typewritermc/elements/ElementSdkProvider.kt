@@ -19,12 +19,6 @@ object ElementSdkProvider : Authoring {
         ElementDefinition.rules {
             name { singleLine() }
         }
-
-    /** Formulas name an entry, so it has a name. */
-    val entryRules =
-        EntryDefinition.rules {
-            name { nonEmpty() }
-        }
 }
 
 /** Every element names itself; accent and icon stay those of its element type. */
@@ -37,6 +31,19 @@ object ElementInspectorPresentation : Authoring {
         ElementDefinition.presentation {
             name {
                 label("Name")
+                textInput { onComplete { value.trim() } }
+            }
+            remainingFields()
+        }
+}
+
+/** An entry needs no name of its own. One that is only ever used by name asks for it in its own rules. */
+object EntryInspectorPresentation : Authoring {
+    val entryView =
+        EntryDefinition.presentation {
+            name {
+                label("Name")
+                description(literal("With a name, formulas can use it."))
                 textInput { onComplete { value.trim() } }
             }
             remainingFields()

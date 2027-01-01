@@ -175,6 +175,7 @@ class PortableControlDiagnostics extends InheritedWidget {
       onValidationChanged != old.onValidationChanged;
 }
 
+/// What is wrong with the field right above, so no message repeats its name.
 class PortableDiagnosticMessages extends StatelessWidget {
   const PortableDiagnosticMessages({required this.diagnostics, super.key});
   final List<PortablePresentationDiagnostic> diagnostics;
@@ -189,7 +190,10 @@ class PortableDiagnosticMessages extends StatelessWidget {
               padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
-                label: problemWords(diagnostics),
+                label: diagnostics
+                    .map((it) => it.message.withoutCodeMarks)
+                    .toSet()
+                    .join("\n"),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

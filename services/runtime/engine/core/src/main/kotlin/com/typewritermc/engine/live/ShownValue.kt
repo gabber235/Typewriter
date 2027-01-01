@@ -151,7 +151,7 @@ private data class ShownOfEntries(
         return try {
             shown(player, player.fieldsOf(seen.id))
         } catch (failure: FormulaReadException) {
-            failed(player, seen.entry.name, failure.reason, failure)
+            failed(player, seen.entry.name.ifBlank { seen.id.resource.value }, failure.reason, failure)
         }
     }
 
