@@ -2,13 +2,6 @@
 # what it measured; a pull request that touches it is refused. `cargo xtask why <test>` explains a line.
 
 [[kotlin]]
-unit = ":basic-extension com.typewritermc.extensions.basic.entries.sequence.actions.SimpleMessageActionEntryTest"
-millis = 8491
-rule = "breadth"
-why = "ran 50 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":basic-extension com.typewritermc.extensions.basic.events.TickScheduleTest"
 millis = 100
 rule = "breadth"
@@ -20,13 +13,6 @@ unit = ":basic-extension com.typewritermc.extensions.basic.fields.FieldAuthoring
 millis = 129
 rule = "breadth"
 why = "ran 359 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":basic-extension com.typewritermc.extensions.basic.time.RecurrenceTest"
-millis = 1730
-rule = "breadth"
-why = "ran 21 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -45,38 +31,24 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":basic-extension com.typewritermc.extensions.basic.time.TimeTextFormulasTest"
-millis = 100
+millis = 147
 rule = "breadth"
 why = "ran 27 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":engine-core com.typewritermc.engine.audiences.AudienceMembershipTest"
-millis = 1004
-rule = "breadth"
-why = "ran 94 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":engine-core com.typewritermc.engine.delivery.DeliveryTest"
-millis = 11964
-rule = "breadth"
-why = "ran 110 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":engine-core com.typewritermc.engine.delivery.StepCodecTest"
-millis = 100
+millis = 140
 rule = "breadth"
 why = "ran 50 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":engine-core com.typewritermc.engine.delivery.StepsElsewhereTest"
-millis = 5203
+unit = ":engine-core com.typewritermc.engine.events.ChainWhilePublishingTest"
+millis = 3146
 rule = "breadth"
-why = "ran 99 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 108 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.events.ChainsTest"
@@ -156,6 +128,13 @@ why = "ran 58 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":engine-core com.typewritermc.engine.live.LiveOwnersTest"
+millis = 915
+rule = "breadth"
+why = "ran 37 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":engine-core com.typewritermc.engine.live.LiveWritersTest"
 millis = 887
 rule = "breadth"
@@ -171,7 +150,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.overrides.OverrideTellingTest"
-millis = 1294
+millis = 1559
 rule = "breadth"
 why = "ran 298 lines no other unit here ran"
 since = "2026-12-31"
@@ -213,14 +192,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.runtime.EngineDeploymentTest"
-millis = 259
+millis = 474
 rule = "breadth"
 why = "ran 1571 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.runtime.EngineWiringTest"
-millis = 437
+millis = 617
 rule = "breadth"
 why = "ran 16 lines no other unit here ran"
 since = "2026-12-31"
@@ -248,7 +227,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.session.SessionKeeperTest"
-millis = 200
+millis = 304
 rule = "breadth"
 why = "ran 99 lines no other unit here ran"
 since = "2026-12-31"
@@ -273,6 +252,13 @@ millis = 1186
 rule = "breadth"
 why = "ran 341 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":engine-core com.typewritermc.engine.stored.HeardTest"
+millis = 100
+rule = "breadth"
+why = "ran 22 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.stored.KeptReportsTest"
@@ -308,6 +294,13 @@ millis = 100
 rule = "breadth"
 why = "ran 87 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":engine-core com.typewritermc.engine.stored.StoredSourceSubjectsTest"
+millis = 100
+rule = "breadth"
+why = "ran 58 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":engine-core com.typewritermc.engine.stored.StoredTrackingTest"
@@ -423,14 +416,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-minecraft com.typewritermc.engine.minecraft.space.FacingTest"
-millis = 100
+millis = 202
 rule = "breadth"
 why = "ran 35 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-minecraft com.typewritermc.engine.minecraft.space.TransformTest"
-millis = 100
+millis = 136
 rule = "breadth"
 why = "ran 192 lines no other unit here ran"
 since = "2026-12-31"
@@ -465,23 +458,16 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-panel com.typewritermc.engine.panel.EvidenceGatewayTest"
-millis = 2908
+millis = 3529
 rule = "breadth"
 why = "ran 539 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-panel com.typewritermc.engine.panel.PresenceSessionsTest"
-millis = 100
+millis = 236
 rule = "breadth"
 why = "ran 126 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":engine-paper com.typewritermc.engine.paper.PaperClicksTest"
-millis = 571
-rule = "breadth"
-why = "ran 6 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -556,7 +542,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-paper com.typewritermc.engine.paper.item.GameComponentsTest"
-millis = 119
+millis = 185
 rule = "breadth"
 why = "ran 349 lines no other unit here ran"
 since = "2026-12-31"
@@ -591,7 +577,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":engine-paper com.typewritermc.engine.paper.item.WrittenOutTest"
-millis = 100
+millis = 152
 rule = "breadth"
 why = "ran 27 lines no other unit here ran"
 since = "2026-12-31"
@@ -639,6 +625,20 @@ why = "ran 34 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":formula com.typewritermc.formula.check.ChainDropsTest"
+millis = 264
+rule = "breadth"
+why = "ran 42 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.check.EngineOriginsTest"
+millis = 790
+rule = "breadth"
+why = "ran 13 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":formula com.typewritermc.formula.check.FormulaCheckerTest"
 millis = 2540
 rule = "breadth"
@@ -653,6 +653,13 @@ why = "ran 452 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":formula com.typewritermc.formula.check.FormulaOutputsTest"
+millis = 323
+rule = "breadth"
+why = "ran 13 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":formula com.typewritermc.formula.check.FormulaPartsTest"
 millis = 100
 rule = "breadth"
@@ -661,10 +668,17 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":formula com.typewritermc.formula.check.KeyedReadsTest"
-millis = 100
+millis = 154
 rule = "breadth"
 why = "ran 627 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.check.OverloadSelectionTest"
+millis = 298
+rule = "breadth"
+why = "ran 13 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":formula com.typewritermc.formula.check.RowsTest"
@@ -674,11 +688,25 @@ why = "ran 73 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":formula com.typewritermc.formula.check.ThingsTest"
+millis = 281
+rule = "breadth"
+why = "ran 53 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":formula com.typewritermc.formula.check.UsesTest"
 millis = 100
 rule = "breadth"
 why = "ran 53 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.check.WrittenValuesTest"
+millis = 133
+rule = "breadth"
+why = "ran 133 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":formula com.typewritermc.formula.eval.CalendarFormulaTest"
@@ -688,6 +716,13 @@ why = "ran 107 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":formula com.typewritermc.formula.eval.ChangeFormulaTest"
+millis = 612
+rule = "breadth"
+why = "ran 22 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":formula com.typewritermc.formula.eval.NativeBindingRegistryTest"
 millis = 354
 rule = "breadth"
@@ -695,17 +730,24 @@ why = "ran 111 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":formula com.typewritermc.formula.eval.RandomFormulaTest"
+millis = 1150
+rule = "breadth"
+why = "ran 22 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.eval.TimeFormulaTest"
+millis = 198
+rule = "breadth"
+why = "ran 111 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":formula com.typewritermc.formula.graph.DemandTest"
 millis = 499
 rule = "breadth"
 why = "ran 94 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":formula com.typewritermc.formula.graph.IndexTableTest"
-millis = 1683
-rule = "breadth"
-why = "ran 49 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -716,11 +758,25 @@ why = "ran 9 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":formula com.typewritermc.formula.syntax.ParserTest"
+unit = ":formula com.typewritermc.formula.graph.WatchTest"
 millis = 100
+rule = "breadth"
+why = "ran 24 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.syntax.ParserTest"
+millis = 133
 rule = "breadth"
 why = "ran 464 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.syntax.SyntaxConformanceTest"
+millis = 350
+rule = "breadth"
+why = "ran 55 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":formula com.typewritermc.formula.values.ComputedPartsTest"
@@ -728,6 +784,13 @@ millis = 634
 rule = "breadth"
 why = "ran 49 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":formula com.typewritermc.formula.values.ConfigurationSourcesTest"
+millis = 597
+rule = "breadth"
+why = "ran 119 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":formula com.typewritermc.formula.values.ValueQueriesTest"
@@ -738,14 +801,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":imprint:imprint-gradle-plugin com.typewritermc.imprint.gradle.ManifestContentPipelineTest"
-millis = 100
+millis = 124
 rule = "breadth"
 why = "ran 70 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":imprint:imprint-model com.typewritermc.imprint.ArtifactModelTest"
-millis = 438
+millis = 644
 rule = "breadth"
 why = "ran 49 lines no other unit here ran"
 since = "2026-12-31"
@@ -773,7 +836,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":loader-core com.typewritermc.loader.HostRolloutParticipantTest"
-millis = 541
+millis = 872
 rule = "breadth"
 why = "ran 558 lines no other unit here ran"
 since = "2026-12-31"
@@ -794,7 +857,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":loader-core com.typewritermc.loader.artifact.PublicationBlobRetentionTest"
-millis = 107
+millis = 290
 rule = "breadth"
 why = "ran 103 lines no other unit here ran"
 since = "2026-12-31"
@@ -836,7 +899,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":loader-core com.typewritermc.loader.rollout.BackendArtifactHostAssignmentSourceTest"
-millis = 145
+millis = 178
 rule = "breadth"
 why = "ran 13 lines no other unit here ran"
 since = "2026-12-31"
@@ -962,7 +1025,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":messaging com.typewritermc.services.libs.communicator.CoreFoundationsTest"
-millis = 100
+millis = 150
 rule = "breadth"
 why = "ran 16 lines no other unit here ran"
 since = "2026-12-31"
@@ -975,8 +1038,15 @@ why = "ran 361 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":messaging com.typewritermc.services.libs.communicator.kv.LeaseFollowTest"
+millis = 102
+rule = "breadth"
+why = "ran 20 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":messaging com.typewritermc.services.libs.communicator.kv.LeasesTest"
-millis = 962
+millis = 1165
 rule = "breadth"
 why = "ran 22 lines no other unit here ran"
 since = "2026-12-31"
@@ -1011,14 +1081,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest com.typewritermc.playtest.AwayTest"
-millis = 559
+millis = 757
 rule = "breadth"
 why = "ran 29 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest com.typewritermc.playtest.ContentLeftLiveTest"
-millis = 531
+millis = 764
 rule = "breadth"
 why = "ran 185 lines no other unit here ran"
 since = "2026-12-31"
@@ -1032,7 +1102,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest com.typewritermc.playtest.FactsTest"
-millis = 100
+millis = 127
 rule = "breadth"
 why = "ran 76 lines no other unit here ran"
 since = "2026-12-31"
@@ -1060,7 +1130,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest com.typewritermc.playtest.WindowTest"
-millis = 260
+millis = 324
 rule = "breadth"
 why = "ran 51 lines no other unit here ran"
 since = "2026-12-31"
@@ -1074,7 +1144,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest-launch com.typewritermc.playtest.launch.PoolProcessTest"
-millis = 698
+millis = 888
 rule = "breadth"
 why = "ran 31 lines no other unit here ran"
 since = "2026-12-31"
@@ -1102,7 +1172,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest-pool com.typewritermc.playtest.pool.AwayTest"
-millis = 366
+millis = 447
 rule = "breadth"
 why = "ran 12 lines no other unit here ran"
 since = "2026-12-31"
@@ -1130,14 +1200,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest-pool com.typewritermc.playtest.pool.PaperAdditionsTest"
-millis = 144
+millis = 181
 rule = "breadth"
 why = "ran 36 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest-pool com.typewritermc.playtest.pool.PaperLifeTest"
-millis = 611
+millis = 742
 rule = "breadth"
 why = "ran 57 lines no other unit here ran"
 since = "2026-12-31"
@@ -1186,16 +1256,9 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":playtest-pool com.typewritermc.playtest.pool.RunRecordsTest"
-millis = 169
+millis = 274
 rule = "breadth"
 why = "ran 75 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":playtest-wire com.typewritermc.playtest.wire.WireTest"
-millis = 1237
-rule = "breadth"
-why = "ran 11 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -1203,13 +1266,6 @@ unit = ":realm com.typewritermc.realm.RealmCatalogReportingTest"
 millis = 142
 rule = "breadth"
 why = "ran 15 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.RealmConfigurationTest"
-millis = 299
-rule = "breadth"
-why = "ran 11 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -1221,7 +1277,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.RealmInvariantsTest"
-millis = 23279
+millis = 32572
 rule = "core"
 why = "No edit leaves a broken realm."
 since = "2026-12-31"
@@ -1234,18 +1290,39 @@ why = "ran 27 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.RealmSettingsTest"
+millis = 100
+rule = "breadth"
+why = "ran 74 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.authoring.CapturedAuthoringReadsTest"
-millis = 456
+millis = 859
 rule = "breadth"
 why = "ran 53 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.authoring.RealmGraphReadsTest"
+millis = 2281
+rule = "breadth"
+why = "ran 321 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.authoring.RealmGraphTelemetryTest"
-millis = 591
+millis = 738
 rule = "breadth"
 why = "ran 518 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.checking.PortablePatternConformanceTest"
+millis = 379
+rule = "breadth"
+why = "ran 27 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.checking.RealmCheckInputsTest"
@@ -1255,43 +1332,29 @@ why = "ran 121 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.checking.RealmCheckRuntimeTest"
-millis = 2258
-rule = "breadth"
-why = "ran 70 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.checking.ServerFindingsTest"
-millis = 2476
+millis = 4760
 rule = "breadth"
 why = "ran 52 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.collection.CollectionReadTest"
-millis = 666
-rule = "breadth"
-why = "ran 13 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.edit.AliasedTypesTest"
-millis = 2513
-rule = "breadth"
-why = "ran 72 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.CloneAndMoveTest"
-millis = 125
+millis = 188
 rule = "breadth"
 why = "ran 355 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.edit.CollectionEditTest"
+millis = 202
+rule = "breadth"
+why = "ran 28 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.ContentReferencesTest"
-millis = 2702
+millis = 3688
 rule = "breadth"
 why = "ran 9 lines no other unit here ran"
 since = "2026-12-31"
@@ -1304,53 +1367,53 @@ why = "ran 97 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.edit.InputFixesTest"
+millis = 4355
+rule = "breadth"
+why = "ran 288 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.LinkAuthorizationTest"
-millis = 100
+millis = 137
 rule = "breadth"
 why = "ran 26 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.edit.ManagedConfigurationTest"
-millis = 585
+unit = ":realm com.typewritermc.realm.edit.PanelCreationCommitTest"
+millis = 195
 rule = "breadth"
-why = "ran 5 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.edit.OwnershipRulesTest"
-millis = 327
-rule = "breadth"
-why = "ran 18 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.edit.PreparedOperationLinksTest"
-millis = 815
-rule = "breadth"
-why = "ran 47 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 129 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.RealmAuthoringOwnerTest"
-millis = 523
+millis = 1151
 rule = "breadth"
 why = "ran 28 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.RelationDeletionTest"
-millis = 100
+millis = 232
 rule = "breadth"
 why = "ran 15 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.edit.ServerKnowledgeFollowerTest"
-millis = 2055
+unit = ":realm com.typewritermc.realm.edit.RelationSynchronizationTest"
+millis = 590
 rule = "breadth"
-why = "ran 38 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 141 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.edit.SparseRecordEditTest"
+millis = 100
+rule = "breadth"
+why = "ran 25 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.edit.UndoCommitTest"
@@ -1360,11 +1423,11 @@ why = "ran 235 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.formula.CalendarEventFindingsTest"
-millis = 405
+unit = ":realm com.typewritermc.realm.edit.UndoReliedContentTest"
+millis = 3673
 rule = "breadth"
-why = "ran 15 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 71 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.formula.ComputedPartsRealmTest"
@@ -1375,24 +1438,17 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.formula.DroppedThingsTest"
-millis = 525
+millis = 1059
 rule = "breadth"
 why = "ran 955 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.formula.HoldsFindingsTest"
-millis = 1243
+unit = ":realm com.typewritermc.realm.formula.FormulaDemoTest"
+millis = 813
 rule = "breadth"
-why = "ran 36 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.formula.KeptLetsTest"
-millis = 1295
-rule = "breadth"
-why = "ran 22 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 330 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.formula.LinkPlacePropertyTest"
@@ -1402,46 +1458,39 @@ why = "ran 8 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.formula.PointIntentsTest"
-millis = 2875
+unit = ":realm com.typewritermc.realm.formula.LiveSelfReadsTest"
+millis = 2325
 rule = "breadth"
-why = "ran 45 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 74 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.formula.RequirementFindingsTest"
-millis = 3359
+millis = 4541
 rule = "breadth"
 why = "ran 84 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.formula.RolledOnceTest"
-millis = 1336
-rule = "breadth"
-why = "ran 8 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.formula.UseFindingsTest"
-millis = 3394
-rule = "breadth"
-why = "ran 38 lines no other unit here ran"
-since = "2026-12-31"
+millis = 5966
+rule = "earned"
+why = "proves the fix in #744"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.operation.BookFromSelectionTest"
-millis = 2198
+millis = 2740
 rule = "breadth"
 why = "ran 761 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.operation.ConfigurationInspectorTest"
-millis = 1076
+unit = ":realm com.typewritermc.realm.operation.ConfigurationPreparationTest"
+millis = 4581
 rule = "breadth"
-why = "ran 389 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 159 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.operation.GraphGroupPlacementTest"
@@ -1452,24 +1501,17 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.operation.PreparationCoordinatorTestSuite"
-millis = 1363
+millis = 2036
 rule = "breadth"
 why = "ran 193 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.operation.TypeArgumentOperationsTest"
-millis = 221
+unit = ":realm com.typewritermc.realm.operation.ResourceOperationRuntimeTest"
+millis = 874
 rule = "breadth"
-why = "ran 324 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.publication.AnnotationTest"
-millis = 1416
-rule = "breadth"
-why = "ran 51 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 461 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.publication.CompiledArtifactProducerRegistryTest"
@@ -1477,6 +1519,20 @@ millis = 100
 rule = "breadth"
 why = "ran 11 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.publication.CompiledRootStatusesTest"
+millis = 100
+rule = "breadth"
+why = "ran 22 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.publication.ConfigurationPublicationTest"
+millis = 1335
+rule = "breadth"
+why = "ran 24 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.publication.OwnershipClosureCompilerTest"
@@ -1507,46 +1563,53 @@ why = "ran 7 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.AmongReadRoutesTest"
-millis = 1539
+unit = ":realm com.typewritermc.realm.publication.RegisteredCompiledContentRepositoryTest"
+millis = 1394
 rule = "breadth"
-why = "ran 224 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 48 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.routes.AuthoringRoutesTest"
+millis = 1415
+rule = "breadth"
+why = "ran 40 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.CollectionReadRoutesTest"
-millis = 596
+millis = 838
 rule = "breadth"
 why = "ran 6 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.EditorUpdatePublisherTest"
-millis = 452
+unit = ":realm com.typewritermc.realm.routes.ContentTypeRoutesTest"
+millis = 2782
 rule = "breadth"
-why = "ran 81 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 251 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.FilterReadRoutesTest"
-millis = 882
+unit = ":realm com.typewritermc.realm.routes.EditorCatalogRoutesTest"
+millis = 100
 rule = "breadth"
-why = "ran 23 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.FormulaRoutesTest"
-millis = 4725
-rule = "breadth"
-why = "ran 705 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 61 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.LinkTargetReadRoutesTest"
-millis = 251
+millis = 357
 rule = "breadth"
 why = "ran 407 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.routes.ProjectedCollectionReadRoutesTest"
+millis = 310
+rule = "breadth"
+why = "ran 54 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.PublicationRoutesTest"
@@ -1556,53 +1619,53 @@ why = "ran 226 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.RealmCatalogInvalidationProcessTest"
-millis = 100
-rule = "breadth"
-why = "ran 59 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.RealmPresentationSearchDeliveryTest"
-millis = 511
-rule = "breadth"
-why = "ran 47 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.RealmPresentationSearchDenialTest"
-millis = 100
-rule = "core"
-why = "An outsider reads nothing."
-since = "2026-12-31"
+millis = 1575
+rule = "breadth"
+why = "ran 163 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.RealmPresentationSearchLifetimeTest"
-millis = 1868
+millis = 2439
 rule = "breadth"
 why = "ran 50 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.RealmPresentationSearchRoutesTest"
-millis = 100
+millis = 233
 rule = "breadth"
 why = "ran 34 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.routes.RetainedRealmEditorCatalogSourceTest"
-millis = 100
+unit = ":realm com.typewritermc.realm.routes.ReportedReadRoutesTest"
+millis = 612
 rule = "breadth"
-why = "ran 13 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 234 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.routes.ResourceOperationRoutesTest"
+millis = 6691
+rule = "breadth"
+why = "ran 168 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.RoutedFieldEditTest"
-millis = 2405
+millis = 3183
 rule = "breadth"
 why = "ran 91 lines no other unit here ran"
 since = "2026-12-31"
+
+[[kotlin]]
+unit = ":realm com.typewritermc.realm.routes.SavedSearchRoutesTest"
+millis = 1043
+rule = "breadth"
+why = "ran 164 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":realm com.typewritermc.realm.routes.StoredRoutesTest"
@@ -1612,17 +1675,17 @@ why = "ran 331 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.storage.DatabaseProviderTest"
+millis = 644
+rule = "breadth"
+why = "ran 16 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.storage.DeadlinesTest"
 millis = 4481
 rule = "breadth"
 why = "ran 67 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.storage.PatchResourcesTest"
-millis = 100
-rule = "breadth"
-why = "ran 5 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -1633,13 +1696,6 @@ why = "ran 28 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.storage.RetriesTest"
-millis = 100
-rule = "breadth"
-why = "ran 10 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.storage.SchemaMigratorTest"
 millis = 137
 rule = "breadth"
@@ -1647,17 +1703,17 @@ why = "ran 48 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":realm com.typewritermc.realm.storage.StoredMaintenanceLivenessTest"
+millis = 582
+rule = "breadth"
+why = "ran 34 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":realm com.typewritermc.realm.storage.StoredRepositoryTest"
 millis = 10336
 rule = "core"
 why = "Saved work survives a restart."
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":realm com.typewritermc.realm.storage.StoredRuleRuntimeTest"
-millis = 11531
-rule = "breadth"
-why = "ran 742 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -1668,13 +1724,6 @@ why = "ran 66 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":realm com.typewritermc.realm.storage.VariableFieldsTest"
-millis = 5038
-rule = "breadth"
-why = "ran 84 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":realm com.typewritermc.realm.storage.VariableRequirementsTest"
 millis = 3554
 rule = "core"
@@ -1682,22 +1731,15 @@ why = "A player's items and money are never lost or doubled."
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":service-sdk com.typewritermc.services.libs.http.core.HttpTypesTest"
-millis = 454
-rule = "breadth"
-why = "ran 7 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
 unit = ":service-sdk com.typewritermc.services.libs.http.core.ServiceHttpClientTest"
-millis = 374
+millis = 689
 rule = "breadth"
 why = "ran 31 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":service-sdk com.typewritermc.services.libs.http.jdk.JdkHttpTransportTest"
-millis = 1290
+millis = 1754
 rule = "breadth"
 why = "ran 85 lines no other unit here ran"
 since = "2026-12-31"
@@ -1739,21 +1781,21 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":service-sdk com.typewritermc.services.libs.registrar.runtime.HttpAdaptersTest"
-millis = 251
+millis = 312
 rule = "breadth"
 why = "ran 289 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":service-sdk com.typewritermc.services.libs.registrar.runtime.RegistrarMessagingRuntimeTest"
-millis = 330
+millis = 473
 rule = "breadth"
 why = "ran 163 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":service-sdk com.typewritermc.services.libs.registrar.storage.FileCredentialStorageTest"
-millis = 100
+millis = 155
 rule = "breadth"
 why = "ran 98 lines no other unit here ran"
 since = "2026-12-31"
@@ -1837,21 +1879,21 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.conformance.ResumableInitializationTest"
-millis = 124
+millis = 159
 rule = "breadth"
 why = "ran 48 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.conformance.SdkRuntimeConformanceTest"
-millis = 370
+millis = 487
 rule = "breadth"
 why = "ran 112 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.discovery.BindRegistrationTest"
-millis = 119
+millis = 199
 rule = "breadth"
 why = "ran 6 lines no other unit here ran"
 since = "2026-12-31"
@@ -1879,14 +1921,21 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.discovery.GeneratedProviderLoaderTest"
-millis = 149
+millis = 200
 rule = "breadth"
 why = "ran 46 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":typewriter-api com.typewritermc.discovery.LiteralRegistrationTest"
+millis = 100
+rule = "breadth"
+why = "ran 7 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":typewriter-api com.typewritermc.discovery.PlacementFieldPublicationTest"
-millis = 272
+millis = 335
 rule = "breadth"
 why = "ran 6 lines no other unit here ran"
 since = "2026-12-31"
@@ -1935,7 +1984,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.expression.CanonicalReadModelsTest"
-millis = 167
+millis = 243
 rule = "breadth"
 why = "ran 158 lines no other unit here ran"
 since = "2026-12-31"
@@ -1956,14 +2005,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.expression.PortableExpressionCheckingTest"
-millis = 100
+millis = 806
 rule = "breadth"
 why = "ran 15 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.expression.PortableExpressionFixtureTest"
-millis = 1955
+millis = 2376
 rule = "breadth"
 why = "ran 1360 lines no other unit here ran"
 since = "2026-12-31"
@@ -2025,6 +2074,13 @@ why = "ran 30 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
+unit = ":typewriter-api com.typewritermc.presentation.AboutTest"
+millis = 100
+rule = "breadth"
+why = "ran 20 lines no other unit here ran"
+since = "2027-01-01"
+
+[[kotlin]]
 unit = ":typewriter-api com.typewritermc.presentation.ButtonActionsTest"
 millis = 100
 rule = "breadth"
@@ -2040,7 +2096,7 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.presentation.DefaultPresentationRuntimeTest"
-millis = 355
+millis = 508
 rule = "breadth"
 why = "ran 977 lines no other unit here ran"
 since = "2026-12-31"
@@ -2060,11 +2116,11 @@ why = "ran 94 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
-unit = ":typewriter-api com.typewritermc.presentation.PresentationPaintTest"
+unit = ":typewriter-api com.typewritermc.presentation.PresentationShapeTest"
 millis = 100
 rule = "breadth"
-why = "ran 7 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 10 lines no other unit here ran"
+since = "2027-01-01"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.presentation.ProjectedSearchTest"
@@ -2075,21 +2131,21 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.presentation.TypedLoweringTest"
-millis = 100
+millis = 121
 rule = "breadth"
 why = "ran 8 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.setup.SetupTest"
-millis = 627
+millis = 823
 rule = "breadth"
 why = "ran 17 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-api com.typewritermc.stored.WriteEvaluationTest"
-millis = 100
+millis = 124
 rule = "breadth"
 why = "ran 37 lines no other unit here ran"
 since = "2026-12-31"
@@ -2099,13 +2155,6 @@ unit = ":typewriter-contracts com.typewritermc.authoring.PortableValueTreeTest"
 millis = 100
 rule = "breadth"
 why = "ran 11 lines no other unit here ran"
-since = "2026-12-31"
-
-[[kotlin]]
-unit = ":typewriter-contracts com.typewritermc.authoring.ValueAdmissionTest"
-millis = 351
-rule = "breadth"
-why = "ran 8 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
@@ -2131,14 +2180,14 @@ since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-contracts com.typewritermc.types.TypeSystemFoundationTest"
-millis = 245
+millis = 336
 rule = "breadth"
 why = "ran 17 lines no other unit here ran"
 since = "2026-12-31"
 
 [[kotlin]]
 unit = ":typewriter-contracts com.typewritermc.types.catalog.DerivedTypesTest"
-millis = 162
+millis = 200
 rule = "breadth"
 why = "ran 61 lines no other unit here ran"
 since = "2026-12-31"
@@ -2180,7 +2229,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/authored_graph_linking_test.dart"
-millis = 669
+millis = 818
 rule = "breadth"
 why = "ran 124 lines no other unit here ran"
 since = "2026-12-30"
@@ -2201,35 +2250,28 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/authoring_edit_test.dart"
-millis = 1048
+millis = 1383
 rule = "breadth"
 why = "ran 1396 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/authoring_session_test.dart"
-millis = 2462
+millis = 2990
 rule = "breadth"
 why = "ran 277 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/authoring/application/authoring_workspace_test.dart"
-millis = 6307
-rule = "breadth"
-why = "ran 296 lines no other unit here ran"
-since = "2026-12-31"
-
-[[panel]]
 unit = "panel/test/authoring/application/book_uses_test.dart"
-millis = 2079
+millis = 3036
 rule = "breadth"
 why = "ran 401 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/engine_events_test.dart"
-millis = 184
+millis = 265
 rule = "breadth"
 why = "ran 120 lines no other unit here ran"
 since = "2026-12-30"
@@ -2257,10 +2299,17 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/keyed_authoring_reads_test.dart"
-millis = 332
+millis = 1028
 rule = "breadth"
 why = "ran 56 lines no other unit here ran"
 since = "2026-12-30"
+
+[[panel]]
+unit = "panel/test/authoring/application/kinds_before_test.dart"
+millis = 1314
+rule = "breadth"
+why = "ran 206 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/authoring/application/link_inputs_test.dart"
@@ -2285,7 +2334,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/page_xray_test.dart"
-millis = 165
+millis = 222
 rule = "breadth"
 why = "ran 156 lines no other unit here ran"
 since = "2026-12-30"
@@ -2299,14 +2348,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/realm_habits_test.dart"
-millis = 156
+millis = 221
 rule = "breadth"
 why = "ran 31 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/realm_publication_test.dart"
-millis = 1996
+millis = 2976
 rule = "breadth"
 why = "ran 175 lines no other unit here ran"
 since = "2026-12-31"
@@ -2320,14 +2369,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/resource_drop_test.dart"
-millis = 1831
+millis = 2287
 rule = "breadth"
 why = "ran 233 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/resource_issues_test.dart"
-millis = 131
+millis = 239
 rule = "breadth"
 why = "ran 235 lines no other unit here ran"
 since = "2026-12-30"
@@ -2341,7 +2390,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/application/resource_outline_test.dart"
-millis = 680
+millis = 1112
 rule = "breadth"
 why = "ran 324 lines no other unit here ran"
 since = "2026-12-30"
@@ -2354,6 +2403,20 @@ why = "ran 123 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
+unit = "panel/test/authoring/application/xray_replay_test.dart"
+millis = 1341
+rule = "breadth"
+why = "ran 154 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
+unit = "panel/test/authoring/application/xray_said_test.dart"
+millis = 251
+rule = "breadth"
+why = "ran 215 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
 unit = "panel/test/authoring/authoring_annotations_test.dart"
 millis = 100
 rule = "breadth"
@@ -2362,7 +2425,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/authoring_placement_test.dart"
-millis = 198
+millis = 345
 rule = "breadth"
 why = "ran 18 lines no other unit here ran"
 since = "2026-12-31"
@@ -2397,7 +2460,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/authoring/search/application/authoring_search_context_test.dart"
-millis = 1963
+millis = 2427
 rule = "breadth"
 why = "ran 230 lines no other unit here ran"
 since = "2026-12-30"
@@ -2439,14 +2502,14 @@ since = "2026-12-31"
 
 [[panel]]
 unit = "panel/test/features/members/application/membership_resource_repository_test.dart"
-millis = 165
+millis = 266
 rule = "breadth"
 why = "ran 144 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/members/application/membership_visibility_test.dart"
-millis = 202
+millis = 283
 rule = "breadth"
 why = "ran 48 lines no other unit here ran"
 since = "2026-12-30"
@@ -2467,14 +2530,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/organizations/application/organizations_test.dart"
-millis = 360
+millis = 490
 rule = "breadth"
 why = "ran 40 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/organizations/application/own_picture_test.dart"
-millis = 174
+millis = 353
 rule = "breadth"
 why = "ran 156 lines no other unit here ran"
 since = "2026-12-30"
@@ -2488,14 +2551,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/organizations/application/user_join_requests_test.dart"
-millis = 705
+millis = 854
 rule = "breadth"
 why = "ran 153 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/organizations/search/organization_search_test.dart"
-millis = 100
+millis = 151
 rule = "breadth"
 why = "ran 303 lines no other unit here ran"
 since = "2026-12-30"
@@ -2509,7 +2572,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/realms/application/realm_review_test.dart"
-millis = 196
+millis = 332
 rule = "breadth"
 why = "ran 219 lines no other unit here ran"
 since = "2026-12-30"
@@ -2530,21 +2593,21 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/realms/search/application/realm_search_test.dart"
-millis = 100
+millis = 233
 rule = "breadth"
 why = "ran 25 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/services/application/services_mutations_test.dart"
-millis = 730
+millis = 1122
 rule = "breadth"
 why = "ran 631 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/features/services/application/services_provider_test.dart"
-millis = 428
+millis = 622
 rule = "breadth"
 why = "ran 19 lines no other unit here ran"
 since = "2026-12-30"
@@ -2565,21 +2628,21 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/infrastructure/messaging/payload_framing_test.dart"
-millis = 1431
+millis = 1850
 rule = "breadth"
 why = "ran 91 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/infrastructure/messaging/watch_request_delivery_test.dart"
-millis = 275
+millis = 334
 rule = "breadth"
 why = "ran 51 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/infrastructure/observability/telemetry_test.dart"
-millis = 117
+millis = 147
 rule = "breadth"
 why = "ran 36 lines no other unit here ran"
 since = "2026-12-30"
@@ -2593,21 +2656,21 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/infrastructure/session/user_info_test.dart"
-millis = 115
+millis = 141
 rule = "breadth"
 why = "ran 13 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editing/editing_workspace_contract_test.dart"
-millis = 1815
+millis = 2605
 rule = "breadth"
 why = "ran 340 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editing/selection_editing_test.dart"
-millis = 381
+millis = 469
 rule = "breadth"
 why = "ran 482 lines no other unit here ran"
 since = "2026-12-30"
@@ -2649,7 +2712,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editors/application/bound_presentation_host_test.dart"
-millis = 114
+millis = 140
 rule = "breadth"
 why = "ran 383 lines no other unit here ran"
 since = "2026-12-30"
@@ -2677,7 +2740,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editors/application/formula_syntax_conformance_test.dart"
-millis = 252
+millis = 343
 rule = "breadth"
 why = "ran 216 lines no other unit here ran"
 since = "2026-12-30"
@@ -2712,14 +2775,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editors/application/search/portable_candidate_search_source_test.dart"
-millis = 126
+millis = 188
 rule = "breadth"
 why = "ran 22 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editors/application/search/portable_remote_search_sources_test.dart"
-millis = 283
+millis = 380
 rule = "breadth"
 why = "ran 758 lines no other unit here ran"
 since = "2026-12-30"
@@ -2760,13 +2823,6 @@ why = "ran 23 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/editors/presentation/configured_scalar_options_test.dart"
-millis = 11453
-rule = "breadth"
-why = "ran 3905 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
 unit = "panel/test/shared/editors/presentation/connections/connection_layer_test.dart"
 millis = 1529
 rule = "breadth"
@@ -2779,6 +2835,13 @@ millis = 100
 rule = "breadth"
 why = "ran 54 lines no other unit here ran"
 since = "2026-12-30"
+
+[[panel]]
+unit = "panel/test/shared/editors/presentation/empty_and_mixed_value_test.dart"
+millis = 9486
+rule = "breadth"
+why = "ran 784 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/shared/editors/presentation/formula_text_controller_test.dart"
@@ -2809,13 +2872,6 @@ why = "ran 95 lines no other unit here ran"
 since = "2026-12-31"
 
 [[panel]]
-unit = "panel/test/shared/editors/presentation/portable_named_control_test.dart"
-millis = 1566
-rule = "breadth"
-why = "ran 68 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
 unit = "panel/test/shared/editors/presentation/portable_operation_results_test.dart"
 millis = 100
 rule = "breadth"
@@ -2830,11 +2886,11 @@ why = "ran 472 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/editors/presentation/portable_renderer/collections_test.dart"
-millis = 4932
+unit = "panel/test/shared/editors/presentation/portable_renderer/field_label_semantics_test.dart"
+millis = 4467
 rule = "breadth"
-why = "ran 1018 lines no other unit here ran"
-since = "2026-12-30"
+why = "ran 801 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/shared/editors/presentation/portable_renderer/icon_actions_test.dart"
@@ -2851,18 +2907,18 @@ why = "ran 45 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
+unit = "panel/test/shared/editors/presentation/presentation_outline_test.dart"
+millis = 100
+rule = "breadth"
+why = "ran 262 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
 unit = "panel/test/shared/editors/presentation/resource_node_test.dart"
 millis = 3655
 rule = "breadth"
 why = "ran 195 lines no other unit here ran"
 since = "2026-12-30"
-
-[[panel]]
-unit = "panel/test/shared/editors/presentation/styled_text_preview_test.dart"
-millis = 1016
-rule = "breadth"
-why = "ran 26 lines no other unit here ran"
-since = "2026-12-31"
 
 [[panel]]
 unit = "panel/test/shared/editors/presentation/text_input_formatters_test.dart"
@@ -2894,7 +2950,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/editors/presentation/timeline/application/timeline_layout_test.dart"
-millis = 239
+millis = 297
 rule = "breadth"
 why = "ran 170 lines no other unit here ran"
 since = "2026-12-30"
@@ -3026,15 +3082,22 @@ why = "ran 680 lines no other unit here ran"
 since = "2026-12-31"
 
 [[panel]]
+unit = "panel/test/shared/graph/presentation/graph_overview_test.dart"
+millis = 2684
+rule = "breadth"
+why = "ran 205 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
 unit = "panel/test/shared/graph/presentation/graph_surface_test.dart"
-millis = 2551
+millis = 3692
 rule = "breadth"
 why = "ran 119 lines no other unit here ran"
 since = "2026-12-31"
 
 [[panel]]
 unit = "panel/test/shared/graph/presentation/graph_trail_motion_test.dart"
-millis = 233
+millis = 439
 rule = "breadth"
 why = "ran 49 lines no other unit here ran"
 since = "2026-12-30"
@@ -3044,13 +3107,6 @@ unit = "panel/test/shared/graph/presentation/graph_viewport_test.dart"
 millis = 1738
 rule = "breadth"
 why = "ran 1362 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
-unit = "panel/test/shared/graph/presentation/resizable_element_test.dart"
-millis = 2154
-rule = "breadth"
-why = "ran 137 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
@@ -3104,14 +3160,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/authored_presentation_index_test.dart"
-millis = 130
+millis = 307
 rule = "breadth"
 why = "ran 83 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/bound_paths_test.dart"
-millis = 100
+millis = 137
 rule = "breadth"
 why = "ran 14 lines no other unit here ran"
 since = "2026-12-30"
@@ -3124,22 +3180,29 @@ why = "ran 21 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/portable/application/checked_editor_catalog_test.dart"
+unit = "panel/test/shared/portable/application/card_pieces_test.dart"
 millis = 100
+rule = "breadth"
+why = "ran 15 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
+unit = "panel/test/shared/portable/application/checked_editor_catalog_test.dart"
+millis = 148
 rule = "breadth"
 why = "ran 469 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/color_library_test.dart"
-millis = 112
+millis = 143
 rule = "breadth"
 why = "ran 51 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/field_presentation_catalog_test.dart"
-millis = 157
+millis = 279
 rule = "breadth"
 why = "ran 118 lines no other unit here ran"
 since = "2026-12-30"
@@ -3152,22 +3215,29 @@ why = "ran 5 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
+unit = "panel/test/shared/portable/application/portable_duration_test.dart"
+millis = 100
+rule = "breadth"
+why = "ran 6 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
 unit = "panel/test/shared/portable/application/portable_expression_test.dart"
-millis = 2700
+millis = 4395
 rule = "breadth"
 why = "ran 2173 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/portable_pattern_conformance_test.dart"
-millis = 356
+millis = 449
 rule = "breadth"
 why = "ran 92 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/portable_resource_operations_test.dart"
-millis = 709
+millis = 1071
 rule = "breadth"
 why = "ran 245 lines no other unit here ran"
 since = "2026-12-30"
@@ -3181,7 +3251,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/portable_value_admission_test.dart"
-millis = 100
+millis = 448
 rule = "breadth"
 why = "ran 12 lines no other unit here ran"
 since = "2026-12-30"
@@ -3195,14 +3265,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/realm_structure_test.dart"
-millis = 210
+millis = 1007
 rule = "breadth"
 why = "ran 85 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/portable/application/recursive_var_conformance_test.dart"
-millis = 100
+millis = 152
 rule = "breadth"
 why = "ran 22 lines no other unit here ran"
 since = "2026-12-30"
@@ -3251,14 +3321,14 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/cached_search_source_test.dart"
-millis = 101
+millis = 128
 rule = "breadth"
 why = "ran 16 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/composed_search_source_test.dart"
-millis = 204
+millis = 273
 rule = "breadth"
 why = "ran 25 lines no other unit here ran"
 since = "2026-12-30"
@@ -3272,28 +3342,28 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/live_search_ranges_test.dart"
-millis = 126
+millis = 152
 rule = "breadth"
 why = "ran 111 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/merged_search_source_test.dart"
-millis = 233
+millis = 345
 rule = "breadth"
 why = "ran 52 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/search_action_test.dart"
-millis = 100
+millis = 139
 rule = "breadth"
 why = "ran 149 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/application/core/source/search_source_decorators_test.dart"
-millis = 353
+millis = 458
 rule = "breadth"
 why = "ran 16 lines no other unit here ran"
 since = "2026-12-30"
@@ -3314,7 +3384,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/domain/query/query_properties_test.dart"
-millis = 359
+millis = 607
 rule = "breadth"
 why = "ran 80 lines no other unit here ran"
 since = "2026-12-30"
@@ -3335,7 +3405,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/search/presentation/search_tree_results_test.dart"
-millis = 6444
+millis = 7783
 rule = "breadth"
 why = "ran 709 lines no other unit here ran"
 since = "2026-12-30"
@@ -3349,7 +3419,7 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/selectables/application/selection_providers_test.dart"
-millis = 125
+millis = 157
 rule = "breadth"
 why = "ran 51 lines no other unit here ran"
 since = "2026-12-30"
@@ -3369,25 +3439,11 @@ why = "ran 5 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/shell/sign_out_failure_test.dart"
-millis = 1909
-rule = "breadth"
-why = "ran 495 lines no other unit here ran"
-since = "2026-12-31"
-
-[[panel]]
 unit = "panel/test/shared/shortcuts/key_change_test.dart"
 millis = 1048
 rule = "breadth"
 why = "ran 199 lines no other unit here ran"
 since = "2026-12-30"
-
-[[panel]]
-unit = "panel/test/shared/theme/chip_label_alignment_test.dart"
-millis = 1618
-rule = "breadth"
-why = "ran 140 lines no other unit here ran"
-since = "2026-12-31"
 
 [[panel]]
 unit = "panel/test/shared/theme/typewriter_theme_test.dart"
@@ -3404,18 +3460,18 @@ why = "ran 168 lines no other unit here ran"
 since = "2026-12-31"
 
 [[panel]]
-unit = "panel/test/shared/ui/components/adaptive_leading_layout_test.dart"
-millis = 1932
-rule = "breadth"
-why = "ran 180 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
 unit = "panel/test/shared/ui/components/anchored_overlay/placement_engine_test.dart"
 millis = 100
 rule = "breadth"
 why = "ran 77 lines no other unit here ran"
 since = "2026-12-30"
+
+[[panel]]
+unit = "panel/test/shared/ui/components/choice_control_test.dart"
+millis = 3795
+rule = "breadth"
+why = "ran 346 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/shared/ui/components/context_menu_test.dart"
@@ -3432,13 +3488,6 @@ why = "ran 121 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/ui/components/drag_handle_test.dart"
-millis = 3659
-rule = "breadth"
-why = "ran 102 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
 unit = "panel/test/shared/ui/components/fold_row_test.dart"
 millis = 2659
 rule = "breadth"
@@ -3447,45 +3496,38 @@ since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/ui/components/held_aside_test.dart"
-millis = 1029
+millis = 1411
 rule = "breadth"
 why = "ran 128 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
 unit = "panel/test/shared/ui/components/inked_text_test.dart"
-millis = 1141
+millis = 1521
 rule = "breadth"
 why = "ran 88 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/ui/components/page_switch_test.dart"
-millis = 1822
-rule = "breadth"
-why = "ran 57 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
 unit = "panel/test/shared/ui/components/painted_shape_test.dart"
-millis = 1580
+millis = 2250
 rule = "breadth"
 why = "ran 113 lines no other unit here ran"
 since = "2026-12-31"
 
 [[panel]]
 unit = "panel/test/shared/ui/components/panel_effects_test.dart"
-millis = 386
+millis = 568
 rule = "breadth"
 why = "ran 40 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/test/shared/ui/components/revealed_actions_test.dart"
-millis = 1425
+unit = "panel/test/shared/ui/components/row_motion_test.dart"
+millis = 1993
 rule = "breadth"
-why = "ran 47 lines no other unit here ran"
-since = "2026-12-31"
+why = "ran 337 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/shared/ui/components/sortable_grid_test.dart"
@@ -3507,6 +3549,20 @@ millis = 1919
 rule = "breadth"
 why = "ran 75 lines no other unit here ran"
 since = "2026-12-30"
+
+[[panel]]
+unit = "panel/test/shared/ui/components/toggles_test.dart"
+millis = 2884
+rule = "breadth"
+why = "ran 640 lines no other unit here ran"
+since = "2027-01-01"
+
+[[panel]]
+unit = "panel/test/shared/ui/components/typewriter_character/character_play_test.dart"
+millis = 1111
+rule = "breadth"
+why = "ran 199 lines no other unit here ran"
+since = "2027-01-01"
 
 [[panel]]
 unit = "panel/test/shared/ui/input/duration_format_test.dart"
@@ -3600,29 +3656,8 @@ why = "ran 166 lines no other unit here ran"
 since = "2026-12-30"
 
 [[panel]]
-unit = "panel/widgetbook/test/apply_controls_story_test.dart"
-millis = 2459
-rule = "breadth"
-why = "ran 94 lines no other unit here ran"
-since = "2026-12-31"
-
-[[panel]]
 unit = "panel/widgetbook/test/every_story_test.dart"
 millis = 100
 rule = "breadth"
 why = "ran 14 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
-unit = "panel/widgetbook/test/foundation_showcase_story_test.dart"
-millis = 2707
-rule = "breadth"
-why = "ran 129 lines no other unit here ran"
-since = "2026-12-30"
-
-[[panel]]
-unit = "panel/widgetbook/test/operation_stories_test.dart"
-millis = 3158
-rule = "breadth"
-why = "ran 174 lines no other unit here ran"
 since = "2026-12-30"
