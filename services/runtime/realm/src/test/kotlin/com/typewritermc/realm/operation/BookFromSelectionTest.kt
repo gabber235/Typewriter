@@ -138,7 +138,15 @@ val BookFromSelectionTest by testSuite {
             val before = resources.keys
             commit(turnIntoBook(named.getValue("open_gate"), named.getValue("opened")).edit).shouldBeCommitted()
 
-            val made = (resources - before).filterValues { it.configuration.definition in setOf(InletDefinition.id, OutletDefinition.id) }.keys
+            val made =
+                (resources - before)
+                    .filterValues {
+                        it.configuration.definition in
+                            setOf(
+                                InletDefinition.id,
+                                OutletDefinition.id,
+                            )
+                    }.keys
             made.map { record(it).field("name") } shouldBe List(2) { DataValue.StringValueWrapper("") }
         }
     }

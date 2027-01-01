@@ -19,14 +19,14 @@ import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
-import com.typewritermc.formula.values.givenName
 import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.formula.values.givenName
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.realm.authoring.linksAtEnd
+import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.TraversalDirection
