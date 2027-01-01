@@ -27,6 +27,12 @@ final class TracedFailure implements Exception {
   String toString() => "$cause";
 }
 
+/// An operation its caller stopped on purpose, which is no failure.
+///
+/// It still reaches the caller as an exception, but [PanelTelemetry.traceNats]
+/// ends its span as cancelled and logs no error.
+abstract interface class OperationCancelled implements Exception {}
+
 /// Observability boundary for outbound panel calls.
 ///
 /// Implementations add trace context to the headers passed to [operation]. The
@@ -37,7 +43,8 @@ abstract interface class PanelTelemetry {
   /// Traces one NATS request or publication and injects its context headers.
   ///
   /// [payloadSize] is recorded as metadata only. The callback receives headers
-  /// for the current attempt and its result or error is returned unchanged.
+  /// for the current attempt and its result or error is returned unchanged. An
+  /// [OperationCancelled] ends the span as cancelled, any other error as failed.
   Future<T> traceNats<T>({
     required String subject,
     required int payloadSize,
@@ -119,18 +126,31 @@ final class OpenTelemetryPanelTelemetry implements PanelTelemetry {
     required int payloadSize,
     required String operationName,
     required Future<T> Function(Map<String, String> headers) operation,
-  }) => _tracer.startActiveSpanAsync(
-    name: "nats $operationName",
-    kind: SpanKind.producer,
-    attributes: Attributes.of({
-      "messaging.system": "nats",
-      "messaging.operation.name": operationName,
-      "messaging.operation.type": "send",
-      "messaging.destination.name": subject,
-      "messaging.message.body.size": payloadSize,
-    }),
-    fn: (_) => operation(_headers()),
-  );
+  }) async {
+    // The tracer logs and records everything thrown inside the span as an
+    // error, so a cancellation is thrown again only after the span ended.
+    final finish = await _tracer.startActiveSpanAsync<T Function()>(
+      name: "nats $operationName",
+      kind: SpanKind.producer,
+      attributes: Attributes.of({
+        "messaging.system": "nats",
+        "messaging.operation.name": operationName,
+        "messaging.operation.type": "send",
+        "messaging.destination.name": subject,
+        "messaging.message.body.size": payloadSize,
+      }),
+      fn: (span) async {
+        try {
+          final result = await operation(_headers());
+          return () => result;
+        } on OperationCancelled catch (error, stackTrace) {
+          span.setBoolAttribute("operation.cancelled", true);
+          return () => Error.throwWithStackTrace(error, stackTrace);
+        }
+      },
+    );
+    return finish();
+  }
 
   @override
   Future<Response> traceHttp({

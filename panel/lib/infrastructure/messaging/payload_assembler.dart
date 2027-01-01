@@ -128,8 +128,11 @@ final class TransferRejected extends TransferFailure {
 }
 
 /// The caller stopped waiting for a reply before it completed.
-final class TransferCancelled implements Exception {
+final class TransferCancelled implements OperationCancelled {
   const TransferCancelled();
+
+  @override
+  String toString() => "The caller stopped waiting for the reply";
 }
 
 /// Header names and failure values of the payload framing wire format, shared
