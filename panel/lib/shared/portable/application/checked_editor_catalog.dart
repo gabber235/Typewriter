@@ -1281,7 +1281,11 @@ final class CheckedEditorCatalog {
   bool matchesNamedTemplate(
     skir.TypeSelection actual,
     skir.NamedTypeTemplate expected,
-  ) => _namedPresentationTargetMatches(expected, actual);
+  ) => _namedPresentationTargetMatches(
+    expected,
+    actual,
+    knownApplications(actual),
+  );
 
   bool _templateMatchesUse(
     skir.NamedTypeTemplate expected,

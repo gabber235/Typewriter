@@ -29,10 +29,11 @@ final class PublishedCatalog {
           .difference({for (final it in contents) ...it.entries.keys}),
     );
     final document = [...contents, ?values?.document].reduce(_together);
-    final places = _Places(document, madeUp: madeUp);
+    final drawn = DrawnFields(document.catalog);
+    final places = _Places(document, drawn, madeUp: madeUp);
     final starts = values == null
         ? null
-        : _Places(document, madeUp: madeUp, only: madeUp);
+        : _Places(document, drawn, madeUp: madeUp, only: madeUp);
     final catalog = definitions.catalog;
     return PublishedCatalog._(
       document,
@@ -193,8 +194,9 @@ final class _ShownLinks {
   _ShownLinks(this.catalog);
 
   final CheckedEditorCatalog catalog;
-  final _all =
-      <({skir.ResourceMatch target, skir.ValueLocation at, int distance})>[];
+
+  /// The nearest link of each that leads to the same.
+  final _all = <skir.ResourceMatch, ({skir.ValueLocation at, int distance})>{};
 
   late final _owning = {
     for (final ownership in catalog.ownershipRelations) ...[
@@ -212,26 +214,29 @@ final class _ShownLinks {
     // It mostly leads to what its type argument says.
     final target = catalog.applyMatch(link.target, type);
     if (target == null) return;
-    _all.add((
-      target: target,
-      at: location,
-      // Nobody first thinks of moving something to another owner.
-      distance:
-          location.path.segments.length +
-          (_owning.contains(link.endpoint) ? 50 : 0),
-    ));
+    final distance =
+        location.path.segments.length +
+        // Nobody first thinks of moving something to another owner.
+        (_owning.contains(link.endpoint) ? 50 : 0);
+    final known = _all[target];
+    if (known != null && known.distance <= distance) return;
+    _all[target] = (at: location, distance: distance);
   }
 
   /// The nearest one that could lead to a [type].
-  ({skir.ValueLocation at, int distance})? towards(skir.TypeSelection type) {
-    final nearest = _all
-        .where((it) => catalog.fits(type, it.target) == ResourceFit.yes)
-        .sortedBy<num>((it) => it.distance)
-        .firstOrNull;
-    return nearest == null
-        ? null
-        : (at: nearest.at, distance: nearest.distance);
-  }
+  ({skir.ValueLocation at, int distance})? towards(skir.TypeSelection type) =>
+      _towards.putIfAbsent(type, () => _nearestTo(type));
+  final _towards =
+      <skir.TypeSelection, ({skir.ValueLocation at, int distance})?>{};
+
+  ({skir.ValueLocation at, int distance})? _nearestTo(
+    skir.TypeSelection type,
+  ) => minBy(
+    _all.entries
+        .where((it) => catalog.fits(type, it.key) == ResourceFit.yes)
+        .map((it) => it.value),
+    (it) => it.distance,
+  );
 }
 
 /// Where the first value is that [pattern] describes, or null when the lists on
@@ -402,9 +407,30 @@ extension PlacesForNew on AuthoringDocument {
   }
 }
 
+/// A [place] with what its type is and how the panel draws it.
+final class _PlaceOfType {
+  _PlaceOfType(this._catalog, this.place);
+
+  final CheckedEditorCatalog _catalog;
+  final _Place place;
+
+  /// The type itself and every type it is a kind of.
+  late final kinds = _catalog.nominalDefinitions(place.type);
+
+  final _drawn = <skir.PresentationRole, EditorPresentationSelection>{};
+
+  EditorPresentationSelection drawnAs(skir.PresentationRole role) =>
+      _drawn[role] ??= _catalog.selectPresentation(place.type, role);
+}
+
 /// Where the example content holds what.
 final class _Places {
-  _Places(this.document, {required this.madeUp, Set<skir.ResourceId>? only}) {
+  _Places(
+    this.document,
+    this._drawn, {
+    required this.madeUp,
+    Set<skir.ResourceId>? only,
+  }) {
     for (final entry in document.entries.values) {
       if (only != null && !only.contains(entry.id)) continue;
       final type = entry.content.configuration;
@@ -431,7 +457,7 @@ final class _Places {
   final Set<skir.ResourceId> madeUp;
   CheckedEditorCatalog get catalog => document.catalog;
 
-  late final _drawn = DrawnFields(catalog);
+  final DrawnFields _drawn;
   late final _facts = CatalogFacts(document);
 
   final _byType = <skir.TypeSelection, _Place>{};
@@ -443,7 +469,9 @@ final class _Places {
   var _inFormula = false;
 
   /// The nearest place whose form each layout is in.
-  final _inForm = <skir.PresentationMaterial, _Place>{};
+  /// They are all those of the catalog itself, and comparing two whole layouts
+  /// is slow.
+  final _inForm = Map<skir.PresentationMaterial, _Place>.identity();
 
   /// Where a form offers a layout for another kind than the value there is.
   final _otherKind =
@@ -478,6 +506,11 @@ final class _Places {
     return nearest;
   }();
 
+  /// The nearest place of each type. Every layout is compared with all of them.
+  late final _everyPlace = [
+    for (final place in _byType.values) _PlaceOfType(catalog, place),
+  ];
+
   static skir.ValueLocation _at(
     skir.ResourceId resource,
     List<skir.PathSegment> path,
@@ -488,7 +521,11 @@ final class _Places {
 
   /// Whether the panel has a page that shows [resource]. A page that is a form
   /// itself has no inspector beside it for what belongs to it.
-  bool _opens(skir.ResourceId resource) => switch (document.open(resource)) {
+  bool _opens(skir.ResourceId resource) =>
+      _opened.putIfAbsent(resource, () => _isOpened(resource));
+  final _opened = <skir.ResourceId, bool>{};
+
+  bool _isOpened(skir.ResourceId resource) => switch (document.open(resource)) {
     ResourceTarget(:final routed, selected: _?) => _showsMembers(routed),
     // The realm opens on its first section, and shows only what that holds.
     HomeTarget(selected: final selected?) =>
@@ -749,24 +786,27 @@ final class _Places {
     }
   }
 
-  /// The first link of the content in a field its form shows, among those that
-  /// are the end [endpoint].
-  skir.ValueLocation? _shownLink(skir.EndpointId endpoint) {
+  /// The first link of the content in a field its form shows, for each end a
+  /// link can have.
+  late final _shownLinks = () {
+    final first = <skir.EndpointId, skir.ValueLocation>{};
+    final known = <skir.TypeSelection, List<AppliedEndpointBinding>>{};
     for (final entry in document.entries.values) {
       if (!_opens(entry.id)) continue;
       final type = entry.content.configuration;
-      for (final binding in catalog.endpointBindings(type)) {
-        if (binding.template.endpoint != endpoint) continue;
+      for (final binding in known[type] ??= catalog.endpointBindings(type)) {
+        final endpoint = binding.template.endpoint;
+        if (first.containsKey(endpoint)) continue;
         final path = _firstAt(entry, binding.template.relativePath.segments);
         if (path == null) continue;
         if (path.first case skir.PathSegment_fieldWrapper(:final value)
             when _drawn.of(type).contains(value.name)) {
-          return _at(entry.id, path);
+          first[endpoint] = _at(entry.id, path);
         }
       }
     }
-    return null;
-  }
+    return first;
+  }();
 
   /// Notes that the empty list at [location] could hold an [item].
   void _couldHold(skir.TypeUse item, skir.ValueLocation location) {
@@ -789,9 +829,8 @@ final class _Places {
     final location =
         _byDefinition[id]?.location ??
         switch (type.definition.representation) {
-          skir.RepresentationTemplate_linkWrapper(:final value) => _shownLink(
-            value.endpoint,
-          ),
+          skir.RepresentationTemplate_linkWrapper(:final value) =>
+            _shownLinks[value.endpoint],
           _ => null,
         };
     return PublishedTypePart(
@@ -935,7 +974,10 @@ final class _Places {
         _facts.drawnBy(material),
       ].join("\n"),
       example: example,
-      start: switch (starts?._exampleOf(material, target)) {
+      start: switch (material.role == skir.PresentationRole.inspector
+          ? starts?._exampleOf(material, target)
+          : null) {
+        // Only a form shows values inside of something else.
         ShownPart(:final location) when location.path.segments.isNotEmpty =>
           location,
         _ => null,
@@ -979,11 +1021,9 @@ final class _Places {
     var replaced = false;
     var unlinked = false;
     var plain = false;
-    for (final place in _byType.values) {
-      if (target != null &&
-          !catalog.nominalDefinitions(place.type).contains(target)) {
-        continue;
-      }
+    for (final found in _everyPlace) {
+      final place = found.place;
+      if (target != null && !found.kinds.contains(target)) continue;
       if (material.role != skir.PresentationRole.inspector &&
           place.location.path.segments.isNotEmpty) {
         continue;
@@ -995,7 +1035,7 @@ final class _Places {
       if (nearest != null && distance != null && nearest.distance <= distance) {
         continue;
       }
-      switch (catalog.selectPresentation(place.type, material.role)) {
+      switch (found.drawnAs(material.role)) {
         case SelectedEditorPresentation(material: final drawn)
             when drawn == material:
           if (distance == null) {
