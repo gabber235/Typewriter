@@ -6,7 +6,6 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.validate
@@ -33,6 +32,7 @@ import com.typewritermc.live.codegen.isIdentity
 import com.typewritermc.live.codegen.liveKeys
 import com.typewritermc.live.codegen.typeId
 import com.typewritermc.types.TypewriterRecordContract
+import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
 
