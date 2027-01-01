@@ -1,3 +1,5 @@
+import com.typewritermc.buildlogic.paperApi
+
 plugins {
     id("com.typewritermc.basic-conventions")
     id("com.typewritermc.imprint")
@@ -33,9 +35,4 @@ dependencies {
 
 // Paper publishes its API for Java 25 only, so the Paper part's classpath asks for libraries that run on Java 25; every
 // other library runs on 21 and so on 25 as well.
-repositories {
-    maven("https://repo.papermc.io/repository/maven-public/")
-}
-configurations.named("enginePaperCompileClasspath") {
-    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
+paperApi("enginePaperCompileClasspath")

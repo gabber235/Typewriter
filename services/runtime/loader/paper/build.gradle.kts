@@ -1,3 +1,5 @@
+import com.typewritermc.buildlogic.paperApi
+
 plugins {
     id("com.typewritermc.basic-conventions")
     id("xyz.jpenilla.resource-factory-paper-convention") version "1.4.0"
@@ -32,15 +34,9 @@ paperPluginYaml {
 // The module targets Java 21 and runs on Paper's Java 25. Paper publishes its API for Java 25 only, so these classpaths
 // ask for libraries that run on Java 25; every other library on them runs on 21 and so on 25 as well. The tests load
 // Paper's classes, so they run on Java 25 like the server.
-listOf("compileClasspath", "testCompileClasspath", "testRuntimeClasspath").forEach { name ->
-    configurations.named(name) { attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
-}
+paperApi("compileClasspath", "testCompileClasspath", "testRuntimeClasspath")
 tasks.test {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
-}
-
-repositories {
-    maven("https://repo.papermc.io/repository/maven-public/")
 }
 
 dependencies {
