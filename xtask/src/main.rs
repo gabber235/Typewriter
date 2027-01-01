@@ -86,7 +86,7 @@ enum Cli {
     Night(night::NightCommand),
     /// Runs the component test suite, or one fixture of it.
     Components(components::ComponentTestArgs),
-    /// Builds and pushes components and the database image, then restarts workloads.
+    /// Publishes images and manifests, then waits for Flux and the backend components.
     Deploy { cluster: Cluster },
     /// Creates the throwaway CI cluster the full tier deploys to.
     #[command(subcommand)]
