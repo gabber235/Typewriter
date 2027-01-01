@@ -5,7 +5,8 @@
   path: /spec/template/spec/components/0/imagePullPolicy
   value: Always
 # The bucket is this workload's own, so it says itself where the bucket is and with which key. The
-# host allows that only with `workloadConfig: allow` on its `wasi-blobstore` plugin.
+# host allows that only with `workloadConfig: allow` on its
+# `wasmcloud-blobstore-multiplexed` plugin.
 - op: test
   path: /spec/template/spec/hostInterfaces/0/package
   value: blobstore

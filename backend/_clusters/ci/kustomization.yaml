@@ -1,0 +1,16 @@
+# The local cluster without pictures. They need a bucket and a host that lets a workload bring its
+# own storage settings, and the CI cluster has neither. The component suite tests them with a bucket
+# in memory. Infrastructure's tenants/typewriter/ci points here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../local
+patches:
+  - target:
+      name: (surrealdb-credentials-)?organization-pictures.*
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Unused
+      metadata:
+        name: unused
