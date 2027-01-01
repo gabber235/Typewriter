@@ -364,7 +364,7 @@ final class _ShortcutResourceSelectionOperation
   @override
   final Command command;
   @override
-  ActionShortcut get shortcut => ActionShortcut(
+  ActionShortcut shortcutFor(List<Selectable> selection) => ActionShortcut(
     command: command,
     label: name,
     description: description,

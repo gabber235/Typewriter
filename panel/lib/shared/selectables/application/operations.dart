@@ -71,7 +71,8 @@ abstract class ShortcutableOperation extends SelectionOperation {
   /// The command that runs this operation from the keyboard.
   Command get command;
 
-  ActionShortcut get shortcut => ActionShortcut(
+  /// What the keys and the action row do with [selection].
+  ActionShortcut shortcutFor(List<Selectable> selection) => ActionShortcut(
     command: command,
     label: name,
     description: description,

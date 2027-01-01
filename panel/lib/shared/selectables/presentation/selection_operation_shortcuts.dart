@@ -20,8 +20,8 @@ class SelectionOperationShortcuts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(selectedProvider).value;
-    final operations = selected == null || selected.isEmpty
+    final selected = ref.watch(selectedProvider).value ?? const [];
+    final operations = selected.isEmpty
         ? const <ShortcutableOperation>[]
         : SelectionOperationsRoot.of(context)
               .operationsFor(ref, selected)
@@ -30,7 +30,7 @@ class SelectionOperationShortcuts extends ConsumerWidget {
     return ManagedActionSet(
       shortcuts: [
         if (enabled)
-          for (final operation in operations) operation.shortcut,
+          for (final operation in operations) operation.shortcutFor(selected),
       ],
       child: child,
     );

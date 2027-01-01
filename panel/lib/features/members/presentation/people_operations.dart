@@ -63,13 +63,21 @@ abstract class PeopleOperation<S extends PeopleSelectable>
       selection.isNotEmpty && selection.every((it) => it is S);
 
   @override
-  ActionShortcut get shortcut => ActionShortcut(
-    command: command,
-    label: name,
-    description: description,
-    priority: command == ItemCommands.mainAction ? 11 : 10,
-    onInvoke: (ref) => ref.read(peopleButtonProvider(name)).press(),
-  );
+  ActionShortcut shortcutFor(List<Selectable> selection) {
+    final hold = holdFor(selection.whereType<S>().toList());
+    return ActionShortcut(
+      command: command,
+      label: name,
+      description: description,
+      priority: command == ItemCommands.mainAction ? 11 : 10,
+      hold: hold,
+      destructive: takesAway,
+      onInvoke: (ref) => ref.read(peopleButtonProvider(name)).press(),
+      onHeld: hold == null
+          ? null
+          : (ref) => ref.read(peopleButtonProvider(name)).act(),
+    );
+  }
 
   @override
   Future<void> executeOn(WidgetRef ref) async {
