@@ -22,7 +22,7 @@
     ],
     "listed": false,
     "fixed": null,
-    "clean_nights": 0
+    "clean_nights": 1
   },
   {
     "id": "2026-12-31/2",
@@ -46,6 +46,301 @@
       }
     ],
     "listed": true,
+    "fixed": null,
+    "clean_nights": 1
+  },
+  {
+    "id": "2027-01-01/1",
+    "found": "2027-01-01",
+    "section": "kotlin",
+    "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+    "seed": "394086742",
+    "cause": "mistake",
+    "merge": {
+      "commit": "ca063fc8861fb3da96423f5163f0ac48ecbe07d8",
+      "number": 751,
+      "title": "feat(panel): edit fields whose type follows from another choice"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": ":realm com.typewritermc.realm.RealmPackageBoundariesTest > Realm packages reference only the declared packages below them",
+        "millis": 292,
+        "message": "org.opentest4j.AssertionFailedError: Unexpected elements from index 0\nexpected:<[]> but was:<[\"src/main/kotlin/com/typewritermc/realm/authoring/ContentTypeMeanings.kt: authoring references formula\"]>",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-01/2",
+    "found": "2027-01-01",
+    "section": "kotlin",
+    "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+    "seed": "394086742",
+    "cause": "fix",
+    "merge": {
+      "commit": "a02919d5513aa1943a07f4d3df7dc341ae625cd9",
+      "number": 744,
+      "title": "fix(panel): offer every kind of a value, also those without fields"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": ":realm com.typewritermc.realm.formula.UseFindingsTest > a broken link inside a value is still named when its book runs by itself",
+        "millis": 888,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":realm com.typewritermc.realm.formula.UseFindingsTest > each use of a book that runs by itself says only that, keeps what it filled in, and blocks publishing",
+        "millis": 243,
+        "message": "",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": {
+      "on": "2027-01-01",
+      "edited": []
+    },
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-01/3",
+    "found": "2027-01-01",
+    "section": "kotlin",
+    "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+    "seed": "394086742",
+    "cause": "fix",
+    "merge": {
+      "commit": "a5da9d1fbdbba0115252580aff89eb0e117a0e37",
+      "number": 764,
+      "title": "fix(services): give each example realm its own ids"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": ":example-realm com.typewritermc.testing.example.ExampleRealmTest > no two example realms name a resource the same",
+        "millis": 22009,
+        "message": "",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": {
+      "on": "2027-01-01",
+      "edited": []
+    },
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-01/4",
+    "found": "2027-01-01",
+    "section": "panel",
+    "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+    "seed": "358580988",
+    "cause": "unexplained",
+    "merge": null,
+    "suspects": [
+      {
+        "commit": "f0d48c25cce965ca95c1937838f94cbedd3cd800",
+        "number": 735,
+        "title": "test: drop the core promise that an outsider reads nothing"
+      },
+      {
+        "commit": "7c1253fab95eb9a6efec6bd20b8486ff354b3a53",
+        "number": null,
+        "title": "chore: write the short list after the night of 2026-12-31"
+      },
+      {
+        "commit": "65663aca44a10d80b1b6db04ca7d73ac153d836c",
+        "number": 738,
+        "title": "test(panel): keep the loading story loading when a failed panel just tried again"
+      },
+      {
+        "commit": "d23d1b3e06e3a423b43aa9527a108cf90cc34071",
+        "number": 739,
+        "title": "test(panel): make the story tests cheaper"
+      },
+      {
+        "commit": "f5f590f66dbb55cdf11f9ec162baafb286987a58",
+        "number": 736,
+        "title": "fix(xtask): read the free memory of a Mac before a run starts"
+      },
+      {
+        "commit": "73803907181ad75c62b33a97e732786f72e0b49e",
+        "number": 740,
+        "title": "feat(panel): show everything Kotlin publishes in one Widgetbook explorer"
+      },
+      {
+        "commit": "39382a75ac3e6ac21a3127df905672f9a839c0a2",
+        "number": 727,
+        "title": "feat(services): let an event go with one publish while it runs"
+      },
+      {
+        "commit": "cee34c2cc2d9b273701e886b6c2fd68a976ce3ba",
+        "number": 737,
+        "title": "fix(xtask): repair what the first night found in the pipeline"
+      },
+      {
+        "commit": "88705e32f2da258d741f916c8bd738a185375d85",
+        "number": 742,
+        "title": "fix(panel): repair eight visible faults around the page canvas"
+      },
+      {
+        "commit": "0fec390aefda771509076309268d8fcc9cbef5f3",
+        "number": 728,
+        "title": "feat(services): let Kotlin hear changes without a player and overrides read their thing by name"
+      },
+      {
+        "commit": "a02919d5513aa1943a07f4d3df7dc341ae625cd9",
+        "number": 744,
+        "title": "fix(panel): offer every kind of a value, also those without fields"
+      },
+      {
+        "commit": "3cde4e63e2aa42ae36440009d5f5bed61285b4c7",
+        "number": 746,
+        "title": "feat(panel): let Kotlin decide which sections stand in the sidebar"
+      },
+      {
+        "commit": "fbccfe452b9deb58af793b4d8b0c19d511796ea9",
+        "number": 745,
+        "title": "fix(services): keep an event and its chain running when a creator publishes"
+      },
+      {
+        "commit": "83f4a533dea2c6a7419493324f73fe51687b28b8",
+        "number": 747,
+        "title": "fix(panel): offer each link target once, and bring a selected card wholly into view"
+      },
+      {
+        "commit": "3ad493fe594af6c035ee615679db38007da63251",
+        "number": 741,
+        "title": "feat(panel): let every entry tell once what it is about, on every card"
+      },
+      {
+        "commit": "6a65fae5cdd0acc9d738763a46f4c17a519759fa",
+        "number": 749,
+        "title": "ci: check a pull request in minutes and run the slow parts after the merge"
+      },
+      {
+        "commit": "b8cda27a6e501eeea7469e1ecf8cfbe383266c27",
+        "number": 748,
+        "title": "fix(panel): let a value button wrap by itself and tell a type in one object"
+      },
+      {
+        "commit": "89eb269bbd594466c857c84866104f24a62eee0c",
+        "number": 750,
+        "title": "perf(xtask): size panel test workers to local cores and memory"
+      },
+      {
+        "commit": "ca063fc8861fb3da96423f5163f0ac48ecbe07d8",
+        "number": 751,
+        "title": "feat(panel): edit fields whose type follows from another choice"
+      },
+      {
+        "commit": "d70a7577be14d4cd9dc014f71340ed963217465b",
+        "number": 752,
+        "title": "perf(xtask): let a new question queue for what questions take, not for 8 GB"
+      },
+      {
+        "commit": "60b4407694fe96c132c1012bc990faad719f7e67",
+        "number": 753,
+        "title": "perf(xtask): let runs pass a large one that waits as long as they leave it room"
+      },
+      {
+        "commit": "2c98178469ac53a3e379dcebaaf11a3517c5b957",
+        "number": 754,
+        "title": "feat(panel): let X-ray say what is true and replay what happened"
+      },
+      {
+        "commit": "3a9702c458d0799ec4a8450327b80faacbc6cddf",
+        "number": 755,
+        "title": "perf(xtask): run Kotlin tests without Flutter"
+      },
+      {
+        "commit": "46fbdec6b640ab05a0ab7d87bd9570fa436dbb13",
+        "number": 758,
+        "title": "perf(xtask): record the test support that Kotlin tests run at night"
+      },
+      {
+        "commit": "8db773902fdda05d4846f46d7a01c691cdeb9066",
+        "number": 759,
+        "title": "perf(services): write the same example realm for the same content"
+      },
+      {
+        "commit": "9a30a47b67079e882342286b4fd0017bb3328885",
+        "number": 756,
+        "title": "perf(backend): test the query macros without a second build and run component cases on optimized dependencies"
+      },
+      {
+        "commit": "5f5516c3f935f3257a679bbb2c35142f3cfa525f",
+        "number": 743,
+        "title": "fix(xtask): let the night deploy the commit it tests and say where that stopped"
+      },
+      {
+        "commit": "ffe62f3e757fdfc3fc21f7e6a08ee50a32e24e4b",
+        "number": 761,
+        "title": "perf(panel): generate only for the libraries a change can shape"
+      },
+      {
+        "commit": "a5da9d1fbdbba0115252580aff89eb0e117a0e37",
+        "number": 764,
+        "title": "fix(services): give each example realm its own ids"
+      },
+      {
+        "commit": "9c540838352c1ca8f75450e545598544614d1c8c",
+        "number": 763,
+        "title": "fix(panel): ask for another press when a publish was for an older list"
+      },
+      {
+        "commit": "36684c526c5f16ad5c85eb8642e01245ff473ab1",
+        "number": 760,
+        "title": "perf(panel): reduce panel test driver and story cost"
+      },
+      {
+        "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+        "number": 762,
+        "title": "test(panel): remove redundant and Widgetbook duplicate panel tests"
+      }
+    ],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/widgetbook/test/stories/part_6_test.dart > with all parts, a story shows every widget of the panel",
+        "millis": 31861,
+        "message": "Expected: empty\n  Actual: '_FieldShape in panel/lib/shared/editors/presentation/portable_renderer/undecided_input.dart'\nno story shows these widgets. Let a story start with them open, or add their state to a knob or a switchboard\n",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-01/5",
+    "found": "2027-01-01",
+    "section": "desktop",
+    "commit": "9f3576b9a81937aa0113aa6f836c1513041eea5d",
+    "seed": null,
+    "cause": "unexplained",
+    "merge": null,
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel > [JOIN-1.E2] a revoked join code is refused",
+        "millis": 80978,
+        "message": "TimeoutException: Waited 30s until the screen hides \"Lets one person ask to join\"; the screen shows [Acme, choose another, Search, Sidebar width, 248, Organization, Services, People, Settings, ada, Help, People\nYou are the only member. Invite someone to work with you., Members, ada\nThis is you, joined 3 minutes ago\nfounder, Invite links, Lets one person ask to join\nYou decide\n6d 23h left\nMade by you,\n not used yet, Made by you,\n not used yet, Invite people, Inspector width, 383, Inspector, Lets one person ask to join, You still decide whether they get in, and with which roles., Works, Once, Used, Not yet, Made by, You, Made, Just now, Time left, 6d 23h left, Until, 7 January 2027, 23:00, Code, join code, hidden, Actions, Copy link, Revoke, Open search\nK, All shortcuts\n?, Invite people\nN, Copy link\nC, Revoke\nD\nX, Select all\nA]",
+        "own_check": false
+      }
+    ],
+    "listed": false,
     "fixed": null,
     "clean_nights": 0
   }
