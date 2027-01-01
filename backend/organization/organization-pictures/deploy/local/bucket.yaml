@@ -1,0 +1,24 @@
+# The operator names the bucket after the namespace and this name: typewriter-organization-pictures.
+apiVersion: rustfs.badhouseplants.net/v1beta1
+kind: RustFSBucket
+metadata:
+  name: organization-pictures
+  namespace: typewriter
+spec:
+  instance: rustfs-instance
+  # Everybody reads the pictures at PICTURES_ADDRESS without signing in.
+  access: download
+  cleanup: false
+  versioning: false
+  objectLock: false
+---
+# Its key lands in the Secret organization-pictures-writer-bucket-creds.
+apiVersion: rustfs.badhouseplants.net/v1beta1
+kind: RustFSBucketUser
+metadata:
+  name: organization-pictures-writer
+  namespace: typewriter
+spec:
+  bucket: organization-pictures
+  access: readWrite
+  cleanup: false

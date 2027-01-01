@@ -5,7 +5,7 @@ world organization-pictures {
   import wasmcloud:nats/types@0.1.0;
   import wasmcloud:nats/core@0.1.0;
   import wasmcloud:nats/jetstream@0.1.0;
-  // The host's binding of this name says where the bucket is and holds its credentials.
+  // The deployment binds this name to a bucket: where it is and with which key.
   import organization-pictures: wasmcloud:blobstore/blobstore@0.1.0;
   export wasmcloud:nats/core-handler@0.1.0;
 }

@@ -17,7 +17,7 @@ spec:
               configFrom:
                 - name: organization-pictures-settings  # the bucket's name and public address, see each overlay
       hostInterfaces:
-        # The host binds this name to a bucket. Its place and credentials are the host's, never the workload's.
+        # Each overlay binds this name to its bucket: where it is and with which key.
         - namespace: wasmcloud
           package: blobstore
           version: "0.1.0"
