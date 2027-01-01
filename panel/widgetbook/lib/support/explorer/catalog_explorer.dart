@@ -61,6 +61,13 @@ class CatalogExplorer extends HookWidget {
         );
   }
 
+  /// Gives [node] the keyboard after this frame. What is still hidden cannot take
+  /// it yet.
+  static void _focusNext(BuildContext context, FocusNode node) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) node.requestFocus();
+      });
+
   @override
   Widget build(BuildContext context) {
     final chosen = useValueNotifier(_firstOf(context, published), [published]);
@@ -123,10 +130,18 @@ class CatalogExplorer extends HookWidget {
       return null;
     }, [stage]);
 
-    void showList({required bool shown}) {
-      listed.value = shown;
-      browsing.value = shown;
-      if (shown) list.requestFocus();
+    final back = useFocusNode(debugLabel: "Back to the catalog");
+    void showList() {
+      listed.value = true;
+      browsing.value = true;
+      _focusNext(context, list);
+    }
+
+    // With [toPanel] the panel opens something that takes the keyboard.
+    void hideList({bool toPanel = false}) {
+      listed.value = false;
+      browsing.value = false;
+      if (!toPanel) _focusNext(context, back);
     }
 
     // The same tree at every width and with the list hidden. Each of the two is
@@ -149,9 +164,13 @@ class CatalogExplorer extends HookWidget {
                     children: [
                       Offstage(
                         offstage: listed.value,
-                        child: _BackToCatalog(
-                          chosen: chosen,
-                          onPressed: () => showList(shown: true),
+                        child: ExcludeFocus(
+                          excluding: listed.value,
+                          child: _BackToCatalog(
+                            chosen: chosen,
+                            focusNode: back,
+                            onPressed: showList,
+                          ),
                         ),
                       ),
                       Expanded(
@@ -211,7 +230,7 @@ class CatalogExplorer extends HookWidget {
                             },
                             onStartOver: run.restart,
                             beside: beside,
-                            onLeave: () => showList(shown: false),
+                            onLeave: hideList,
                           ),
                         ),
                       ),
@@ -267,7 +286,7 @@ class _Browser extends HookWidget {
   final VoidCallback onShow;
 
   /// Leaves the whole window to the panel.
-  final VoidCallback onLeave;
+  final void Function({bool toPanel}) onLeave;
 
   /// Takes away everything a person made or changed.
   final VoidCallback onStartOver;
@@ -369,7 +388,9 @@ class _Browser extends HookWidget {
                 onContent: (next) {
                   content.value = next;
                   onShow();
-                  if (next == PartContent.own && !beside) onLeave();
+                  if (next == PartContent.own && !beside) {
+                    onLeave(toPanel: true);
+                  }
                 },
               ),
               if (!beside)
@@ -441,9 +462,13 @@ class _Chosen extends StatelessWidget {
                         tooltip: "Copy where its code is: $declared",
                         icon: const Icon(Icons.code_rounded),
                         size: ButtonSize.small,
-                        onPressed: () => unawaited(
-                          Clipboard.setData(ClipboardData(text: declared)),
-                        ),
+                        onPressed: () async {
+                          final teller = Teller.of(context);
+                          await Clipboard.setData(
+                            ClipboardData(text: declared),
+                          );
+                          teller.done("Copied $declared");
+                        },
                       ),
                   ],
                 ),
@@ -554,9 +579,14 @@ class CatalogNotice extends HookWidget {
 
 /// The way back to the list where it has no room beside the panel.
 class _BackToCatalog extends HookWidget {
-  const _BackToCatalog({required this.chosen, required this.onPressed});
+  const _BackToCatalog({
+    required this.chosen,
+    required this.focusNode,
+    required this.onPressed,
+  });
 
   final ValueNotifier<PublishedPart> chosen;
+  final FocusNode focusNode;
   final VoidCallback onPressed;
 
   @override
@@ -575,6 +605,7 @@ class _BackToCatalog extends HookWidget {
           children: [
             Button(
               label: "Catalog",
+              focusNode: focusNode,
               icon: const Icon(Icons.arrow_back_rounded),
               strength: ButtonStrength.plain,
               size: ButtonSize.small,

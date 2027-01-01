@@ -26,9 +26,9 @@ class PartOutline extends HookWidget {
       child: CustomPaint(
         size: Size.infinite,
         painter: _Ring(
-          opened?.at,
+          opened,
           time,
-          within: context,
+          over: context,
           color: context.colors.focusRing,
           radius: context.shapes.medium,
           still: MediaQuery.disableAnimationsOf(context),
@@ -40,17 +40,17 @@ class PartOutline extends HookWidget {
 
 class _Ring extends CustomPainter {
   _Ring(
-    this.at,
+    this.opened,
     this.time, {
-    required this.within,
+    required this.over,
     required this.color,
     required this.radius,
     required this.still,
   }) : super(repaint: time);
 
-  final Element? at;
+  final OpenedPart? opened;
   final Animation<double> time;
-  final BuildContext within;
+  final BuildContext over;
   final Color color;
   final double radius;
   final bool still;
@@ -87,22 +87,17 @@ class _Ring extends CustomPainter {
 
   /// Where it is now. The page below may still move or scroll.
   Rect? get _place {
-    final at = this.at;
-    if (at == null || !at.mounted) return null;
-    final own = within.findRenderObject();
-    final part = at.findRenderObject();
-    if (own is! RenderBox || part is! RenderBox) return null;
+    final own = over.findRenderObject();
+    final part = opened?.at;
+    if (own is! RenderBox || part == null) return null;
     if (!part.attached || !part.hasSize) return null;
     Rect on(RenderBox box) => MatrixUtils.transformRect(
       box.getTransformTo(null),
       Offset.zero & box.size,
     );
-    final list = at
-        .findAncestorStateOfType<ScrollableState>()
-        ?.context
-        .findRenderObject();
+    final list = opened?.within;
     final whole = on(part);
-    final seen = list is RenderBox && list.hasSize
+    final seen = list != null && list.attached && list.hasSize
         ? whole.intersect(on(list))
         : whole;
     if (seen.isEmpty) return null;
@@ -114,5 +109,5 @@ class _Ring extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ring old) =>
-      old.at != at || old.color != color || old.still != still;
+      old.opened != opened || old.color != color || old.still != still;
 }

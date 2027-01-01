@@ -56,6 +56,17 @@ void main() {
     await tester.lookFor("${page.name} page layout");
     await tester.runStory(duration: const Duration(seconds: 4));
     expect(tester.sheet, lessThan(0.6));
+
+    // Who is quicker than the sheet is not left with one that is up.
+    await tester.typeWords("deadline event");
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    for (var frame = 0; frame < 200 && tester.sheet < 0.8; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.sheet, greaterThan(0.8));
+    tester.widget<CatalogBrowser>(find.byType(CatalogBrowser)).onChosen(page);
+    await tester.runStory(duration: const Duration(seconds: 4));
+    expect(tester.sheet, lessThan(0.6));
   });
 
   testWidgets("a window that gets too narrow for both keeps the list and the "
@@ -91,12 +102,22 @@ void main() {
     await tester.pressOn("Catalog");
     expect(find.byType(CatalogBrowser), findsOneWidget);
     expect(width(), beside);
+    final before = tester.chosen;
+    await tester.pressInStory(LogicalKeyboardKey.arrowDown);
+    expect(
+      tester.chosen.key,
+      isNot(before.key),
+      reason: "the list has the keys",
+    );
   });
 
   testWidgets("a search lists what it finds best match first, tells parts with "
       "one name apart, and Escape ends it", (tester) async {
     await tester.pumpExplorer();
     final before = tester.chosen;
+    await tester.pressOn("Realm");
+    final opened = tester.rows[1].label;
+    expect(tester.rows.first.label, "Realm");
 
     await tester.typeWords("deadline event");
     final rows = tester.rows;
@@ -112,6 +133,11 @@ void main() {
     expect(tester.query, isEmpty);
     expect(tester.chosen.key, before.key);
     expect(tester.rows.where((row) => row.selected), hasLength(1));
+    expect(
+      tester.rows.map((row) => row.label),
+      contains(opened),
+      reason: "its folders stay open",
+    );
   });
 
   testWidgets("a choice that can be made never says why it cannot", (
@@ -174,7 +200,9 @@ extension on WidgetTester {
     matching: find.byType(EditableText),
   );
 
-  String get query => widget<EditableText>(_search).controller.text;
+  EditableText get search => widget<EditableText>(_search);
+
+  String get query => search.controller.text;
 
   Future<void> typeWords(String words) async {
     await tap(_search);

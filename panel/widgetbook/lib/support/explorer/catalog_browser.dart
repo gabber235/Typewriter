@@ -74,7 +74,7 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
     if (_query.text == _searchedFor) return;
     setState(() => _searchedFor = _query.text);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (!_searching) _arrange(_order);
+    if (!_searching) _goToChosen();
   }
 
   /// Ends the search and goes back to the list.
@@ -91,13 +91,20 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
   }
 
   void _arrange(CatalogOrder order) {
+    _order = order;
+    _open.clear();
+    _goToChosen();
+  }
+
+  /// Brings the cursor to the chosen part, or to the first line of a list that
+  /// leaves it out.
+  void _goToChosen() {
     setState(() {
-      _order = order;
-      _open.clear();
       _openAround(widget.chosen);
-      final folders = order.foldersOf(widget.chosen);
-      _cursor = widget.chosen.key;
-      if (folders == null) _cursor = _lines.firstOrNull?.key ?? _cursor;
+      final listed = _order.foldersOf(widget.chosen) != null;
+      _cursor = listed
+          ? widget.chosen.key
+          : _lines.firstOrNull?.key ?? widget.chosen.key;
     });
     _reveal();
   }

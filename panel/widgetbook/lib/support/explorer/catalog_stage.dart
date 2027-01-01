@@ -25,12 +25,15 @@ enum PartContent {
 /// A part after the panel went to its place.
 @immutable
 final class OpenedPart {
-  const OpenedPart(this.part, {this.at, this.where});
+  const OpenedPart(this.part, {this.at, this.within, this.where});
 
   final PublishedPart part;
 
   /// What the panel draws of it, or null when it does not show after all.
-  final Element? at;
+  final RenderBox? at;
+
+  /// The list or form it scrolls in, which hides what is past its edges.
+  final RenderBox? within;
 
   /// The content it shows with, such as "Section of Who is where".
   final String? where;
@@ -174,9 +177,14 @@ final class CatalogStage {
       );
       if (!current()) return true;
     }
-    final at = await _seen(part, location, current);
+    final seen = await _seen(part, location, current);
     if (!current()) return true;
-    _opened.value = OpenedPart(part, at: at, where: _whereIs(location));
+    _opened.value = OpenedPart(
+      part,
+      at: _boxOf(seen),
+      within: _boxOf(seen?.findAncestorStateOfType<ScrollableState>()?.context),
+      where: _whereIs(location),
+    );
     // Who made something goes on with it.
     if (content != PartContent.own) onKeyboard(toPanel: false);
     return true;
@@ -225,18 +233,23 @@ final class CatalogStage {
     final inForm =
         location.path.segments.isNotEmpty ||
         part is PublishedLook && part.role == skir.PresentationRole.inspector;
-    final sheet = _RisingSheet();
+    final sheet = _RisingSheet(onPulled: (from) => _pulledUp = from);
     final at = await _when((sight) {
       if (run.isPressing) return null;
       if (inForm && !sheet.isUp(sight)) return null;
       return _find(part, location, sight);
     }, current);
-    _pulledUp = sheet.from;
     if (at != null && location.path.segments.isNotEmpty) {
       await _sight?.bringIntoView(at, isCurrent: current);
     }
     return at;
   }
+
+  static RenderBox? _boxOf(BuildContext? context) =>
+      switch (context?.findRenderObject()) {
+        final RenderBox box => box,
+        _ => null,
+      };
 
   /// What the panel draws of [part] at [location].
   Element? _find(
@@ -468,8 +481,11 @@ final class CatalogStage {
 /// The inspector of a narrow window on its way up. It is a sheet of which only
 /// the top shows at first, and a part of a form is further down in it.
 final class _RisingSheet {
-  /// How high it was before this pulled it up, or null while nothing did.
-  double? from;
+  _RisingSheet({required this.onPulled});
+
+  /// Hears at once how high it was before this pulled it up, since the part may
+  /// change before it is there.
+  final ValueChanged<double> onPulled;
 
   double? _last;
   var _still = 0;
@@ -491,7 +507,7 @@ final class _RisingSheet {
     _last = size;
     if (_still < _rests) return false;
     if (sheet == null || size > _up - 0.01) return true;
-    from ??= size;
+    onPulled(size);
     _still = 0;
     if (sight.isStill) {
       sheet.jumpTo(_up);
