@@ -24,6 +24,15 @@ class RequiredNatsConnection extends HookConsumerWidget {
   /// How long a page without a connection is worth reading.
   static const _readable = Duration(seconds: 10);
 
+  // A refusal can mean the service checking sign ins is still starting.
+  static const _refusalPauses = [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 45),
+    Duration(minutes: 2),
+    Duration(minutes: 4),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(
@@ -65,11 +74,13 @@ class RequiredNatsConnection extends HookConsumerWidget {
       ref.read(natsProvider.notifier).retry().catchError((Object _) {}),
     );
     final failed = state is NatsFailed || state is NatsClosed;
+    final refused = current?.cause == ConnectionCause.signInRefused;
+    final retryable = refused || (current?.cause.remedy.triesAgain ?? false);
     final wait = useRetryWait(
-      failed: failed && (current?.cause.remedy.triesAgain ?? false)
-          ? current
-          : null,
-      works: state is NatsConnected || state == null,
+      failed: failed && retryable ? current : null,
+      pauses: refused ? _refusalPauses : null,
+      // A definitive refusal also ends any earlier scheduled retry.
+      works: state is NatsConnected || state == null || (failed && !retryable),
       attempt: retry,
     );
 
@@ -83,7 +94,12 @@ class RequiredNatsConnection extends HookConsumerWidget {
           final problem? => ConnectionHelp(
             problem: problem,
             next: wait,
-            trying: state is NatsConnecting,
+            retries: problem.cause == ConnectionCause.signInRefused
+                ? (wait.limitedAttempt, _refusalPauses.length)
+                : null,
+            trying:
+                state is NatsConnecting ||
+                (lost && problem.cause == ConnectionCause.signInRefused),
             onTry: wait.now,
           ),
           null when showScreen => const LoadingScreen(),

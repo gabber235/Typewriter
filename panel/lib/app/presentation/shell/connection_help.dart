@@ -17,6 +17,7 @@ RetryWait useRetryWait({
   required Object? failed,
   required bool works,
   required VoidCallback attempt,
+  List<Duration>? pauses,
 }) {
   final latest = useRef(attempt)..value = attempt;
   final wait = useMemoized(
@@ -25,9 +26,9 @@ RetryWait useRetryWait({
   useEffect(() => wait.dispose, [wait]);
   useEffect(() {
     if (works) wait.succeeded();
-    if (failed != null) wait.failed();
+    if (failed != null) wait.failed(pauses: pauses);
     return null;
-  }, [wait, failed, works]);
+  }, [wait, failed, works, pauses]);
   return wait;
 }
 
@@ -42,9 +43,11 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
     required this.next,
     required this.trying,
     required this.onTry,
+    this.retries,
   }) : super(key: ValueKey(problem.cause.remedy));
 
   final ConnectionProblem problem;
+  final (int, int)? retries;
 
   /// The moment of the next attempt, or null when nobody can tell.
   final ValueListenable<DateTime?> next;
@@ -60,6 +63,9 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
       localWorkProvider.select((state) => state.blocksNavigation),
     );
     final reload = ref.watch(panelReloadProvider);
+    if (retries case (final attempt, final total)) {
+      return _refusal(context, attempt, total, unsaved: unsaved);
+    }
     final (title, text) = switch (remedy) {
       ConnectionRemedy.wait => (
         "Typewriter can't be reached",
@@ -130,6 +136,124 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
     );
   }
 
+  Widget _refusal(
+    BuildContext context,
+    int attempt,
+    int total, {
+    required bool unsaved,
+  }) {
+    final stopped = !trying && next.value == null;
+    final spacing = context.spacing;
+    final theme = Theme.of(context).textTheme;
+    final secondary = Surface.secondaryForegroundOf(context);
+    final message = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          stopped ? "We couldn’t sign you in" : "We’ll try again for you",
+          style: theme.headlineMedium,
+        ),
+        SizedBox(height: spacing.space3),
+        Text(
+          "Your sign in was refused.\nTypewriter may still be starting.\n"
+          "${unsaved ? "You have unsaved changes. Signing in again loses them." : "Your work is saved."}",
+          style: theme.bodyLarge?.copyWith(color: secondary),
+        ),
+        SizedBox(height: spacing.space6),
+        if (stopped)
+          Text("Stopped after $total retries", style: theme.titleMedium)
+        else
+          SizedBox(
+            width: double.infinity,
+            child: _NextAttempt(
+              next,
+              label: attempt == 0 ? "Trying again" : "Retry $attempt of $total",
+            ),
+          ),
+        SizedBox(height: spacing.space2),
+        Row(
+          spacing: spacing.space1,
+          children: [
+            for (var i = 0; i < total; i++)
+              Expanded(
+                child: Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    color: stopped
+                        ? secondary
+                        : i < attempt
+                        ? context.colors.brand
+                        : context.colors.contentPrimary.withValues(alpha: 0.12),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        SizedBox(height: spacing.space6),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: spacing.space3,
+            runSpacing: spacing.space2,
+            children: [
+              _SignInAgain(losesWork: unsaved, primary: stopped),
+              _Reference(problem),
+            ],
+          ),
+        ),
+      ],
+    );
+    return PlaceBuilder(
+      builder: (context, place) {
+        final wide = place.maxWidth >= 680;
+        final figure = SizedBox.fromSize(
+          size: TypewriterCharacter.within(
+            Size(
+              place.maxWidth * (wide ? 0.4 : 0.7),
+              place.maxHeight * (wide ? 0.7 : 0.32),
+            ),
+            most: wide ? 340 : 200,
+          ),
+          child: TypewriterCharacter(
+            doing: stopped
+                ? TypewriterAct.disconnected
+                : TypewriterAct.reconnecting,
+          ),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            const CoverShapes(child: Ghost(child: PanelSample())),
+            Center(
+              child: SingleChildScrollView(
+                primary: false,
+                padding: EdgeInsets.all(spacing.space5),
+                child: ClearPatch(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? 880 : 420),
+                    child: Flex(
+                      direction: wide ? Axis.horizontal : Axis.vertical,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: wide ? spacing.space10 : spacing.space3,
+                      children: [
+                        if (wide || place.maxHeight >= 480) figure,
+                        if (wide) Expanded(child: message) else message,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   /// What the typewriter does about it.
   static TypewriterAct _actOf(
     ConnectionRemedy remedy, {
@@ -147,7 +271,9 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
 ///
 /// Only the seconds come and go. The words before them stay where they are.
 class _NextAttempt extends HookWidget {
-  const _NextAttempt(this.next);
+  const _NextAttempt(this.next, {this.label});
+
+  final String? label;
 
   final ValueListenable<DateTime?> next;
 
@@ -163,8 +289,21 @@ class _NextAttempt extends HookWidget {
     final seconds = moment == null
         ? null
         : max(1, (moment.difference(clock.now()).inMilliseconds / 1000).ceil());
-    // The number stays while it fades.
     final last = useRef(1);
+    if (label case final label?) {
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: context.spacing.space2,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            seconds == null ? "now" : "in $seconds s",
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ],
+      );
+    }
+    // The number stays while it fades.
     if (seconds != null) last.value = seconds;
     final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
       color: Surface.secondaryForegroundOf(context),
@@ -205,14 +344,16 @@ class _NextAttempt extends HookWidget {
 /// Leaves for the sign in page. The app below cannot show a dialog over this
 /// page, so a person who loses work by it has to hold the button.
 class _SignInAgain extends ConsumerWidget {
-  const _SignInAgain({required this.losesWork});
+  const _SignInAgain({required this.losesWork, this.primary = true});
+
+  final bool primary;
 
   final bool losesWork;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Button(
     label: "Sign in again",
-    strength: ButtonStrength.solid,
+    strength: primary ? ButtonStrength.solid : ButtonStrength.soft,
     busyLabel: "Signing out",
     hold: losesWork
         ? const ButtonHold.light("Your unsaved changes are lost.")
