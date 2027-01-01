@@ -1,9 +1,11 @@
+import "package:dartastic_opentelemetry/testing.dart" show InMemorySpanExporter;
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
   const telemetry = NoopPanelTelemetry();
+  final exported = InMemorySpanExporter();
 
   setUpAll(() async {
     await OTel.initialize(
@@ -11,7 +13,7 @@ void main() {
       serviceName: "typewriter-panel-test",
       enableMetrics: false,
       enableLogs: false,
-      spanProcessor: SimpleSpanProcessor(ConsoleExporter()),
+      spanProcessor: SimpleSpanProcessor(exported),
     );
   });
 
@@ -88,6 +90,45 @@ void main() {
       );
     });
   }
+
+  /// The span and the log lines of one NATS request that ends with [error].
+  Future<({Span span, List<String> log})> failedRequest(Object error) async {
+    final log = <String>[];
+    final previous = OTelLog.logFunction;
+    OTelLog.logFunction = log.add;
+    addTearDown(() => OTelLog.logFunction = previous);
+    exported.clear();
+
+    await expectLater(
+      OpenTelemetryPanelTelemetry().traceNats<void>(
+        subject: "test.subject",
+        payloadSize: 0,
+        operationName: "request",
+        operation: (_) => Future<void>.error(error),
+      ),
+      throwsA(same(error)),
+    );
+    await OTel.tracerProvider().forceFlush();
+    return (span: exported.spans.single, log: log);
+  }
+
+  test("a cancelled request ends as cancelled, without an error", () async {
+    final (:span, :log) = await failedRequest(const TransferCancelled());
+
+    expect(span.attributes.getBool("operation.cancelled"), isTrue);
+    expect(span.status, SpanStatusCode.Unset);
+    expect(span.spanEvents ?? const <SpanEvent>[], isEmpty);
+    expect(log, isEmpty);
+  });
+
+  test("a failed request ends as an error", () async {
+    final (:span, :log) = await failedRequest(StateError("network failed"));
+
+    expect(span.attributes.getBool("operation.cancelled"), isNull);
+    expect(span.status, SpanStatusCode.Error);
+    expect(span.spanEvents!.single.name, "exception");
+    expect(log.single, contains("network failed"));
+  });
 
   test("an attempt keeps its trace id, and gives it to its requests", () async {
     String? attempt;

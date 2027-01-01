@@ -213,7 +213,7 @@ final class NatsCoreClient implements NatsClient {
         limit: limits.requestMaxBytes,
       );
     }
-    final connection = await _readyConnection();
+    final connection = await _untilCancelled(_readyConnection(), cancelled);
     if (payload.length <= limits.chunkBytes) {
       return _collect(
         connection,
