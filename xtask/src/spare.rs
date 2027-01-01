@@ -48,15 +48,11 @@ struct Wish {
     served: bool,
 }
 
-/// Wishes for the tests `ready` left out, and starts the runner. Does nothing while no night has recorded
-/// which tests touch which files.
+/// Wishes for the tests `ready` left out, and starts the runner.
 pub fn leave(ctx: &Context) -> Result<()> {
     let Some(shared) = &ctx.shared else {
         return Ok(());
     };
-    if History::Branch(ctx).nights()?.is_empty() {
-        return Ok(());
-    }
     let wish = Wish {
         worktree: ctx.root.clone(),
         commit: snapshot(ctx)?,
@@ -311,7 +307,8 @@ struct Batch {
 
 /// The tests that touch the change checked out in `at` and that `ready` did not run.
 fn work(at: &Context, base: &str) -> Result<Vec<Batch>> {
-    let history = History::Branch(at);
+    // Nothing else on this machine has to ask for it, so without this an old night would choose, or none.
+    let history = History::fetched(at);
     // The last night can have ended before it recorded anything.
     let mut recorded = None;
     for night in history.nights()?.into_iter().rev().take(7) {
@@ -683,7 +680,10 @@ mod tests {
         root.git(&["checkout", "--quiet", "--orphan", "history"]);
         root.git(&["--work-tree=.xtask/history", "add", "--all"]);
         root.git(&["commit", "--quiet", "-m", "night"]);
-        root.git(&["update-ref", "refs/remotes/origin/test-history", "HEAD"]);
+        // Only GitHub has it, as on a machine that never asked for it.
+        root.git(&["branch", "test-history"]);
+        let origin = root.path("").display().to_string();
+        root.git(&["remote", "add", "origin", &origin]);
         root.git(&["checkout", "--quiet", "--force", "--detach", &base]);
 
         root.write("panel/lib/a.dart", "new\n");
