@@ -20,7 +20,10 @@ pub const FILE: &str = ".xtask/cluster-report.json";
 const STEPS: [&str; 4] = ["ci:create", "ci:secret-zero", "ci:flux", "ci:up"];
 
 /// What has to become ready, and what its kind is called.
-const KINDS: [(&str, &str); 5] = [
+const KINDS: [(&str, &str); 7] = [
+    // First, since the others wait for it.
+    ("jobs.batch", JOB),
+    ("gitrepositories.source.toolkit.fluxcd.io", "GitRepository"),
     (
         "kustomizations.kustomize.toolkit.fluxcd.io",
         "Kustomization",
@@ -28,7 +31,10 @@ const KINDS: [(&str, &str); 5] = [
     ("helmreleases.helm.toolkit.fluxcd.io", "HelmRelease"),
     ("terraforms.infra.contrib.fluxcd.io", "Terraform"),
     ("externalsecrets.external-secrets.io", "ExternalSecret"),
-    ("jobs.batch", JOB),
+    (
+        "workloaddeployments.runtime.wasmcloud.dev",
+        "WorkloadDeployment",
+    ),
 ];
 const JOB: &str = "Job";
 
@@ -43,6 +49,8 @@ pub struct Report {
     pub warnings: Vec<Warning>,
     /// The kinds the cluster could not list.
     pub unread: Vec<Word>,
+    /// How much more there was than a report holds.
+    pub left_out: usize,
 }
 
 /// One word of letters, such as `BackoffLimitExceeded`. Kubernetes calls for a reason like that, but
@@ -190,9 +198,8 @@ impl Report {
             Some(found) => report.warnings = warnings(found),
             None => report.unread.extend(Word::new("Event")),
         }
-        report.objects.truncate(MOST);
-        report.pods.truncate(MOST);
-        report.warnings.truncate(MOST);
+        report.left_out =
+            cut(&mut report.objects) + cut(&mut report.pods) + cut(&mut report.warnings);
         report
     }
 
@@ -200,6 +207,13 @@ impl Report {
     pub fn stopped_in(&self) -> Option<&Name> {
         self.steps.iter().find(|it| !it.passed).map(|it| &it.name)
     }
+}
+
+/// Keeps the first [`MOST`] and says how many went.
+fn cut<T>(found: &mut Vec<T>) -> usize {
+    let more = found.len().saturating_sub(MOST);
+    found.truncate(MOST);
+    more
 }
 
 /// The tasks of the Infrastructure repository that `output` says ran, by the lines devenv prints around
@@ -502,6 +516,9 @@ impl fmt::Display for Report {
         for kind in &self.unread {
             writeln!(f, "the cluster could not list any {kind}")?;
         }
+        if self.left_out > 0 {
+            writeln!(f, "and {} more", self.left_out)?;
+        }
         Ok(())
     }
 }
@@ -564,8 +581,8 @@ mod tests {
         let report = Report::from_lists(broken);
         assert_eq!(
             report.to_string(),
-            "Kustomization flux-system/platform: Ready=False (HealthCheckFailed) Healthy=False\n\
-             Job artifact-keeper/repositories: says nothing yet\n\
+            "Job artifact-keeper/repositories: says nothing yet\n\
+             Kustomization flux-system/platform: Ready=False (HealthCheckFailed) Healthy=False\n\
              Pod artifact-keeper/repositories-chfq4: Running, setup restarted 3 times ended with \
              exit code 11 (Error)\n\
              Pod openbao/openbao-0: Pending, openbao waits for ImagePullBackOff\n\
@@ -579,9 +596,28 @@ mod tests {
 
     #[test]
     fn a_kept_report_with_anything_but_plain_words_is_refused() {
-        let kept = json!({"steps": [], "objects": [], "pods": [], "unread": [],
+        let kept = json!({"steps": [], "objects": [], "pods": [], "unread": [], "left_out": 0,
             "warnings": [{"kind": "Pod", "name": "a/b", "reason": "token abc", "count": 1}]});
         assert!(serde_json::from_value::<Report>(kept).is_err());
+    }
+
+    #[test]
+    fn a_report_that_is_cut_keeps_the_jobs_and_says_how_much_is_missing() {
+        let stuck = |resource: &str| {
+            let count = match resource {
+                "jobs.batch" => 1,
+                "helmreleases.helm.toolkit.fluxcd.io" => MOST,
+                _ => 0,
+            };
+            let items: Vec<_> = (0..count)
+                .map(|it| json!({"metadata": {"namespace": "a", "name": format!("b-{it}")}}))
+                .collect();
+            Some(json!({ "items": items }).to_string())
+        };
+        let report = Report::from_lists(stuck);
+        assert_eq!(report.objects.len(), MOST);
+        assert_eq!(report.objects[0].kind.to_string(), JOB);
+        assert!(report.to_string().ends_with("\nand 1 more\n"), "{report}");
     }
 
     #[test]

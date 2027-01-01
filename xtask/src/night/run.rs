@@ -437,6 +437,7 @@ mod tests {
         root.write(READERS, "nobody\n");
         root.write("night-full.log", "token abc");
         let out = root.dir("out");
+        root.write("out/night-full.log.age", "half of it");
         assert!(seal(&root.ctx, &root.path("night-full.log"), &out).is_err());
         assert_eq!(fs::read_dir(out).unwrap().count(), 0);
     }
