@@ -304,9 +304,7 @@ Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
         ),
       ),
     ],
-    "Is still looking": [
-      contentTypes((_) => Completer<skir.ResolveContentTypesResponse>().future),
-    ],
+    "Is still looking": [_stillLooking],
     "Cannot tell": [
       contentTypes(
         (request) async => _meaning(
@@ -321,6 +319,27 @@ Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
     ],
     "Now says text": [contentTypes((request) async => _meaningText(request))],
   }),
+);
+
+/// The uses of a book while the Realm looks up what each of them asks for. A
+/// shape stands where the field comes, since nothing of its type is known yet.
+///
+/// It has a story of its own because the test that renders every story turns one
+/// knob at a time, and two lead here in "Types that follow from something else".
+@widgetbook.UseCase(
+  name: "A type that is still looked up",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget typeStillLookedUpUseCase(BuildContext context) => _inspecting(
+  context,
+  options: const {"A book and its uses": "Book: Toll gate"},
+  traits: [_stillLooking],
+);
+
+/// The Realm never says what a type means.
+final _stillLooking = contentTypes(
+  (_) => Completer<skir.ResolveContentTypesResponse>().future,
 );
 
 /// The Realm's answer in which every type means [meaning].
