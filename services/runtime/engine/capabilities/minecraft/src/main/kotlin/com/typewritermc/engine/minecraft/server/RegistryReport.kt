@@ -20,15 +20,15 @@ import com.typewritermc.types.TypewriterType
  * What [engine] has of every kind of key but its worlds, items and blocks. [keys] holds the kinds a server says nothing
  * more about, by the label of the kind, and each of the others has its own field. A kind that is missing or null is one
  * this server cannot list, so nobody may say it lacks a key of it. One that is empty is known to have none. They share one
- * report, so a reload never leaves a recipe of before it beside a tag of after it.
+ * report, so a reload never leaves a recipe of before it beside a tag of after it. [members] gives all that is in the tags.
  */
 @TypewriterType(id = REGISTRY_REPORT_TYPE_ID)
 data class RegistryReport(
     @Key override val engine: Engine,
     val keys: Map<String, Set<String>>,
-    val itemTags: Map<ItemTag, ItemTagFacts>? = null,
-    val blockTags: Map<BlockTag, BlockTagFacts>? = null,
-    val entityTypeTags: Map<EntityTypeTag, EntityTypeTagFacts>? = null,
+    val itemTags: Map<ItemTag, TagContents<ItemTag, ItemType>>? = null,
+    val blockTags: Map<BlockTag, TagContents<BlockTag, BlockType>>? = null,
+    val entityTypeTags: Map<EntityTypeTag, TagContents<EntityTypeTag, EntityType>>? = null,
     val enchantments: Map<Enchantment, EnchantmentFacts>? = null,
     val gameRules: Map<GameRule, GameRuleFacts>? = null,
 ) : ServerReport

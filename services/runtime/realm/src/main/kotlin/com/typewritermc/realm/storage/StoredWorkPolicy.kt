@@ -8,6 +8,9 @@ internal interface StoredWorkPolicy : AutoCloseable {
 
     val outputs: Set<String> get() = emptySet()
 
+    /** The declarations of which this acts on each single change, so that one has to say what it made of the row. */
+    val told: Set<String> get() = emptySet()
+
     /** Whose deadlines this policy runs in [publication]. Those of anyone else wait until whoever runs them is back. */
     suspend fun deadlines(publication: String): Set<String> = emptySet()
 

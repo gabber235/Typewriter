@@ -115,6 +115,7 @@ internal class StoredRuleRuntime private constructor(
 
     private fun activate() {
         val outputs = receivers.keys + policies.flatMap { it.outputs }
+        repository.tell(policies.flatMapTo(linkedSetOf()) { it.told })
         repository.executable(catalog.executionFingerprint, outputs)
     }
 
@@ -132,11 +133,14 @@ internal class StoredRuleRuntime private constructor(
         return repository.installScans(publication, allScans.keys, allScans, receivers)
     }
 
-    suspend fun step(): Boolean {
-        val admitted = admitDeadlines(DEADLINE_PAGE)
-        val emptied = emptyOutdated()
-        return maintenance.step() || admitted || emptied
-    }
+    private val steps: Map<StoredStep, suspend () -> Boolean> =
+        mapOf<StoredStep, suspend () -> Boolean>(
+            StoredStep.Deadlines to { admitDeadlines(DEADLINE_PAGE) },
+            StoredStep.Endings to ::emptyOutdated,
+        ) + maintenance.steps
+
+    /** One turn of everything there is to do. A step that [failed] is tried again in the next turn and holds up no other. */
+    suspend fun step(failed: StoredStepFailed = { _, failure -> throw failure }): Boolean = steps.runEach(failed)
 
     /** Stores some of the rows that something which ended is still in as they already read. */
     private suspend fun emptyOutdated(): Boolean {

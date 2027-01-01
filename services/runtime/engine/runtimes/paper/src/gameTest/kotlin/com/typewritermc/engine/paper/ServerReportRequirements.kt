@@ -22,6 +22,7 @@ import com.typewritermc.engine.minecraft.server.Items
 import com.typewritermc.engine.minecraft.server.blockReport
 import com.typewritermc.engine.minecraft.server.gameReport
 import com.typewritermc.engine.minecraft.server.itemReport
+import com.typewritermc.engine.minecraft.server.members
 import com.typewritermc.engine.minecraft.server.registryReport
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
@@ -93,12 +94,12 @@ val ServerReportRequirements by testSuite(compartment = { GameCompartment }) {
 
         val registries = reported(::registryReport)
         same("pigs", "minecraft:pig" in registries.keys.getValue(EntityType.label), true)
-        val planks = checkNotNull(registries.itemTags).getValue(ItemTag.of("planks"))
-        val logs = checkNotNull(registries.blockTags).getValue(BlockTag.of("logs"))
-        val skeletons = checkNotNull(registries.entityTypeTags).getValue(EntityTypeTag.of("skeletons"))
-        same("planks", ItemType.of("oak_planks") in planks.items, true)
-        same("logs", BlockType.of("oak_log") in logs.blocks, true)
-        same("skeletons", EntityType.of("skeleton") in skeletons.entityTypes, true)
+        val planks = checkNotNull(registries.itemTags).members().getValue(ItemTag.of("planks"))
+        val logs = checkNotNull(registries.blockTags).members().getValue(BlockTag.of("logs"))
+        val skeletons = checkNotNull(registries.entityTypeTags).members().getValue(EntityTypeTag.of("skeletons"))
+        same("planks", ItemType.of("oak_planks") in planks, true)
+        same("logs", BlockType.of("oak_log") in logs, true)
+        same("skeletons", EntityType.of("skeleton") in skeletons, true)
         same("sharpness", registries.enchantments?.get(Enchantment.of("sharpness")), EnchantmentFacts(1, 5))
         same(
             "game rules",

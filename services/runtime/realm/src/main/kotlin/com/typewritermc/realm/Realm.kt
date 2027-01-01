@@ -50,6 +50,7 @@ import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.Retries
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.storage.StoredRuleRuntime
+import com.typewritermc.realm.storage.StoredStep
 import com.typewritermc.realm.storage.execute
 import com.typewritermc.realm.storage.ownerKey
 import com.typewritermc.services.libs.communicator.router.CommunicatorRouter
@@ -292,24 +293,36 @@ internal class Realm(
                     if (current != null && current != observed) {
                         if (storedRules.install(current)) observed = current
                     }
-                    if (current == null || !storedRules.step()) delay(20)
+                    val failures = mutableListOf<Pair<StoredStep, Exception>>()
+                    val progressed = current != null && storedRules.step { step, failure -> failures += step to failure }
+                    failures.forEach { (step, failure) -> maintenanceFailed(step.doing, failure) }
+                    if (failures.isNotEmpty()) {
+                        delay(100)
+                    } else if (!progressed) {
+                        delay(20)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    telemetry.mainSpan(
-                        "realm.stored.maintenance.failed",
-                        ErrorSlug.of("realm-stored-maintenance-failed"),
-                    ) { span ->
-                        span.annotate { operationOutcome("failed") }
-                        span.event(
-                            "stored.maintenance.failed",
-                            EventProjection.log(LogSeverity.WARN, "Stored computation failed"),
-                        ) { exception(failure) }
-                    }
+                    maintenanceFailed("taking over what is published", failure)
                     delay(100)
                 }
             }
         }
+    }
+
+    private suspend fun maintenanceFailed(
+        doing: String,
+        failure: Exception,
+    ) = telemetry.mainSpan(
+        "realm.stored.maintenance.failed",
+        ErrorSlug.of("realm-stored-maintenance-failed"),
+    ) { span ->
+        span.annotate { operationOutcome("failed") }
+        span.event(
+            "stored.maintenance.failed",
+            EventProjection.log(LogSeverity.WARN, "Stored computation failed while $doing"),
+        ) { exception(failure) }
     }
 
     suspend fun shutdown() {

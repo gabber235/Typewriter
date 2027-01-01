@@ -54,13 +54,14 @@ internal class StoredRow(
 /** What the [records] of stored rows read as. Every read of a stored value goes through here. */
 internal fun Transaction.read(records: List<Value>): List<StoredRow> {
     val ended = if (records.any { it.strings("mentions").isNotEmpty() }) ended() else emptyMap()
-    return records.map { record ->
+    val (values, mentioned) = listOf("value", "mentioned").map { texts(records, it) }
+    return records.mapIndexed { index, record ->
         val address = StoredAddress.decode(checkNotNull(record.string("address")))
-        val stored = Json.parseToJsonElement(checkNotNull(record.string("value")))
+        val stored = Json.parseToJsonElement(values[index]).unpacked()
         val written = checkNotNull(record.long("at"))
         val gone = record.strings("mentions").filterTo(hashSetOf()) { find -> ended[find]?.let { written <= it } == true }
-        val mentions = record.string("mentioned")?.let(::decodeMentions).orEmpty()
-        if (gone.isEmpty()) return@map StoredRow(address, stored, mentions, outdated = false)
+        val mentions = decodeMentions(mentioned[index])
+        if (gone.isEmpty()) return@mapIndexed StoredRow(address, stored, mentions, outdated = false)
         val left = DataValue.serializer.fromJson(stored).without(mentions, gone)
         StoredRow(
             address,

@@ -13,9 +13,9 @@ import com.typewritermc.engine.minecraft.server.GameRuleFacts
 import com.typewritermc.engine.minecraft.server.GameRuleValue
 import com.typewritermc.engine.minecraft.server.ItemReport
 import com.typewritermc.engine.minecraft.server.ItemReportDefinition
-import com.typewritermc.engine.minecraft.server.ItemTagFacts
 import com.typewritermc.engine.minecraft.server.RegistryReport
 import com.typewritermc.engine.minecraft.server.RegistryReportDefinition
+import com.typewritermc.engine.minecraft.server.TagContents
 import com.typewritermc.engine.minecraft.server.reportedBy
 import com.typewritermc.engine.minecraft.text.RichText
 import com.typewritermc.identity.Engine
@@ -110,7 +110,7 @@ val ItemRoundTripTest by testSuite {
             RegistryReport(
                 Engine(EngineId("survival")),
                 keys = mapOf("biome" to setOf("minecraft:plains"), "recipe" to emptySet()),
-                itemTags = mapOf(ItemTag.of("logs") to ItemTagFacts(setOf(ItemType.of("oak_log")))),
+                itemTags = mapOf(ItemTag.of("logs") to TagContents(setOf(ItemTag.of("oak_logs")), setOf(ItemType.of("birch_log")))),
                 blockTags = emptyMap(),
                 entityTypeTags = null,
                 enchantments = mapOf(Enchantment.of("sharpness") to EnchantmentFacts(1, 5)),

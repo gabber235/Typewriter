@@ -51,13 +51,13 @@ val RegistriesTest by testSuite {
     }
 
     test("a server says what is in a tag, how high an enchantment goes and what a game rule holds") {
-        val logs = ItemTagFacts(setOf(ItemType.of("oak_log"), ItemType.of("birch_log")))
+        val logs = setOf(ItemType.of("oak_log"), ItemType.of("birch_log"))
         val report =
             RegistryReport(
                 Engine(EngineId("survival")),
                 keys = emptyMap(),
-                itemTags = mapOf(ItemTag.of("logs") to logs, ItemTag.of("mypack:nothing") to ItemTagFacts(emptySet())),
-                blockTags = mapOf(BlockTag.of("dirt") to BlockTagFacts(setOf(BlockType.of("dirt")))),
+                itemTags = mapOf(ItemTag.of("logs") to logs, ItemTag.of("mypack:nothing") to emptySet()).nested(),
+                blockTags = mapOf(BlockTag.of("dirt") to setOf(BlockType.of("dirt"))).nested(),
                 entityTypeTags = emptyMap(),
                 enchantments =
                     mapOf(

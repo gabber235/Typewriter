@@ -5,6 +5,33 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 
 val StoredMaintenanceLivenessTest by testSuite {
+    test("a step that keeps failing is named and holds up no other step") {
+        storedDatabase { store ->
+            val output = StoredAddress("output")
+            store.admit("source")
+            store.advanceInvalidation(
+                store.invalidations(1).single(),
+                StoredDependencyPage(emptyList(), null, finished = true),
+                listOf(StoredDependent("work", emptyMap(), setOf(output))),
+            ) shouldBe true
+            store.admit("another")
+            val broken = IllegalStateException("The database answers too much")
+            val maintenance =
+                StoredMaintenance(
+                    store,
+                    bindings = { _, _ -> emptyList() },
+                    changed = { throw broken },
+                    evaluate = { work, view -> view.produce(work.key, output, JsonPrimitive(1)) },
+                )
+            val failures = mutableListOf<Pair<StoredStep, Exception>>()
+
+            repeat(2) { maintenance.step { step, failure -> failures += step to failure } }
+
+            store.get(output) shouldBe JsonPrimitive(1)
+            failures shouldBe List(2) { StoredStep.Changes to broken }
+        }
+    }
+
     test("a duplicate binding cannot poison journal admission or unrelated maintenance") {
         storedDatabase { store ->
             val result = StoredAddress("total")
