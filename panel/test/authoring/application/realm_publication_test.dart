@@ -1,3 +1,4 @@
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
@@ -319,6 +320,59 @@ void main() {
     });
   }
 
+  const away = NatsClientException(
+    kind: NatsFailureKind.noResponders,
+    message: "The realm is away",
+  );
+
+  for (final failing in ["watch", "query"]) {
+    test("a check whose $failing gets no answer recovers without an edit", () {
+      var gone = true;
+      _observeChecks((route) => gone && route == failing ? throw away : null, (
+        async,
+        observed,
+        view,
+      ) {
+        async.elapse(const Duration(seconds: 10));
+        expect(observed.last, const PublicationObservation.unanswered());
+        final before = observed.length;
+
+        gone = false;
+        async.elapse(const Duration(seconds: 30));
+        expect(observed.skip(before), [PublicationObservation.available(view)]);
+      });
+    });
+  }
+
+  test("a realm that comes back with an error is told apart from one that is "
+      "away, and its cause is reported once", () {
+    final reported = <Object>[];
+    final report = FlutterError.onError;
+    FlutterError.onError = (details) => reported.add(details.exception);
+    addTearDown(() => FlutterError.onError = report);
+    Uint8List? Function() answer = () => throw away;
+    _observeChecks((route) => route == "query" ? answer() : null, (
+      async,
+      observed,
+      view,
+    ) {
+      async.elapse(const Duration(seconds: 10));
+      expect(observed.last, const PublicationObservation.unanswered());
+      expect(reported, isEmpty);
+
+      answer = () => skir.QueryPublicationViewResponse.serializer.toBytes(
+        skir.QueryPublicationViewResponse.createInternalError(),
+      );
+      async.elapse(const Duration(minutes: 2));
+      expect(observed.last, const PublicationObservation.unavailable());
+      expect(reported, [isA<StateError>()]);
+
+      answer = () => null;
+      async.elapse(const Duration(seconds: 30));
+      expect(observed.last, PublicationObservation.available(view));
+    });
+  });
+
   test("publication transport fetches a coherent bounded view for each "
       "identity hint", () async {
     final world = await signedInWorld([
@@ -397,3 +451,51 @@ void main() {
 }
 
 final _realmId = skir.recordId("service:realm1");
+
+/// Observes the checks of a realm whose review is ready to read, for [body].
+///
+/// [failing] may throw or answer in place of the realm on the `watch` and the
+/// `query` route. Null lets the realm answer.
+void _observeChecks(
+  Uint8List? Function(String route) failing,
+  void Function(
+    FakeAsync async,
+    List<PublicationObservation> observed,
+    skir.PublicationView view,
+  )
+  body,
+) => fakeAsync((async) {
+  final world = testWorld([
+    signedIn(ada, organization: acme),
+    realmPublicationOverNats(),
+  ]);
+  final view = skir.PublicationView(
+    id: skir.PublicationViewId(value: "saved"),
+    status: blockedPublicationStatus(),
+  );
+  final answers = {
+    "watch": skir.WatchPublicationResponse.serializer.toBytes(
+      skir.WatchPublicationResponse.wrapViewChanged(
+        skir.PublicationViewChanged(current: view.id),
+      ),
+    ),
+    "query": skir.QueryPublicationViewResponse.serializer.toBytes(
+      skir.QueryPublicationViewResponse.wrapView(view),
+    ),
+  };
+  for (final MapEntry(key: route, value: answer) in answers.entries) {
+    world.nats.registerHandler(
+      "service.to.realm1.organization.acme.realm.editor.authoring"
+      ".publication.$route",
+      (_) => failing(route) ?? answer,
+    );
+  }
+  final observed = <PublicationObservation>[];
+  final subscription = world.container
+      .read(realmPublicationRepositoryProvider(acme.organizationId, _realmId))
+      .watch()
+      .listen(observed.add);
+  body(async, observed, view);
+  unawaited(subscription.cancel());
+  async.flushMicrotasks();
+});
