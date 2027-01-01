@@ -360,32 +360,32 @@ void main() {
     }
   });
 
-  testWidgets("a new name is only wrong once a person leaves it empty", (
-    tester,
-  ) async {
+  testWidgets("a new element may stay without a name, and says what a name is "
+      "for", (tester) async {
     final panel = await openPage(tester);
-    await createElement(panel);
-    expect(find.textContaining("must not be empty"), findsNothing);
+    final created = await createElement(panel);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await panel.settle();
 
-    expect(find.textContaining("must not be empty"), findsOne);
-  });
+    expect(
+      panel.container
+          .read(resourceIssuesProvider(panel.world.requireRealm.scope))
+          .requireValue
+          .currentFor(created),
+      isEmpty,
+    );
+    final hint = find.text("Add a name");
+    expect(
+      tester.widget<Text>(hint).style!.color,
+      isNot(InspectionName.styleOf(tester.element(hint))!.color),
+      reason: "it does not look like a name",
+    );
+    expect(find.text("With a name, formulas can use it."), findsOne);
 
-  testWidgets("a new name that is emptied again is wrong at once", (
-    tester,
-  ) async {
-    final panel = await openPage(tester);
-    await createElement(panel);
-
-    tester.testTextInput.enterText("Glow");
-    await panel.settle();
-    expect(find.textContaining("must not be empty"), findsNothing);
-    tester.testTextInput.enterText("");
-    await panel.settle();
-
-    expect(find.textContaining("must not be empty"), findsOne);
+    await panel.field("Name").type("Glow");
+    await panel.press(LogicalKeyboardKey.tab);
+    expect(find.text("With a name, formulas can use it."), findsNothing);
   });
 
   testWidgets("one undo takes back a new element while its name is untouched", (

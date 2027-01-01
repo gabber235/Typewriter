@@ -60,6 +60,59 @@ void main() {
     },
   );
 
+  group("a problem told away from its field", () {
+    final document = ExampleRealm.document;
+    skir.ValuePath path(List<String> fields) => skir.ValuePath(
+      segments: [
+        for (final name in fields) skir.PathSegment.createField(name: name),
+      ],
+    );
+    String told(String resource, List<String> fields, {String? message}) {
+      final at = skir.ValueLocation(
+        resource: ExampleRealm.named
+            .singleWhere((entry) => entry.$1 == resource)
+            .$2,
+        path: path(fields),
+      );
+      return ResourceIssues.evaluate(
+        document: document,
+        publication: RealmPublicationView.blocked(
+          blockedPublicationReview(
+            problem: realmDiagnostic(
+              "told",
+              at,
+              message: message ?? "Must not be empty",
+            ).publicationDetails,
+          ),
+        ),
+      ).findings.singleWhere((it) => it.saved).diagnostic.toldAway;
+    }
+
+    test("says the field the way the inspector does", () {
+      expect(told("Variable: coins", ["name"]), "Name: Must not be empty");
+      // The inspector calls the title of a book its name.
+      expect(told("Book: Market days", ["title"]), "Name: Must not be empty");
+    });
+
+    test("says the field around a value, not the parts nobody sees", () {
+      expect(
+        told("Simple Message Action: keeper_thanks", ["message", "value"]),
+        "Message: Must not be empty",
+      );
+    });
+
+    test("puts the field before a whole sentence too", () {
+      expect(
+        told("Variable: coins", ["holds"], message: "A field needs a name."),
+        "Holds: A field needs a name.",
+      );
+    });
+
+    test("says nothing more about a resource as a whole", () {
+      expect(told("Variable: coins", []), "Must not be empty");
+    });
+  });
+
   test("fixing an unsaved value clears current red state but preserves saved blocker", () {
     final previous = unfilled;
     final issues = ResourceIssues.evaluate(
@@ -91,7 +144,7 @@ void main() {
       expect(review.projectSavedIssues(base).single.current, isTrue);
       for (final retained in [
         RealmPublicationView.checking(display: review.review),
-        RealmPublicationView.unavailable("Offline", display: review.review),
+        RealmPublicationView.unanswered(display: review.review),
         RealmPublicationView.requestActive(display: review.review),
         RealmPublicationView.uncertain(
           "Unknown outcome",

@@ -1171,7 +1171,7 @@ class EventRuntime(
 
     private fun nameOf(event: Event): String =
         when (event) {
-            is TriggeredEvent<*> -> event.entry.name
+            is TriggeredEvent<*> -> event.entry.name.ifBlank { event.resource.resource.value }
             else -> event::class.simpleName ?: "event"
         }
 

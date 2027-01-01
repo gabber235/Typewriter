@@ -467,20 +467,21 @@ fun <E : Event> eventEntry(
         ),
     )
 
-/** A cancelable event entry named [id] about [Said], which denies it while [cancel] holds and links as [saidEntry] does. */
+/** A cancelable event entry [id], called [name], about [Said], which denies it while [cancel] holds and links as [saidEntry] does. */
 fun cancelableSaidEntry(
     id: String,
     condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
     cancel: Var<Boolean, EventContext<Said>> = Var.Value(false),
     next: List<String> = emptyList(),
     refused: List<String> = emptyList(),
+    name: String = id,
 ): PublishedResource =
     PublishedResource(
         id,
         CancelableEventEntryDefinition.id.use(listOf(SaidDefinition.id.use())),
         CancelableEventEntry(
             page = Ref(ResourceId("sequence")),
-            name = id,
+            name = name,
             placement = GraphPlacement(),
             triggers = links(next),
             condition = condition,

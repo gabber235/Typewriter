@@ -97,20 +97,20 @@ class InspectionPicture extends StatelessWidget {
 ///
 /// It looks like a title until someone points at it or is in it. Typing changes
 /// nothing yet: the new name counts once typing ends, so it is one step to
-/// undo. Escape and an empty name bring the old one back.
+/// undo. Escape brings the old one back.
 class NameField extends HookWidget {
   const NameField({
     required this.name,
     required this.onRenamed,
     this.onTyping,
-    this.hint,
+    this.mark,
     super.key,
   });
 
   final String name;
 
-  /// Shown while there is no name, such as what the thing is called without one.
-  final String? hint;
+  /// The color of the line around it that says something is wrong with the name.
+  final Color? mark;
 
   /// Null while the name cannot change.
   final ValueChanged<String>? onRenamed;
@@ -123,6 +123,10 @@ class NameField extends HookWidget {
     final text = useTextEditingController(text: name);
     final hovered = useState(false);
     final typing = useState(false);
+    // Somebody else may give it a name while a person is in it. That one counts
+    // unless they typed another than what stood there before.
+    final before = useRef(name);
+    final latest = useRef(name)..value = name;
     useEffect(() {
       if (!typing.value) text.text = name;
       return null;
@@ -131,16 +135,13 @@ class NameField extends HookWidget {
       typing.value = false;
       onTyping?.call(null);
       final next = typed.trim();
-      if (next.isEmpty || next == name) {
-        text.text = name;
-      } else {
-        text.text = next;
-        onRenamed?.call(next);
-      }
+      final changed = next != before.value.trim();
+      text.text = changed ? next : latest.value;
+      if (changed && next != latest.value) onRenamed?.call(next);
     }
 
     final typed = useValueListenable(text).text;
-    final shownHint = hint ?? "Give it a name";
+    const hint = "Add a name";
     const inset = 6.0;
     // The letters stand where those of a title without a field would.
     return Transform.translate(
@@ -148,7 +149,8 @@ class NameField extends HookWidget {
       child: MouseRegion(
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: DecoratedBox(
+        child: AnimatedContainer(
+          duration: context.motion(const Duration(milliseconds: 140)),
           decoration: BoxDecoration(
             color: typing.value || (hovered.value && onRenamed != null)
                 ? WellColors.of(context).fill
@@ -156,7 +158,7 @@ class NameField extends HookWidget {
             borderRadius: context.shapes.mediumBorderRadius,
           ),
           child: WholeWords(
-            text: typed.isEmpty ? shownHint : typed,
+            text: typed.isEmpty ? hint : typed,
             style: InspectionName.styleOf(context),
             // The cursor stands after the last letter.
             beside: 2 * inset + 3,
@@ -166,7 +168,8 @@ class NameField extends HookWidget {
               semanticLabel: "Name",
               entry: const TextEntry(wraps: true),
               look: FieldLook(
-                hint: shownHint,
+                hint: hint,
+                mark: mark,
                 shape: FieldShape(
                   compact: true,
                   padding: const EdgeInsets.symmetric(
@@ -177,11 +180,13 @@ class NameField extends HookWidget {
                       ? null
                       : Surface.colorOf(context),
                   text: style,
-                  hint: style,
                 ),
               ),
               events: FieldEvents(
-                onEnter: () => typing.value = true,
+                onEnter: () {
+                  before.value = text.text;
+                  typing.value = true;
+                },
                 onDismiss: () => text.text = name,
               ),
               onChanged: onTyping,

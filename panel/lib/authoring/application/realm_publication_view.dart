@@ -11,7 +11,14 @@ sealed class PublicationObservation with _$PublicationObservation {
   ) = FetchingPublicationObservation;
   const factory PublicationObservation.available(skir.PublicationView view) =
       AvailablePublicationObservation;
-  const factory PublicationObservation.unavailable(String message) =
+
+  /// The realm gave no answer. The check is repeated until it does.
+  const factory PublicationObservation.unanswered() =
+      UnansweredPublicationObservation;
+
+  /// The realm answered without a review. The check is repeated until it has
+  /// one.
+  const factory PublicationObservation.unavailable() =
       UnavailablePublicationObservation;
 }
 
@@ -40,8 +47,14 @@ sealed class RealmPublicationView with _$RealmPublicationView {
   const factory RealmPublicationView.publishing(
     skir.PublicationStatus_Publishing data,
   ) = PublishingRealmPublication;
-  const factory RealmPublicationView.unavailable(
-    String message, {
+
+  /// The realm does not answer now. The check is repeated until it does.
+  const factory RealmPublicationView.unanswered({
+    skir.PublicationStatus? display,
+  }) = UnansweredRealmPublication;
+
+  /// The realm answered, but without a review a person can use.
+  const factory RealmPublicationView.unavailable({
     skir.PublicationStatus? display,
   }) = UnavailableRealmPublication;
   const factory RealmPublicationView.requestActive({
@@ -69,6 +82,7 @@ sealed class RealmPublicationView with _$RealmPublicationView {
     PublishingRealmPublication(:final data) =>
       skir.PublicationStatus.wrapPublishing(data),
     CheckingRealmPublication(:final display) ||
+    UnansweredRealmPublication(:final display) ||
     UnavailableRealmPublication(:final display) ||
     RequestActiveRealmPublication(:final display) ||
     UncertainRealmPublication(:final display) => display,

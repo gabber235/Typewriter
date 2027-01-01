@@ -3,7 +3,6 @@ package com.typewritermc.formula.books
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
-import com.typewritermc.elements.Element
 import com.typewritermc.formula.chain.ListedParameter
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -11,6 +10,7 @@ import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.givenName
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.library.BOOK_IN_USE
 import com.typewritermc.library.Book
@@ -123,11 +123,6 @@ internal fun ValueReads.shownOf(book: ResourceId): Map<String, List<ResourceId>>
         ?.items
         .orEmpty()
         .mapNotNull { (it.value.unwrapNamed() as? DataValue.LinkWrapper)?.value?.target?.resource }
-        .mapNotNull { entry -> nameOf(entry)?.let { it to entry } }
+        .mapNotNull { entry -> givenName(entry)?.let { it to entry } }
         .groupBy({ it.first }, { it.second })
 }
-
-private fun ValueReads.nameOf(entry: ResourceId): String? =
-    (stored(entry, Element::name.name) as? DataValue.StringValueWrapper)?.value?.takeIf {
-        it.isNotBlank()
-    }

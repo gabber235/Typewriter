@@ -32,7 +32,7 @@ void main() {
 
       expect(inbox.issues, hasLength(1));
       expect(inbox.issues.single.primary, _title);
-      expect(inbox.issues.single.message, "Text must not be blank");
+      expect(inbox.issues.single.message, "Title: Must not be blank");
       expect(
         inbox.issues.single.provenance,
         "Saved content. Blocks publication. Changed locally or awaiting evaluation",
@@ -101,7 +101,10 @@ void main() {
       expect(inbox.issues, hasLength(2));
       expect(
         inbox.issues.map((issue) => issue.message),
-        containsAll(["Title is reserved", "Title is already used"]),
+        containsAll([
+          "Title: Title is reserved",
+          "Title: Title is already used",
+        ]),
       );
     },
   );
@@ -141,7 +144,7 @@ void main() {
         ]).changesReviewing(status);
         expect(
           inbox.issues.map((issue) => issue.message),
-          unorderedEquals(["Text must not be blank", "Check failed"]),
+          unorderedEquals(["Title: Must not be blank", "Title: Check failed"]),
         );
         expect(
           inbox.issues.every(
@@ -248,9 +251,9 @@ void main() {
       for (final issue in inbox.issues.whereType<RealmChangesFinding>())
         issue.message: issue.finding.blocksPublication,
     };
-    expect(shown["Title is reserved"], isTrue);
-    expect(shown["Title is long"], isFalse);
-    expect(shown, isNot(contains("Title was captured")));
+    expect(shown["Title: Title is reserved"], isTrue);
+    expect(shown["Title: Title is long"], isFalse);
+    expect(shown, isNot(contains("Title: Title was captured")));
     expect(
       inbox.issues.whereType<RealmChangesFinding>().where(
         (issue) => issue.finding.outdated,
@@ -265,7 +268,8 @@ void main() {
     ]);
     for (final view in [
       RealmPublicationView.checking(display: status),
-      RealmPublicationView.unavailable("Offline", display: status),
+      RealmPublicationView.unanswered(display: status),
+      RealmPublicationView.unavailable(display: status),
       RealmPublicationView.requestActive(display: status),
       RealmPublicationView.uncertain("No reply", display: status),
     ]) {
@@ -277,8 +281,7 @@ void main() {
       isEmpty,
     );
     expect(
-      const RealmPublicationView.unavailable("Offline")
-          .projectSavedIssues(null),
+      const RealmPublicationView.unanswered().projectSavedIssues(null),
       isEmpty,
     );
   });

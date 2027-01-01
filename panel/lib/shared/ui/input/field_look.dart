@@ -18,6 +18,10 @@ abstract class FieldLook with _$FieldLook {
     String? error,
     String? warning,
 
+    /// The color of the line around a field whose error or warning is told
+    /// somewhere else.
+    Color? mark,
+
     /// Usually an icon, before the value.
     Widget? leading,
 

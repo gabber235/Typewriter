@@ -13,6 +13,7 @@ class RealmChangesView extends HookWidget {
     required this.work,
     required this.openLocation,
     required this.onClose,
+    this.editingPaused = false,
     super.key,
   });
 
@@ -25,6 +26,9 @@ class RealmChangesView extends HookWidget {
   final LocalWorkCommands work;
   final Future<void> Function(skir.ValueLocation) openLocation;
   final VoidCallback onClose;
+
+  /// Whether the realm is known to be away, which pauses editing meanwhile.
+  final bool editingPaused;
 
   static const _small = Size(420, 640);
   static const _large = Size(1180, 860);
@@ -250,14 +254,21 @@ class RealmChangesView extends HookWidget {
             ? _reach(review.reach)
             : "Players see ${count == 1 ? "it" : "them"} once you publish.",
       ),
+      UnansweredRealmChanges() => (
+        "The realm isn’t answering right now",
+        editingPaused
+            ? "We’ll keep trying."
+            : "We’ll keep trying. You can keep editing.",
+      ),
       StuckRealmChanges() => switch (state.publication) {
         UncertainRealmPublication(:final message) => (
           "Nobody knows whether this was published",
           message,
         ),
-        UnavailableRealmPublication(:final message) => (
+        UnavailableRealmPublication() => (
           "Your changes cannot be checked",
-          message,
+          "The realm ran into a problem while checking. Everything you did is "
+              "saved. Your next change starts a new check.",
         ),
         _ => ("Publishing is blocked", "Players keep the version they have."),
       },
@@ -288,7 +299,10 @@ class RealmChangesView extends HookWidget {
           ? "Nothing is published yet, because your changes were checked "
                 "again. Press Publish again."
           : detail,
-      working: checking || status is PublishingRealmChanges,
+      working:
+          checking ||
+          status is PublishingRealmChanges ||
+          status is UnansweredRealmChanges,
     );
   }
 

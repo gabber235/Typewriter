@@ -57,6 +57,37 @@ void main() {
     expect(panel.shows("Missing title"), isFalse);
   });
 
+  testWidgets("a realm that does not answer is told in plain words, and "
+      "publishing waits for it", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [first]),
+    ]);
+    await panel.reportPublication(readyPublicationStatus());
+    await tester.tap(_button("1 change"));
+    await panel.settle();
+    expect(panel.shows("Publish"), isTrue);
+
+    panel.world.requireRealm.publication.observe(
+      const PublicationObservation.unanswered(),
+    );
+    await panel.eventually(
+      () => expect(_button("Checking again…"), findsOneWidget),
+    );
+
+    expect(panel.shows("The realm isn’t answering right now"), isTrue);
+    expect(panel.shows("We’ll keep trying. You can keep editing."), isTrue);
+    expect(panel.shows("Publish"), isFalse);
+
+    panel.world.organizations.stopHost(panel.world.requireRealm.scope.realmId);
+    await panel.eventually(
+      () => expect(panel.shows("We’ll keep trying."), isTrue),
+    );
+
+    await panel.reportPublication(readyPublicationStatus());
+    expect(panel.shows("Publish"), isTrue);
+  });
+
   test("projection preserves attention priority across publication states", () {
     RealmChangesState withIssues(int issues) => RealmChangesState(
       publication: const RealmPublicationView.checking(),
@@ -111,7 +142,9 @@ void main() {
       ): const RealmChangesStatus.publishing(),
       const RealmPublicationView.requestActive():
           const RealmChangesStatus.publishing(),
-      const RealmPublicationView.unavailable("Offline"):
+      const RealmPublicationView.unanswered():
+          const RealmChangesStatus.unanswered(),
+      const RealmPublicationView.unavailable():
           const RealmChangesStatus.stuck(),
       const RealmPublicationView.uncertain("Unknown"):
           const RealmChangesStatus.stuck(),

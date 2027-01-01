@@ -120,7 +120,7 @@ Future<Panel> _longChanges(WidgetTester tester) async {
           status: blockedPublication(
             [
               publicationProblem(
-                message: "Text must not be blank",
+                message: "Must not be blank",
                 resource: original.bookId.value,
               ),
             ],
@@ -133,7 +133,7 @@ Future<Panel> _longChanges(WidgetTester tester) async {
   await panel.openSurface(original.bookId);
   final scenario = Panel.over(tester);
   await scenario.press("1 problem");
-  await scenario.expectVisible("Text must not be blank");
+  await scenario.expectVisible("Must not be blank");
   return scenario;
 }
 

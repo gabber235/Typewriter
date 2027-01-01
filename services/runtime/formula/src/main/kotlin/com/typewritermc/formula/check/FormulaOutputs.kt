@@ -231,7 +231,8 @@ private fun Checker.readOutput(
     output.loss?.let { loss ->
         val entries =
             loss.by
-                .map { "`${environment.nameOf(it) ?: it.value}`" }
+                .map { entry -> environment.nameOf(entry)?.let { "`$it`" } ?: "an entry without a name" }
+                .distinct()
                 .sorted()
                 .joinToString(" and ")
         report(name.span, "formula_dropped", "`${output.called}` was dropped in $entries")

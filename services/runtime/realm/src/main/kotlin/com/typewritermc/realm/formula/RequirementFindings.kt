@@ -275,7 +275,7 @@ private class FormulaSources(
 
             values.isGiven(resource) -> {
                 given += resource
-                beyond += "`${nameOf(resource)}`, which only a server knows"
+                beyond += "`${with(reads) { nameOf(resource) }}`, which only a server knows"
             }
 
             asked.isOverridden -> {
@@ -290,9 +290,7 @@ private class FormulaSources(
 
     private val ReadAs?.isOverridden: Boolean get() = this == ReadAs.CURRENT || this == ReadAs.OVERRIDDEN
 
-    private fun overridden(variable: ResourceId) = "what overrides make of `${nameOf(variable)}`, only what is saved"
-
-    private fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
+    private fun overridden(variable: ResourceId) = "what overrides make of `${with(reads) { nameOf(variable) }}`, only what is saved"
 
     /**
      * What reading a field of a resource reads: its formula when the resource is named here. Which resource any other

@@ -93,11 +93,21 @@ Map<String, List<Trait>> get storyPublications => {
       _available(_publishing(skir.PublicationActivationPhase.activating)),
     ),
   ],
+  "No answer": [
+    showcaseRealm(),
+    publication(const PublicationObservation.unanswered()),
+  ],
   "Unavailable": [
     showcaseRealm(),
     publication(
-      const PublicationObservation.unavailable(
-        "The realm connection is unavailable. Try reconnecting.",
+      _available(
+        skir.PublicationStatus.createUnavailable(
+          baseline: skir.PublicationBaseline.initial,
+          failure: skir.PublicationFailure.wrapEvaluationInterrupted(
+            "The check stopped",
+          ),
+          findings: const [],
+        ),
       ),
     ),
   ],

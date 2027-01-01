@@ -5,8 +5,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// around it, as far as that list goes.
 ///
 /// A sticky heading and a [FloatsOver] take room away, so nothing ends below
-/// them. A list around that list only moves when it has to. Another call on the
-/// way turns the glide to the new place without losing its speed.
+/// them. What is in a heading that never leaves the start of the list moves
+/// nothing there. A list around that list only moves when it has to. Another
+/// call on the way turns the glide to the new place without losing its speed.
 ///
 /// Nothing in the panel has to call this for the focus: [FollowsFocus] does.
 /// Call it for a mark that moves while the keyboard is somewhere else, such as
@@ -28,7 +29,8 @@ void glideToMiddle(BuildContext context, {bool atOnce = false}) {
     final viewport = RenderAbstractViewport.maybeOf(inside);
     final box = list.context.findRenderObject();
     if (viewport == null || box is! RenderBox) return;
-    if (position.maxScrollExtent > position.minScrollExtent) {
+    if (position.maxScrollExtent > position.minScrollExtent &&
+        !_standsStill(thing, viewport)) {
       final vertical = position.axis == Axis.vertical;
       final taken = _RoomTaken.of(thing, box, position.axis, route);
       final backwards = axisDirectionIsReversed(position.axisDirection);
@@ -56,6 +58,27 @@ void glideToMiddle(BuildContext context, {bool atOnce = false}) {
     inside = box;
     list = Scrollable.maybeOf(list.context);
   }
+}
+
+/// Whether [thing] is in one of the pinned headings that [viewport] starts with,
+/// which stay where they are however far the list goes.
+bool _standsStill(RenderObject thing, RenderAbstractViewport viewport) {
+  if (viewport is! RenderViewportBase) return false;
+  RenderObject? part = thing;
+  while (part != null && part.parent != viewport) {
+    part = part.parent;
+  }
+  var heading = viewport.firstChild;
+  while (heading != null) {
+    final geometry = heading.geometry;
+    if (geometry == null ||
+        geometry.maxScrollObstructionExtent < geometry.scrollExtent) {
+      return false;
+    }
+    if (heading == part) return true;
+    heading = viewport.childAfter(heading);
+  }
+  return false;
 }
 
 /// Glides to the middle when [marked] becomes true through a key.

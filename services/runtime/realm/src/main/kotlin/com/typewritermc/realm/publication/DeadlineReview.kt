@@ -250,8 +250,11 @@ internal class DeadlineReview(
             resource: ResourceId,
             released: Map<ResourceId, DataValue.RecordWrapper>,
         ): String {
-            val record = view.resources[resource]?.let { DataValue.RecordWrapper(it.payload) } ?: released[resource]
-            return (record?.field("name") as? DataValue.StringValueWrapper)?.value ?: resource.value
+            val saved = view.resources[resource]
+            val record = saved?.let { DataValue.RecordWrapper(it.payload) } ?: released[resource]
+            return (record?.field("name") as? DataValue.StringValueWrapper)?.value?.takeIf { it.isNotBlank() }
+                ?: saved?.let { view.catalog.displays.kindName(it.configuration.definition) }
+                ?: resource.value
         }
     }
 
