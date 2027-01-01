@@ -588,7 +588,7 @@ internal class StoredView(
     ): Boolean {
         try {
             providerStates.capture(this, proof.providers.mapValues { RuleAnswer.Ready(it.value) })
-            if (proof.direct.any { (input, value) -> get(input) != value }) return false
+            if (proof.direct.any { (input, mark) -> get(input)?.mark() != mark }) return false
             if (proof.membership.any { (query, members) -> this.query(query).keys != members }) return false
             if (proof.fields.any { old -> reader?.replay(old)?.answer != old.answer }) return false
         } catch (waiting: StoredPending) {

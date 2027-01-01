@@ -216,16 +216,18 @@ internal fun RelationReads.connectablePageOf(resource: ResourceId): ResourceId? 
     return page?.takeIf { isA(it, ConnectablePageDefinition.id) }
 }
 
+/** The name [resource] has, which is blank when nobody gave it one. */
 internal fun RelationReads.nameOf(resource: ResourceId): String = textOf(resource, "name")
 
-internal fun RelationReads.titleOf(book: ResourceId): String = textOf(book, "title")
+/** What a creator reads for [resource], also when it has no name. */
+internal fun RelationReads.toldNameOf(resource: ResourceId): String = nameOf(resource).ifBlank { "without a name" }
+
+internal fun RelationReads.titleOf(book: ResourceId): String = textOf(book, "title").ifBlank { "without a name" }
 
 private fun RelationReads.textOf(
     resource: ResourceId,
     field: String,
-): String =
-    (recordOf(resource).fields.firstOrNull { it.name == field }?.value as? DataValue.StringValueWrapper)?.value?.takeIf { it.isNotBlank() }
-        ?: "without a name"
+): String = (recordOf(resource).fields.firstOrNull { it.name == field }?.value as? DataValue.StringValueWrapper)?.value.orEmpty()
 
 /** The items of this list or set. */
 internal fun DataValue.itemsInside(): List<ListItem> =

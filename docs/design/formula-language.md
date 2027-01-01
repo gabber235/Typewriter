@@ -407,7 +407,7 @@ Any name is allowed, Kotlin style. Identifier like names (Unicode letters, digit
 `Dragon Quest`.stage
 ```
 
-`Element.name` is used directly. Variable, instance and import keys need only be non blank and unique per scope level. A name in a formula that resolves to a content resource is stored as a `FormulaReference`: the text range of the name in `source` and an ordinary typed link to the target. Formula references are links like any other, so they reuse the existing machinery:
+`Element.name` is used directly. Variable, instance and import keys need only be non blank and unique per scope level. An entry may stay without a name (decided 2027-01-01): then it is in no scope, and a formula that already refers to it keeps working. Only a variable and a definition need one, since formulas reach them by name alone. A name in a formula that resolves to a content resource is stored as a `FormulaReference`: the text range of the name in `source` and an ordinary typed link to the target. Formula references are links like any other, so they reuse the existing machinery:
 
 - **Rename** writes nothing. `DisplayFormula` returns the text with each reference shown under its target’s current name, plus the old and displayed ranges. The editor tracks those ranges as the creator types. For example, if two ferry stops swap names, changing a fare in the same formula keeps both stops bound to their original resources.
 - **Delete** follows the `ContentReferences` `clear` policy, as for a content `Ref` field: the reference's target empties, the formula is sealed to the text the creator last saw, and the name counts as unbound with an error finding (`formula_deleted_reference`, "`bonus` was deleted") that blocks publish.

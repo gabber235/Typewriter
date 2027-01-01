@@ -67,7 +67,7 @@ final class _Publication extends Trait {
 skir.Diagnostic realmDiagnostic(
   String id,
   skir.ValueLocation location, {
-  String message = "Text must not be blank",
+  String message = "Must not be blank",
   String code = "realm.check",
 }) => skir.Diagnostic(
   id: skir.DiagnosticId(value: id),

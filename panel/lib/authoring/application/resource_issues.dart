@@ -18,6 +18,16 @@ abstract class ResourceIssue with _$ResourceIssue {
   const ResourceIssue._();
 
   Object get identity => diagnostic.id ?? diagnostic;
+
+  /// This one, knowing what a creator calls the field it is about.
+  ResourceIssue _namingFieldIn(AuthoringDocument document) {
+    final at = primary;
+    final record = at == null ? null : document.resource(at.resource);
+    if (at == null || record == null) return this;
+    final field = document.catalog.fieldInWords(record, at.path).nullIfEmpty;
+    return copyWith(diagnostic: diagnostic.copyWith(field: field));
+  }
+
   skir.ValueLocation? get primary => locations.firstOrNull;
   List<skir.ValueLocation> get locations => diagnostic.targets
       .whereType<PortableValueDiagnosticTarget>()
@@ -192,7 +202,7 @@ abstract class ResourceIssues with _$ResourceIssues {
       );
     }
     return ResourceIssues(
-      findings: findings,
+      findings: [for (final issue in findings) issue._namingFieldIn(document)],
       checking:
           reloading ||
           publication is CheckingRealmPublication ||

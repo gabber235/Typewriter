@@ -140,12 +140,7 @@ internal class RealmStructureProvisioning(
 
     /** Every concrete section type in the order the sections of a new realm have. */
     private fun AuthoringView.sectionTypes(): List<NamedTypeUse> {
-        val displayName = { type: NamedTypeUse ->
-            catalog.displays
-                .publishedType(type.definition)
-                ?.display
-                ?.name
-        }
+        val displayName = { type: NamedTypeUse -> catalog.displays.kindName(type.definition) }
         return catalog.checked.sectionTypes().sortedWith(
             compareByDescending<NamedTypeUse> { it.definition == LibraryDefinition.id }
                 .thenBy(displayName)

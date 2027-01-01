@@ -24,7 +24,7 @@ use crate::measured::Ran;
 use crate::night::history::{History, Lines};
 use crate::process::{self, Group};
 use crate::results::Quarantine;
-use crate::review::change::{Change, git};
+use crate::review::change::{Change, copy_index, git};
 use crate::short_list::{Part, TestId};
 use crate::unit_tests::{self, Cases, Request};
 use crate::{CommandExt as _, Context, generate, graph, open_failures, ready};
@@ -72,15 +72,8 @@ fn snapshot(ctx: &Context) -> Result<String> {
     let folder = ctx.root.join(".xtask");
     fs::create_dir_all(&folder)?;
     let index = folder.join(format!("spare-index-{}", std::process::id()));
-    let own = git(
-        ctx,
-        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-    )
-    .output_text()?;
     // Starting from the real one, Git only reads the files that changed.
-    if Path::new(own.trim()).exists() {
-        fs::copy(own.trim(), &index).context("cannot copy the index")?;
-    }
+    copy_index(ctx, &index)?;
     let made = (|| {
         git(ctx, &["add", "--all"])
             .env("GIT_INDEX_FILE", &index)
@@ -508,6 +501,8 @@ impl Runs for OnMachine<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::SystemTime;
+
     use super::*;
     use crate::measured::Broken;
     use crate::test_support::TempRoot;
@@ -545,6 +540,35 @@ mod tests {
         assert_eq!(root.git(&["show", &format!("{commit}:kept.txt")]), "new");
         assert_eq!(root.git(&["status", "--short"]), status);
         assert_eq!(snapshot(&root.ctx).unwrap(), commit, "the same files");
+    }
+
+    #[test]
+    fn a_snapshot_has_an_edit_of_the_same_size_made_right_after_git_wrote_the_index() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        // The time Git cannot be told would give the edit away here, and not when both share a tick.
+        root.git(&["config", "core.trustctime", "false"]);
+        let tick = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let at_tick = |path: &str| {
+            File::options()
+                .write(true)
+                .open(root.path(path))
+                .unwrap()
+                .set_modified(tick)
+                .unwrap();
+        };
+        root.write(".gitignore", ".xtask\n");
+        root.write("a.txt", "old\n");
+        at_tick("a.txt");
+        root.git(&["add", "."]);
+        root.commit("start");
+        at_tick(".git/index");
+        root.write("a.txt", "new\n");
+        at_tick("a.txt");
+
+        let commit = snapshot(&root.ctx).unwrap();
+
+        assert_eq!(root.git(&["show", &format!("{commit}:a.txt")]), "new\n");
     }
 
     #[test]

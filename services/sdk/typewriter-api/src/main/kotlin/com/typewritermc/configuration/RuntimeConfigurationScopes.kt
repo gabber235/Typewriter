@@ -19,8 +19,7 @@ private class RuntimeField<V, E>(
 
     override fun check(predicate: (V) -> Boolean): RuleDeclaration = binding.check(predicate)
 
-    override fun oneOf(values: Iterable<V>) =
-        binding.helper(ConfigurationRuleHelper.ONE_OF, values.toList(), "Value must be one of the declared choices")
+    override fun oneOf(values: Iterable<V>) = binding.helper(ConfigurationRuleHelper.ONE_OF, values.toList())
 }
 
 private class RuntimeGeneric<T>(

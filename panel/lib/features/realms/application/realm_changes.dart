@@ -25,7 +25,7 @@ sealed class RealmChangesIssue with _$RealmChangesIssue {
     ),
   };
   String get message => switch (this) {
-    RealmChangesFinding(:final finding) => finding.diagnostic.message,
+    RealmChangesFinding(:final finding) => finding.diagnostic.toldAway,
     RealmChangesWorkIssue(:final entry) => entry.phase,
     RealmChangesSubmissionIssue(:final submission) =>
       submission.message ?? "Publication outcome is unknown",

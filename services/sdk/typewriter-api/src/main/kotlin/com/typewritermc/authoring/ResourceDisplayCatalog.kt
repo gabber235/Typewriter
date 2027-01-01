@@ -56,6 +56,9 @@ class ResourceDisplayCatalog(
     /** The published type of [definition], or null when this catalog publishes no such type. */
     fun publishedType(definition: TypeDefinitionId): PublishedType? = types[definition]
 
+    /** What creators call a resource of [definition] that has no name of its own, or null when this catalog does not say. */
+    fun kindName(definition: TypeDefinitionId): String? = publishedType(definition)?.display?.name
+
     /** The display that names resources of [definition], or null when the catalog declares none at all. */
     fun displayFor(
         definition: TypeDefinitionId,

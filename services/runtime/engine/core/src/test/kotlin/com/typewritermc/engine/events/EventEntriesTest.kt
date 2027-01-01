@@ -80,6 +80,22 @@ val EventEntriesTest by testSuite {
         }
     }
 
+    test("who cancels an event is told by name, and as an entry without a name when it has none") {
+        val said = plainSource(Said::class)
+        EventHarness(said, CancelableEvent_ruleHandler()).use { events ->
+            suspend fun reasonFrom(name: String): String {
+                events.publish(FormulaPublication(cancelableSaidEntry("guard", cancel = Var.Value(true), name = name)).content())
+                return said
+                    .fire(Said(alex, "hello"))
+                    .shouldBeInstanceOf<Outcome.Denied<*>>()
+                    .reason.message
+            }
+
+            reasonFrom("night watch") shouldBe "night watch cancels this."
+            reasonFrom("") shouldBe "An entry without a name cancels this."
+        }
+    }
+
     test("a publication that removes an event entry starts no more of its chains") {
         val said = plainSource(Said::class)
         val reached = StepsReached()

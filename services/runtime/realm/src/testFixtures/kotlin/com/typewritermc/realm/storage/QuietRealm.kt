@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.surrealdb.Surreal
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
@@ -22,6 +23,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** A realm no player ever joined, and the runs of the engines that report to it. */
 internal class QuietRealm(
     lease: AuthoringCatalogLease,
+    val database: Surreal,
     val store: StoredRepository,
     val retries: Retries,
 ) {
@@ -72,7 +74,7 @@ internal suspend fun quietRealm(
         active.lease.use { lease ->
             TelemetryTestHarness.create().use { harness ->
                 val retries = Retries(harness.telemetry, RetryPolicy.fixed(1.milliseconds))
-                storedDatabase(publication) { store -> QuietRealm(lease, store, retries).body() }
+                storedRows(publication) { database, store -> QuietRealm(lease, database, store, retries).body() }
             }
         }
     }

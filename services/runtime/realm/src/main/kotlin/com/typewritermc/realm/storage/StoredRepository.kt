@@ -6,7 +6,6 @@ import com.surrealdb.Transaction
 import com.surrealdb.Value
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
-import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
@@ -26,6 +25,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -60,10 +60,21 @@ private val storedLog =
     java.util.logging.Logger
         .getLogger(StoredRepository::class.java.name)
 
+/** What a change says of a row it changed. */
+internal sealed interface StoredChange {
+    /** Only that it did. Whoever hears of it reads the row as it is by then, and a later change is one of its own. */
+    data object Moved : StoredChange
+
+    /** What the row was [before] and [after] it, for whoever acts on this very change, however late that is. */
+    data class Told(
+        val before: JsonElement?,
+        val after: JsonElement?,
+    ) : StoredChange
+}
+
 internal data class StoredInvalidation(
     val id: Long,
-    val changes: Map<StoredAddress, JsonElement?>,
-    val before: Map<StoredAddress, JsonElement?>,
+    val changes: Map<StoredAddress, StoredChange>,
     val population: Set<String> = emptySet(),
     val cursor: String? = null,
     val lifetimes: Map<String, String> = emptyMap(),
@@ -166,6 +177,14 @@ internal class StoredRepository(
     private val mutableOutcomes =
         MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1_024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val outcomes: Flow<StoredOutcome> = mutableOutcomes
+
+    /** The declarations of which a change is told in full, or null while nobody said which, when every change is. */
+    @Volatile private var told: Set<String>? = null
+
+    /** From now on a change says what it made of a row only for [declarations], and for a variable someone follows. */
+    fun tell(declarations: Set<String>) {
+        told = declarations
+    }
 
     /** How often the rows of each declaration changed since this realm started. */
     private val revisions = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -662,12 +681,12 @@ internal class StoredRepository(
         val gone = ended.flatMapTo(linkedSetOf()) { listOf(it.identity, it.row.encoded) }
         val taken = endBindings(gone)
         for (waiting in rows("SELECT * FROM stored_invalidation WHERE subscribers != '{}';")) {
-            val followers = decodeSubscribers(checkNotNull(waiting.string("subscribers")))
+            val followers = decodeSubscribers(text(waiting, "subscribers"))
             val left = followers.filterKeys { address -> address.within.none(gone::contains) }
             if (left.size == followers.size) continue
             query(
                 "UPDATE ONLY \$record SET subscribers = \$subscribers;",
-                mapOf("record" to waiting.getObject().get("id").getRecordId(), "subscribers" to encodeSubscribers(left)),
+                mapOf("record" to waiting.getObject().get("id").getRecordId(), "subscribers" to held(encodeSubscribers(left))),
             ).take(0)
         }
         return taken
@@ -706,13 +725,12 @@ internal class StoredRepository(
                 .map { row ->
                     StoredInvalidation(
                         checkNotNull(row.long("sequence")),
-                        decodeChanges(checkNotNull(row.string("changes"))),
-                        decodeChanges(checkNotNull(row.string("before"))),
+                        decodeChanges(transaction.text(row, "changes")),
                         row.strings("population").toSet(),
                         row.string("cursor"),
-                        decodeOwners(checkNotNull(row.string("lifetimes"))),
+                        decodeOwners(transaction.text(row, "lifetimes")),
                         row.strings("providers").toSet(),
-                        decodeSubscribers(checkNotNull(row.string("subscribers"))),
+                        decodeSubscribers(transaction.text(row, "subscribers")),
                         decodeTrail(checkNotNull(row.string("led"))),
                     )
                 }
@@ -724,13 +742,14 @@ internal class StoredRepository(
         database.inPreviewTransaction { transaction ->
             val row = transaction.record("stored_dependency", key)
             if (row.isNone || row.isNull) return@inPreviewTransaction null
+            val evidence = transaction.evidence(row)
             StoredProof(
                 row.string("executable"),
-                decodeChanges(checkNotNull(row.string("direct_expected"))),
-                decodeMembership(checkNotNull(row.string("direct_membership"))),
-                Json.parseToJsonElement(checkNotNull(row.string("fields"))).jsonArray.map(StoredFieldEvidence::decode),
-                decodeChanges(checkNotNull(row.string("answers"))),
-                decodeOwners(checkNotNull(row.string("provider_tokens"))),
+                marksOf(evidence.getValue("direct_expected")),
+                membershipOf(evidence.getValue("direct_membership")),
+                evidence.getValue("fields").jsonArray.map(StoredFieldEvidence::decode),
+                rowsOf(evidence.getValue("answers")),
+                ownersOf(evidence.getValue("providers")),
             )
         }
 
@@ -815,11 +834,10 @@ internal class StoredRepository(
                 val current = transaction.record("stored_invalidation", invalidation.id.toString())
                 if (current.isNone || current.isNull || current.string("cursor") != invalidation.cursor) return@inTransaction false
                 // What ended since it was read took the followers of its rows with it.
-                val followers = decodeSubscribers(checkNotNull(current.string("subscribers")))
+                val followers = decodeSubscribers(transaction.text(current, "subscribers"))
                 if (followers != invalidation.subscribers) return@inTransaction false
                 for (binding in (page.bindings + seeds).distinctBy { it.key }) {
-                    val dependent = binding.copy(before = invalidation.before + binding.before)
-                    val admission = transaction.enqueue(dependent, invalidation.id, led = invalidation.led)
+                    val admission = transaction.enqueue(binding, invalidation.id, led = invalidation.led)
                     if (admission == StoredAdmission.WAITING) {
                         return@inTransaction false
                     }
@@ -902,7 +920,7 @@ internal class StoredRepository(
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
-    /** Coalescing changes the work token while retaining the first invalidation for before values. */
+    /** Coalescing changes the work token while retaining the first invalidation. */
     fun schedule(
         invalidation: Long,
         key: String,
@@ -918,8 +936,7 @@ internal class StoredRepository(
                 ) {
                     return@inTransaction false
                 }
-                val dependent = StoredDependent(key, owners, before = decodeChanges(checkNotNull(event.string("before"))))
-                transaction.enqueue(dependent, invalidation) == StoredAdmission.ADMITTED
+                transaction.enqueue(StoredDependent(key, owners), invalidation) == StoredAdmission.ADMITTED
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
     fun work(
@@ -939,8 +956,8 @@ internal class StoredRepository(
                     checkNotNull(row.string("token")),
                     decodeOwners(checkNotNull(row.string("owners"))),
                     checkNotNull(row.long("earliest")),
-                    decodeChanges(checkNotNull(row.string("before"))),
-                    decodeChanges(checkNotNull(row.string("after"))),
+                    decodeRows(transaction.text(row, "before")),
+                    decodeRows(transaction.text(row, "after")),
                     row.string("deadline")?.let(StoredDeadline::decode),
                     decodeTrail(checkNotNull(row.string("led"))),
                 )
@@ -1085,16 +1102,9 @@ internal class StoredRepository(
                         "exact" to evaluation.reads.map { it.encoded },
                         "publication" to evaluation.publication,
                         "executable" to evaluation.executable,
-                        "expected" to encodeChanges(evaluation.expected.filterKeys { it in evaluation.reads }),
-                        "direct_expected" to encodeChanges(evaluation.expected.filterKeys { it in evaluation.directReads }),
-                        "direct_membership" to encodeMembership(evaluation.membership.filterKeys { it in evaluation.directMembership }),
-                        "fields" to JsonArray(evaluation.fields.map { it.json() }).toString(),
-                        "answers" to encodeChanges(evaluation.changes.filterKeys { it in evaluation.production?.outputs.orEmpty() }),
-                        "membership" to encodeMembership(evaluation.membership),
-                        "lifetimes" to encodeOwners(evaluation.owners),
+                        "evidence" to encodeEvidence(evaluation),
                         "observed_owner_keys" to (evaluation.owners.keys + evaluation.absentOwners).toList(),
                         "providers" to evaluation.providers.keys.toList(),
-                        "provider_tokens" to encodeOwners(evaluation.providers),
                         "absent_owners" to evaluation.absentOwners.toList(),
                         "queries" to evaluation.membership.keys.map { it.encoded },
                         "declarations" to
@@ -1335,26 +1345,25 @@ internal class StoredRepository(
         if (record("stored_binding_error", key).string("reason") != null) return true
         val work = record("stored_work", key)
         if (!work.isNone && !work.isNull) return true
-        val evidence = record("stored_dependency", key)
-        if (!evidenceCurrent(evidence)) return true
-        val expected = decodeChanges(checkNotNull(evidence.string("expected")))
-        if (expected.any { (input, value) -> get(input) != value || pending(input, visiting + key, known) }) return true
-        return decodeMembership(checkNotNull(evidence.string("membership"))).any { (query, expectedMembers) ->
+        val evidence = currentEvidence(key) ?: return true
+        val expected = marksOf(evidence.getValue("expected"))
+        if (expected.any { (input, mark) -> get(input)?.mark() != mark || pending(input, visiting + key, known) }) return true
+        return membershipOf(evidence.getValue("membership")).any { (query, expectedMembers) ->
             val members = queryRows(query).keys
             members != expectedMembers || pendingQuery(query, visiting + key, known).isNotEmpty()
         }
     }
 
-    private fun Transaction.evidenceCurrent(evidence: Value): Boolean {
-        if (evidence.isNone || evidence.isNull ||
-            evidence.string("publication") != selectedPublication()
-        ) {
-            return false
+    /** What the answer of [key] was made from, or null when it was made for what no longer is there. */
+    private fun Transaction.currentEvidence(key: String): JsonObject? {
+        val dependency = record("stored_dependency", key)
+        if (dependency.isNone || dependency.isNull) return null
+        if (dependency.string("publication") != selectedPublication()) return null
+        if (dependency.string("executable") != executableFingerprint()) return null
+        if (dependency.strings("absent_owners").any { lifetimeOf(it) != null }) return null
+        return evidence(dependency).takeIf {
+            lifetimesHold(ownersOf(it.getValue("lifetimes"))) && providersCurrent(ownersOf(it.getValue("providers")))
         }
-        if (evidence.string("executable") != executableFingerprint()) return false
-        if (!evidenceOwnersCurrent(evidence)) return false
-        if (!providersCurrent(decodeOwners(checkNotNull(evidence.string("provider_tokens"))))) return false
-        return true
     }
 
     /** Selection and journal writes precede scan scheduling. Absence is inconclusive across either gap. */
@@ -1381,12 +1390,6 @@ internal class StoredRepository(
                 }.filter(query::matches)
         val candidates = queryRows(query).keys + claimed + StoredAddress(query.declaration, query.partial, query.path ?: "[]")
         return candidates.filter { pending(it, visiting, known) }.toSet()
-    }
-
-    private fun Transaction.evidenceOwnersCurrent(evidence: Value): Boolean {
-        val owners = decodeOwners(checkNotNull(evidence.string("lifetimes")))
-        if (owners.any { (owner, token) -> lifetimeOf(owner) != token }) return false
-        return evidence.strings("absent_owners").none { lifetimeOf(it) != null }
     }
 
     private fun Transaction.providersCurrent(providers: Map<String, String>): Boolean =
@@ -1460,9 +1463,11 @@ internal class StoredRepository(
         val admission = admitClaims(key, owners.keys, outputs)
         if (admission != StoredAdmission.ADMITTED) return admission
         val previous = record("stored_work", key)
+
+        fun Value.earlier(field: String) = if (isNone || isNull) emptyMap() else decodeRows(text(this, field))
         val earliest = previous.long("earliest") ?: invalidation
-        val lastAfter = (previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after
-        val firstBefore = before + (previous.string("before")?.let(::decodeChanges) ?: emptyMap())
+        val lastAfter = previous.earlier("after") + after
+        val firstBefore = before + previous.earlier("before")
         put(
             "stored_work",
             key,
@@ -1473,8 +1478,8 @@ internal class StoredRepository(
                 "owner_keys" to (owners.keys + after.keys.flatMap { it.within } + deadline?.address?.within.orEmpty()).toList(),
                 "earliest" to minOf(earliest, invalidation),
                 "carried" to minOf(earliest, invalidation).takeIf { asksWhatEnded || previous.long("carried") != null },
-                "before" to encodeChanges(firstBefore),
-                "after" to encodeChanges(lastAfter),
+                "before" to encodeRows(firstBefore),
+                "after" to encodeRows(lastAfter),
                 "deadline" to deadline?.encoded,
                 "subscription" to deadline?.subscription,
                 "led" to encodeTrail(led),
@@ -1568,15 +1573,14 @@ internal class StoredRepository(
             sequence.toString(),
             mapOf(
                 "sequence" to sequence,
-                "changes" to encodeChanges(rows.changes),
-                "before" to encodeChanges(rows.before),
+                "changes" to encodeChanges(rows.changes.keys.associateWith { saidOf(it, rows) }),
                 "population" to population.toList(),
                 "sources" to
                     buildSet {
                         if (population.isNotEmpty()) add("population")
                         rows.changes.keys.forEach { add(it.declaration) }
                     }.toList(),
-                "lifetimes" to encodeOwners(captured),
+                "lifetimes" to StoredText(encodeOwners(captured)),
                 "providers" to providers.toList(),
                 "subscribers" to encodeSubscribers(rows.subscribers),
                 "led" to encodeTrail(rows.led),
@@ -1584,6 +1588,16 @@ internal class StoredRepository(
         )
         return sequence
     }
+
+    private fun saidOf(
+        address: StoredAddress,
+        rows: ChangedRows,
+    ): StoredChange =
+        if (address in rows.subscribers || told?.contains(address.declaration) != false) {
+            StoredChange.Told(rows.before[address], rows.changes[address])
+        } else {
+            StoredChange.Moved
+        }
 }
 
 private fun Transaction.get(address: StoredAddress): JsonElement? = stored(setOf(address)).singleOrNull()?.value
@@ -1613,9 +1627,9 @@ private fun Transaction.put(
         "path" to address.path,
         "owners" to address.within.toList(),
         "bindings" to address.bindings + holdingBinding(value),
-        "value" to value.toString(),
+        "value" to StoredText(value.packed().toString()),
         "mentions" to mentions.flatMapTo(linkedSetOf()) { it.foundBy }.toList(),
-        "mentioned" to mentions.takeIf { it.isNotEmpty() }?.let(::encodeMentions),
+        "mentioned" to StoredText(encodeMentions(mentions)),
         "at" to at,
     ),
 )
@@ -1668,7 +1682,7 @@ private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonEl
         .filter { (address, value) -> query.finds(address, value) }
 
 /** What finds the rows that hold exactly [value], beside what their keys are found by. It has one length, however long that is. */
-private fun holdingBinding(value: JsonElement): String = "=${value.toString().sha256Hex()}"
+private fun holdingBinding(value: JsonElement): String = "=${value.mark()}"
 
 private fun Transaction.decision(submission: StoredSubmission): Attempt? {
     val row = record("stored_decision", submission.encoded)
@@ -1708,10 +1722,7 @@ internal fun Transaction.put(
         "UPSERT ONLY \$record CONTENT \$fields;",
         mapOf(
             "record" to RecordId(table, key),
-            "fields" to
-                fields.filterValues {
-                    it != null
-                },
+            "fields" to fields.filterValues { it != null }.mapValues { (_, value) -> if (value is StoredText) held(value) else value },
         ),
     ).take(0)
 }
@@ -1757,9 +1768,35 @@ internal fun Value.strings(field: String): List<String> {
     return if (value.isNone || value.isNull) emptyList() else value.getArray().map { it.getString() }
 }
 
-internal fun encodeOwners(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) }).toString()
+internal fun encodeOwners(owners: Map<String, String>) = ownersJson(owners).toString()
 
-internal fun decodeOwners(encoded: String) = Json.parseToJsonElement(encoded).jsonObject.mapValues { it.value.jsonPrimitive.content }
+internal fun decodeOwners(encoded: String) = ownersOf(Json.parseToJsonElement(encoded))
+
+private fun ownersJson(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) })
+
+private fun ownersOf(json: JsonElement) = json.jsonObject.mapValues { it.value.jsonPrimitive.content }
+
+/**
+ * What [evaluation] was made from and gave, to tell later whether it still holds. It grows with everything it read, so it
+ * is one text beside its dependency, whose own fields are only what finds it.
+ */
+private fun encodeEvidence(evaluation: StoredEvaluation) =
+    StoredText(
+        JsonObject(
+            mapOf(
+                "expected" to marksJson(evaluation.expected.filterKeys { it in evaluation.reads }),
+                "direct_expected" to marksJson(evaluation.expected.filterKeys { it in evaluation.directReads }),
+                "membership" to membershipJson(evaluation.membership),
+                "direct_membership" to membershipJson(evaluation.membership.filterKeys { it in evaluation.directMembership }),
+                "fields" to JsonArray(evaluation.fields.map { it.json() }),
+                "answers" to rowsJson(evaluation.changes.filterKeys { it in evaluation.production?.outputs.orEmpty() }),
+                "lifetimes" to ownersJson(evaluation.owners),
+                "providers" to ownersJson(evaluation.providers),
+            ),
+        ).toString(),
+    )
+
+private fun Transaction.evidence(dependency: Value): JsonObject = Json.parseToJsonElement(text(dependency, "evidence")).jsonObject
 
 private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription>) =
     JsonObject(
@@ -1768,12 +1805,12 @@ private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription
                 JsonObject(
                     mapOf(
                         "entries" to JsonArray(subscription.entries.map { it.json() }),
-                        "before" to JsonPrimitive(encodeChanges(subscription.before)),
-                        "after" to JsonPrimitive(encodeChanges(subscription.after)),
+                        "before" to rowsJson(subscription.before),
+                        "after" to rowsJson(subscription.after),
                     ),
                 )
         },
-    ).toString()
+    ).let { StoredText(it.toString()) }
 
 private fun decodeSubscribers(encoded: String) =
     Json.parseToJsonElement(encoded).jsonObject.entries.associate { (address, encoded) ->
@@ -1781,28 +1818,52 @@ private fun decodeSubscribers(encoded: String) =
         StoredAddress.decode(address) to
             StoredSubscription(
                 subscription.getValue("entries").jsonArray.map { it.copy() },
-                decodeChanges(subscription.getValue("before").jsonPrimitive.content),
-                decodeChanges(subscription.getValue("after").jsonPrimitive.content),
+                rowsOf(subscription.getValue("before")),
+                rowsOf(subscription.getValue("after")),
             )
     }
 
-private fun encodeChanges(changes: Map<StoredAddress, JsonElement?>) =
-    JsonArray(
-        changes.map { (address, value) ->
-            JsonArray(
-                listOf(
-                    JsonPrimitive(address.encoded),
-                    value?.let { JsonPrimitive(it.toString()) } ?: JsonNull,
-                ),
-            )
-        },
-    ).toString()
+private fun encodeRows(rows: Map<StoredAddress, JsonElement?>) = StoredText(rowsJson(rows).toString())
 
-private fun decodeChanges(encoded: String) =
-    Json.parseToJsonElement(encoded).jsonArray.associate { row ->
-        val parts = row.jsonArray
-        StoredAddress.decode(parts[0].jsonPrimitive.content) to
-            if (parts[1] == JsonNull) null else Json.parseToJsonElement(parts[1].jsonPrimitive.content)
+private fun decodeRows(encoded: String) = rowsOf(Json.parseToJsonElement(encoded))
+
+private fun rowsJson(rows: Map<StoredAddress, JsonElement?>) = JsonObject(rows.entries.associate { it.key.encoded to rowJson(it.value) })
+
+private fun rowsOf(json: JsonElement) = json.jsonObject.entries.associate { StoredAddress.decode(it.key) to rowOf(it.value) }
+
+private fun rowJson(row: JsonElement?): JsonElement = row?.packed() ?: JsonNull
+
+private fun rowOf(json: JsonElement): JsonElement? = if (json == JsonNull) null else json.unpacked()
+
+/** A row that only moved has no values, and one that is told has what it was and what it became. */
+private fun encodeChanges(changes: Map<StoredAddress, StoredChange>) =
+    JsonObject(
+        changes.entries.associate { (address, change) ->
+            address.encoded to
+                when (change) {
+                    StoredChange.Moved -> JsonArray(emptyList())
+                    is StoredChange.Told -> JsonArray(listOf(rowJson(change.before), rowJson(change.after)))
+                }
+        },
+    ).let { StoredText(it.toString()) }
+
+private fun decodeChanges(encoded: String): Map<StoredAddress, StoredChange> =
+    Json.parseToJsonElement(encoded).jsonObject.entries.associate { (address, said) ->
+        StoredAddress.decode(address) to
+            if (said.jsonArray.isEmpty()) {
+                StoredChange.Moved
+            } else {
+                said.jsonArray.let { (before, after) -> StoredChange.Told(rowOf(before), rowOf(after)) }
+            }
+    }
+
+/** What each row held, as no more than what tells it from another value. */
+private fun marksJson(rows: Map<StoredAddress, JsonElement?>) =
+    JsonObject(rows.entries.associate { (address, row) -> address.encoded to JsonPrimitive(row?.mark()) })
+
+private fun marksOf(json: JsonElement): Map<StoredAddress, String?> =
+    json.jsonObject.entries.associate { (address, mark) ->
+        StoredAddress.decode(address) to mark.jsonPrimitive.contentOrNull
     }
 
 /** Publication selection and the value against which concurrent writes validate share one transaction. */
@@ -1814,7 +1875,7 @@ internal fun Transaction.selectStoredPublication(
     put("stored_state", "publication", mapOf("value" to id, "number" to now.toEpochMilli()))
 }
 
-private fun encodeMembership(membership: Map<StoredQuery, Set<StoredAddress>>) =
+private fun membershipJson(membership: Map<StoredQuery, Set<StoredAddress>>) =
     JsonArray(
         membership.map { (query, addresses) ->
             JsonArray(
@@ -1828,10 +1889,10 @@ private fun encodeMembership(membership: Map<StoredQuery, Set<StoredAddress>>) =
                 ),
             )
         },
-    ).toString()
+    )
 
-private fun decodeMembership(encoded: String) =
-    Json.parseToJsonElement(encoded).jsonArray.associate { row ->
+private fun membershipOf(json: JsonElement) =
+    json.jsonArray.associate { row ->
         val parts = row.jsonArray
         StoredQuery.decode(parts[0].jsonPrimitive.content) to
             parts[1].jsonArray.map { StoredAddress.decode(it.jsonPrimitive.content) }.toSet()

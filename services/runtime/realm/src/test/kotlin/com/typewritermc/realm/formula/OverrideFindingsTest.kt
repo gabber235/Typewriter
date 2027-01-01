@@ -66,6 +66,7 @@ import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.record
+import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
@@ -390,6 +391,9 @@ val OverrideFindingsTest by testSuite {
             problemsOn(named.getValue("opened")) shouldBe emptyList()
             problemsOn(named.getValue("wrong")) shouldBe
                 listOf("variable_event_override" to "`calm` does not change `gate`, so it never starts this event.")
+            commit(rename(named.getValue("calm"), "")).shouldBeCommitted()
+            problemsOn(named.getValue("wrong")) shouldBe
+                listOf("variable_event_override" to "`Override` does not change `gate`, so it never starts this event.")
 
             val chosen = VariableSubscriberFields.runsWhen.path.field("override")
             views.capture().use { lease ->

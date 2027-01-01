@@ -88,14 +88,19 @@ internal class DeadlineEvents(
 ) : StoredWorkPolicy {
     override fun accepts(key: String) = key.startsWith(DeadlineSubscription.PREFIX) || key.startsWith(CHECK)
 
+    override val told get() = setOf(serverOn)
+
     /**
      * What a server told counts while that run of it is on, so when that changes, whatever waits for such a moment looks
      * again which one counts. A server that only says it is still on changes nothing.
      */
     override suspend fun changed(event: StoredInvalidation): List<StoredDependent> {
-        if (event.changes.none { (address, row) -> address.declaration == serverOn && runOf(row) != runOf(event.before[address]) }) {
-            return emptyList()
-        }
+        val runs =
+            event.changes
+                .filterKeys { it.declaration == serverOn }
+                .values
+                .filterIsInstance<StoredChange.Told>()
+        if (runs.all { runOf(it.before) == runOf(it.after) }) return emptyList()
         val published = load(repository.publication() ?: return emptyList(), catalog)
         if (published.waiting.keys.none(published.overriding::containsKey)) return emptyList()
         return told()
@@ -117,7 +122,7 @@ internal class DeadlineEvents(
             if (page.finished) null else repository.rows(toldOverrides, page.cursor, TOLD_PAGE)
         }.flatMap { it.rows.keys }
 
-    private val serverOn by lazy { codec.wire(serverOn(ANY).place).address().declaration }
+    private val serverOn by lazy { codec.wire(serverOn(ANY).place.copy(keys = emptyMap())).address().declaration }
     private val toldOverrides by lazy { codec.wire(toldOverrides(ANY).place).address().declaration }
 
     override suspend fun deadlines(publication: String): Set<String> {

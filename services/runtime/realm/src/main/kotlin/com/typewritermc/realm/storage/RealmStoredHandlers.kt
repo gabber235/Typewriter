@@ -60,10 +60,11 @@ internal class RealmStoredHandlers(
         }
     }
 
-    private val due =
-        shapes.filter { codec.isDue(it.declaration) }.mapTo(linkedSetOf()) { shape ->
-            codec.wire(Place(shape.declaration, emptyMap(), ValuePath.root)).address().dueSubscription
-        }
+    private val due = shapes.filter { codec.isDue(it.declaration) }.mapTo(linkedSetOf()) { it.address().dueSubscription }
+
+    override val told = plans.values.mapTo(linkedSetOf()) { it.shape.address().declaration }
+
+    private fun StoredShape<*>.address() = codec.wire(Place(declaration, emptyMap(), ValuePath.root)).address()
 
     override suspend fun deadlines(publication: String): Set<String> = due
 
@@ -100,14 +101,22 @@ internal class RealmStoredHandlers(
             emptyList()
         } else {
             buildList {
-                for ((address, after) in event.changes) {
+                for ((address, change) in event.changes) {
+                    if (change !is StoredChange.Told) continue
                     val declaration =
                         StoredDeclaration.serializer.fromJsonCode(address.declaration) as? StoredDeclaration.DeclaredWrapper ?: continue
                     val owners = event.lifetimes.filterKeys(address.owners::contains)
                     if (owners.size != address.owners.size) continue
-                    val matching = plans.values.filter { it.matches(declaration.value, event.before[address], after) }
+                    val matching = plans.values.filter { it.matches(declaration.value, change.before, change.after) }
                     for (plan in matching) {
-                        add(StoredDependent("$PREFIX${plan.id}:${event.id}:${address.encoded}", owners, after = mapOf(address to after)))
+                        add(
+                            StoredDependent(
+                                "$PREFIX${plan.id}:${event.id}:${address.encoded}",
+                                owners,
+                                after = mapOf(address to change.after),
+                                before = mapOf(address to change.before),
+                            ),
+                        )
                     }
                 }
             }

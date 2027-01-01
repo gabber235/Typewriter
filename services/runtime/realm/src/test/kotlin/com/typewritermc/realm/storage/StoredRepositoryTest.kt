@@ -317,8 +317,8 @@ val StoredRepositoryTest by testSuite {
                 view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
                 store.complete(work, view.result()) shouldBe true
             }
-            val changed = mapOf(coins to JsonPrimitive(1))
-            val event = StoredInvalidation(1, changed, emptyMap(), population = setOf("source"), providers = setOf("external"))
+            val changed = mapOf(coins to StoredChange.Moved)
+            val event = StoredInvalidation(1, changed, population = setOf("source"), providers = setOf("external"))
 
             val first = store.dependencyPage(event, 2)
             val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
@@ -339,7 +339,7 @@ val StoredRepositoryTest by testSuite {
                 view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
                 store.complete(work, view.result()) shouldBe true
             }
-            val event = StoredInvalidation(1, changed.associateWith { JsonPrimitive(1) }, emptyMap())
+            val event = StoredInvalidation(1, changed.associateWith { StoredChange.Moved })
 
             val first = store.dependencyPage(event, 2)
             val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
@@ -375,7 +375,7 @@ val StoredRepositoryTest by testSuite {
                 store.advanceInvalidation(
                     change,
                     store.dependencyPage(change, 10),
-                    change.subscribers.keys.map { StoredDependent("event", emptyMap(), after = change.changes) },
+                    change.subscribers.keys.map { StoredDependent("event", emptyMap(), after = change.after) },
                 )
             val read = store.invalidations(1).single()
             val drop = store.view("publication", emptyMap())
@@ -411,7 +411,7 @@ val StoredRepositoryTest by testSuite {
             store.advanceInvalidation(
                 event,
                 store.dependencyPage(event, 10),
-                listOf(StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)),
+                listOf(StoredDependent("event", emptyMap(), after = event.after, asksWhatEnded = true)),
             ) shouldBe true
             store.invalidations(10).forEach { store.acknowledge(it.id) }
             cleaned()
@@ -445,7 +445,7 @@ val StoredRepositoryTest by testSuite {
                 change.set(StoredAddress("source"), JsonPrimitive(1))
                 store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
                 val event = store.invalidations(1).single()
-                val seed = StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)
+                val seed = StoredDependent("event", emptyMap(), after = event.after, asksWhatEnded = true)
                 store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
                 val work = store.work(1).single()
 
@@ -473,7 +473,7 @@ val StoredRepositoryTest by testSuite {
             store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
             val event = store.invalidations(1).single()
             store.purge("recipient", false) shouldBe true
-            val seed = StoredDependent("delivery", emptyMap(), after = event.changes)
+            val seed = StoredDependent("delivery", emptyMap(), after = event.after)
             store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
             val work = store.work(1).single()
             val delayed = store.view("publication", work.owners)
@@ -791,13 +791,33 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("work that waits while a row changes again keeps what the row was at first and what it became last") {
+        storedDatabase { store ->
+            val address = StoredAddress("coins")
+            for (next in 1L..2L) {
+                val view = store.view("publication", emptyMap())
+                view.set(address, JsonPrimitive(next))
+                store.commit(StoredSubmission("engine", next), view.result()) shouldBe StoredCommit.Decided(Committed)
+                val change = store.invalidations(1).single()
+                val said = change.changes.getValue(address) as StoredChange.Told
+                val seed =
+                    StoredDependent("event", emptyMap(), after = mapOf(address to said.after), before = mapOf(address to said.before))
+                store.advanceInvalidation(change, store.dependencyPage(change, 10), listOf(seed)) shouldBe true
+            }
+
+            val work = store.work(1).single()
+            work.before shouldBe mapOf(address to null)
+            work.after shouldBe mapOf(address to JsonPrimitive(2))
+        }
+    }
+
     test("an older derived run cannot clear a later invalidation") {
         storedDatabase { store ->
             val address = StoredAddress("coins")
             val view = store.view("publication", emptyMap())
             view.set(address, JsonPrimitive(4))
             store.commit(StoredSubmission("engine", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
-            store.invalidations(10).single().changes[address] shouldBe JsonPrimitive(4)
+            store.invalidations(10).single().changes[address] shouldBe StoredChange.Told(before = null, after = JsonPrimitive(4))
             val invalidation = store.invalidations(10).single()
             store.schedule(invalidation.id, "reward", emptyMap()) shouldBe true
             val old = store.work(10).single()
@@ -808,10 +828,9 @@ val StoredRepositoryTest by testSuite {
             store.schedule(second.id, "reward", emptyMap()) shouldBe true
             store.complete(old, store.view("publication", emptyMap()).result()) shouldBe false
             val current = store.work(10).single()
-            current.before shouldBe mapOf(address to null)
             store.acknowledge(invalidation.id)
             store.acknowledge(second.id)
-            store.work(10).single().before shouldBe mapOf(address to null)
+            store.work(10).single() shouldBe current
             store.complete(current, store.view("publication", emptyMap()).result()) shouldBe true
             store.work(10) shouldBe emptyList()
         }
@@ -1077,3 +1096,6 @@ private fun durableStore(body: (open: ((StoredRepository) -> Unit) -> Unit) -> U
             }
         }
     }
+
+/** What the change made of each row, as an event is told. */
+private val StoredInvalidation.after get() = changes.mapValues { (_, change) -> (change as StoredChange.Told).after }

@@ -130,10 +130,7 @@ class SourceFormulaEnvironment(
 
     override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, place)
 
-    override fun nameOf(id: AuthorResourceId): String? {
-        val stored = (values.value(ValueLocation.of(id.toSkir()).field("name")) as? Availability.Available)?.value
-        return (stored as? DataValue.StringValueWrapper)?.value
-    }
+    override fun nameOf(id: AuthorResourceId): String? = values.givenName(id.toSkir())
 
     override fun keptType(output: OutputName): TypeUse? = reads.read(KeptTypes(output.producer.toSkir()))[output.output]
 
