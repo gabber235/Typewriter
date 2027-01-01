@@ -52,7 +52,7 @@ pub struct Reuse {
 /// The checks of one kind of source.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Area {
-    /// Kotlin services, including the imprint build, tests and ktlint.
+    /// The compile and the ktlint of the Kotlin services, and their tests before a merge.
     Services,
     /// The seeded realm measurement and the realm's scale gates, minutes on their own; nightly.
     RealmScale,
@@ -62,10 +62,9 @@ pub enum Area {
     Components,
     /// Skir formatting and the protocol generator's typecheck and tests.
     Protocol,
-    /// Flutter analysis of the panel, its testkit and its widgetbook, and the tests of the latter
-    /// two.
+    /// Flutter analysis of the panel, its testkit and its widgetbook, and their tests before a merge.
     Panel,
-    /// The panel app's own Flutter tests, as long as the rest of the panel's steps together.
+    /// The sources the panel app's own Flutter tests read. The night runs those tests outside the graph.
     PanelApp,
     /// Renders and validates every cluster in backend/_clusters.
     Gitops,
@@ -217,7 +216,7 @@ pub struct Step {
 pub enum When {
     /// Before a merge, in place of the night's full runs.
     Merge,
-    /// At night and before a release: every test, in its full form.
+    /// At night and before a release, in full. The night runs the Kotlin and panel tests outside the graph.
     Night,
     Always,
 }

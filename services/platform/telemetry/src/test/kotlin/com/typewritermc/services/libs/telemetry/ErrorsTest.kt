@@ -34,7 +34,7 @@ val ErrorsTest by testSuite {
         thrown.cause shouldBeSameInstanceAs cause
     }
 
-    test("suspend helper wraps once and leaves cancellation unwrapped") {
+    test("helper around suspending code wraps once and leaves cancellation unwrapped") {
         runTest {
             val cause = IllegalArgumentException("broken")
             val thrown =
@@ -78,7 +78,7 @@ val ErrorsTest by testSuite {
     }
 
     @Suppress("DEPRECATION")
-    test("suspend helper rethrows suppressed ThreadDeath exactly") {
+    test("helper around suspending code rethrows suppressed ThreadDeath exactly") {
         runTest {
             val fatal = ThreadDeath()
             val wrapper = IllegalStateException("wrapper").apply { addSuppressed(fatal) }
