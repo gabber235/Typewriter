@@ -11,11 +11,44 @@ class _Solid {
       y += corners[i + 1] / 8;
       z += corners[i + 2] / 8;
     }
+    for (var side = 0; side < 6; side++) {
+      _look(side);
+    }
+  }
+
+  void _look(int side) {
+    final p = corners;
+    final o = _sides[side][0] * 3;
+    final u = _sides[side][1] * 3;
+    final v = _sides[side][3] * 3;
+    final ux = p[u] - p[o];
+    final uy = p[u + 1] - p[o + 1];
+    final uz = p[u + 2] - p[o + 2];
+    final vx = p[v] - p[o];
+    final vy = p[v + 1] - p[o + 1];
+    final vz = p[v + 2] - p[o + 2];
+    // Outwards, for the corners go around clockwise.
+    final nx = vy * uz - vz * uy;
+    final ny = vz * ux - vx * uz;
+    final nz = vx * uy - vy * ux;
+    final long = sqrt(nx * nx + ny * ny + nz * nz);
+    if (long == 0) return;
+    final at = side * 4;
+    _looks
+      ..[at] = nx / long
+      ..[at + 1] = ny / long
+      ..[at + 2] = nz / long
+      ..[at + 3] =
+          nx / long * p[o] + ny / long * p[o + 1] + nz / long * p[o + 2];
   }
 
   final Box box;
   final Place place;
   final corners = Float64List(24);
+
+  /// For each [Side] the way it looks, and how far along that it is. A side
+  /// without a size looks nowhere.
+  final _looks = Float64List(24);
   double x = 0;
   double y = 0;
   double z = 0;
@@ -160,28 +193,14 @@ class Troupe {
 
   /// Whether [a] is behind [b], when a side of [a] parts them.
   static bool? _isBehind(_Solid a, _Solid b, Spot eye) {
-    final p = a.corners;
+    final looks = a._looks;
     final q = b.corners;
-    for (final side in _sides) {
-      final o = side[0] * 3;
-      final u = side[1] * 3;
-      final v = side[3] * 3;
-      final ux = p[u] - p[o];
-      final uy = p[u + 1] - p[o + 1];
-      final uz = p[u + 2] - p[o + 2];
-      final vx = p[v] - p[o];
-      final vy = p[v + 1] - p[o + 1];
-      final vz = p[v + 2] - p[o + 2];
-      // Outwards, for the corners go around clockwise.
-      var nx = vy * uz - vz * uy;
-      var ny = vz * ux - vx * uz;
-      var nz = vx * uy - vy * ux;
-      final long = sqrt(nx * nx + ny * ny + nz * nz);
-      if (long == 0) continue;
-      nx /= long;
-      ny /= long;
-      nz /= long;
-      final at = nx * p[o] + ny * p[o + 1] + nz * p[o + 2];
+    for (var side = 0; side < 24; side += 4) {
+      final nx = looks[side];
+      final ny = looks[side + 1];
+      final nz = looks[side + 2];
+      if (nx == 0 && ny == 0 && nz == 0) continue;
+      final at = looks[side + 3];
       var parts = true;
       for (var i = 0; i < 24 && parts; i += 3) {
         parts = nx * q[i] + ny * q[i + 1] + nz * q[i + 2] >= at - 0.022;

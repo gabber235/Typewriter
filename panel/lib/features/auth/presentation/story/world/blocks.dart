@@ -253,28 +253,41 @@ class Blocks {
     return face;
   }
 
+  /// Puts the furthest first. The camera hardly moves from one frame to the
+  /// next, so they nearly are already.
+  static void _furthestFirst(List<_Face> faces) {
+    var moves = faces.length * 8;
+    for (var i = 1; i < faces.length; i++) {
+      final face = faces[i];
+      var at = i;
+      while (at > 0 && faces[at - 1].far < face.far) {
+        faces[at] = faces[at - 1];
+        at--;
+      }
+      faces[at] = face;
+      moves -= i - at;
+      // The picture was cut, and this way takes long for what is in no order.
+      if (moves < 0) return faces.sort((a, b) => b.far.compareTo(a.far));
+    }
+  }
+
+  /// Which lamps only shine through an opening.
+  late final _behind = [for (final lamp in _lamps) lamp.behind != null];
+
   /// The color of each lamp, as strong as it is now.
   late final _tones = Float64List(3 * _lamps.length);
 
   void draw(int layer, Lens lens, Light light, Triangles to) {
     final eye = lens.shot.eye;
-    final seen = <_Face>[];
-    for (final face in _layers[layer] ?? const <_Face>[]) {
-      final at = face.corners;
-      if (face.nx * (eye.x - at[0]) +
-              face.ny * (eye.y - at[1]) +
-              face.nz * (eye.z - at[2]) <=
-          0) {
-        continue;
-      }
-      if (!lens.shows(face.x, face.y, face.z, 0.9)) continue;
+    final faces = _layers[layer] ?? const <_Face>[];
+    for (var i = 0; i < faces.length; i++) {
+      final face = faces[i];
       final dx = eye.x - face.x;
       final dy = eye.y - face.y;
       final dz = eye.z - face.z;
       face.far = dx * dx + dy * dy + dz * dz;
-      seen.add(face);
     }
-    seen.sort((a, b) => b.far.compareTo(a.far));
+    _furthestFirst(faces);
     final lamps = _lamps.length;
     for (var lamp = 0; lamp < lamps; lamp++) {
       final color = _lamps[lamp].color;
@@ -287,8 +300,16 @@ class Blocks {
     final airRed = light.air * light.tint.r;
     final airGreen = light.air * light.tint.g;
     final airBlue = light.air * light.tint.b;
-    for (final face in seen) {
+    for (var index = 0; index < faces.length; index++) {
+      final face = faces[index];
       final at = face.corners;
+      if (face.nx * (eye.x - at[0]) +
+              face.ny * (eye.y - at[1]) +
+              face.nz * (eye.z - at[2]) <=
+          0) {
+        continue;
+      }
+      if (!lens.shows(face.x, face.y, face.z, 0.9)) continue;
       final parts = at.length ~/ 4;
       final far = sqrt(face.far);
       final facing =
@@ -310,7 +331,7 @@ class Blocks {
           final from = c + _Face._first + lamp * 2;
           var got = at[from];
           if (got <= 0) continue;
-          if (_lamps[lamp].behind != null) got *= light.under(at[from + 1]);
+          if (_behind[lamp]) got *= light.under(at[from + 1]);
           red += got * _tones[lamp * 3];
           green += got * _tones[lamp * 3 + 1];
           blue += got * _tones[lamp * 3 + 2];

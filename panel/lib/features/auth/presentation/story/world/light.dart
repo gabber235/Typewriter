@@ -50,7 +50,9 @@ class Lamp {
     if (level <= 0) return 0;
     final facing = (dx * nx + dy * ny + dz * nz) / (far + 0.0001);
     // A side turned away gets less of it, but never nothing.
-    final turned = 0.45 + 0.55 * max(0, (facing + 0.25) / 1.25);
+    final turned = facing > -0.25
+        ? 0.45 + 0.55 * ((facing + 0.25) / 1.25)
+        : 0.45;
     return level / (2.6 - 1.6 * level) * turned;
   }
 
@@ -62,7 +64,7 @@ class Lamp {
     final t = z / (z - at.z);
     final across = x + (at.x - x) * t;
     return (
-      share: ((behind.half + 0.25 - across.abs()) / 0.7).clamp(0, 1),
+      share: clampDouble((behind.half + 0.25 - across.abs()) / 0.7, 0, 1),
       height: y + (at.y - y) * t,
     );
   }
@@ -130,7 +132,7 @@ class Light {
   }
 
   /// How much an open door lets through at that [height].
-  double under(double height) => ((open - height + 0.3) / 0.8).clamp(0, 1);
+  double under(double height) => clampDouble((open - height + 0.3) / 0.8, 0, 1);
 
   /// The color of the light where [got] of each lamp comes, and [air] of the
   /// rest.
