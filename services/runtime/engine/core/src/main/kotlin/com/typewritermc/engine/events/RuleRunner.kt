@@ -56,6 +56,7 @@ private val PUBLICATION_REPLACED =
     failed("publication_replaced", "Another publication replaced the event's while its rules ran. Some may have had an effect.")
 
 /** One occurrence the handlers run for: the [event], what raised it, its outcome once decided, and the chain's state. */
+@Suppress("LongParameterList") // Each is one independent fact of one occurrence.
 internal class Handling(
     val event: Event,
     val origin: Origin?,
@@ -109,8 +110,7 @@ internal class Report(
 
     override fun unavailable(reason: EventReason) = answer(Delivered.Unavailable(reason))
 
-    private fun answer(answer: Delivered) =
-        check(given.compareAndSet(null, answer)) { "The field of this event already has its answer." }
+    private fun answer(answer: Delivered) = check(given.compareAndSet(null, answer)) { "The field of this event already has its answer." }
 }
 
 /** Runs the rules of this engine on one occurrence: its verdict handlers decide it, and its after handlers follow. */

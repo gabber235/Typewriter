@@ -1010,8 +1010,7 @@ class PublishedSchedule(
  * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed
  * how sure a chain is to bring an output along, and then the value itself says whether it still fits.
  */
-private fun FunctionParameterUse.takes(saved: TypeUse): Boolean =
-    if (isDeclared) saved == type else saved.nonNull() == type.nonNull()
+private fun FunctionParameterUse.takes(saved: TypeUse): Boolean = if (isDeclared) saved == type else saved.nonNull() == type.nonNull()
 
 private fun DataValue.missing() = this == DataValue.NULL || this == DataValue.UNFILLED
 

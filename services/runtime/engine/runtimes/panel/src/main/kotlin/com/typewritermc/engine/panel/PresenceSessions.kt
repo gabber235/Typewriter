@@ -27,13 +27,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import skirout.kernel.v1.record_id.RecordId
 import skirout.kernel.v1.record_id.RecordIdKey
-import skirout.kernel.v1.session_id.SessionId as WireSessionId
 import skirout.organization.v1.presence.PresenceEvent
 import skirout.organization.v1.presence.PresenceLocation
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
+import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
 /**
  * The panel tabs in this engine's Realm, each a session of the tab's user, from the panel's presence heartbeat; there
