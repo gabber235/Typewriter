@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::incident::{Incident, Section};
 use crate::Context;
+use crate::cluster::report::Report;
 use crate::measured::{Broken, Ran};
 use crate::review::change::git;
 use crate::short_list::file::Place;
@@ -36,6 +37,9 @@ pub struct Facts {
     pub seed: Option<String>,
     /// Why the section says less than all its tests, when something besides a test failed.
     pub trouble: Option<String>,
+    /// What the cluster of the full deployment says in public about why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<Report>,
     pub units: BTreeMap<String, UnitFacts>,
 }
 
