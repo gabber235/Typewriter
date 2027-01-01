@@ -4,3 +4,19 @@
 - op: add
   path: /spec/template/spec/components/0/imagePullPolicy
   value: Always
+# The bucket is this workload's own, so it says itself where the bucket is and with which key. The
+# host allows that only with `workloadConfig: allow` on its `wasi-blobstore` plugin.
+- op: test
+  path: /spec/template/spec/hostInterfaces/0/package
+  value: blobstore
+- op: add
+  path: /spec/template/spec/hostInterfaces/0/config
+  value:
+    backend: s3
+    endpoint: http://rustfs-svc.rustfs.svc.cluster.local:9000
+    allow_http: "true"
+    region: us-east-1
+- op: add
+  path: /spec/template/spec/hostInterfaces/0/secretFrom
+  value:
+    - name: organization-pictures-writer-bucket-creds  # made by bucket.yaml

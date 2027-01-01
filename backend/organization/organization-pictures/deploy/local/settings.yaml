@@ -1,4 +1,4 @@
-# The bucket has to exist, and the address has to serve it. Neither does yet, so no cluster lists this component.
+# bucket.yaml makes the bucket. Infrastructure's tenants/typewriter/local serves it at the address.
 apiVersion: v1
 kind: ConfigMap
 metadata:

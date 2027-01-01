@@ -19,7 +19,7 @@ use wash_runtime::{
 const BUCKET: &str = "pictures";
 /// The public address in front of the bucket.
 pub const ADDRESS: &str = "https://pictures.example.com";
-/// The name the host's binding of the bucket has.
+/// The name the component asks for its bucket by.
 const BINDING: &str = "organization-pictures";
 
 /// The bucket, which exists before the component starts, as the real one does.
