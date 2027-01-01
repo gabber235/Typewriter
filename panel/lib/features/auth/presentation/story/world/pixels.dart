@@ -151,7 +151,7 @@ class _PixelSheet {
     double facing,
   ) {
     // How large one pixel of it is. The screen has two for each of the picture.
-    final pixel = lens.zoom / far / 16 * 2 * sqrt(facing.clamp(0.06, 1));
+    final pixel = lens.zoom / far / 16 * 2 * sqrt(clampDouble(facing, 0.06, 1));
     final times = pixel > 0.9
         ? 0
         : pixel > 0.45

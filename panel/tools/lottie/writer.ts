@@ -175,27 +175,17 @@ export const layer = (name: string, parent: Drawn | null, { at = [0, 0], turn = 
 /** Shows `layer` only where `window` covers it. The window has to be the next layer. */
 export const seenThrough = (layer: Drawn, window: Drawn) => { layer.matte = window; };
 
-/**
- * The whole file.
- *
- * What moves hangs from a joint of its own, `carry` and its name. The drawing in the panel stays on the
- * first frame, and the panel moves every layer itself. It is not asked for the place of a layer that
- * has keys, so it moves that joint instead.
- */
+/** The whole file. */
 export const file = (name: string, w: number, h: number) => {
   const op = parts.at(-1)!.from + parts.at(-1)!.frames, inds = new Map<Drawn, number>(), written: any[] = [];
-  const joint = (nm: string, parent: number | undefined, ks: any, shapes?: any[]) => {
-    const l: any = { ddd: 0, ind: written.length + 1, ty: shapes ? 4 : 3, nm, parent, sr: 1, ip: 0, op, st: 0, bm: 0, ks: { a: { a: 0, k: [0, 0] }, ...ks } };
-    if (shapes) l.shapes = [...shapes].reverse();
-    written.push(l);
-    return l;
-  };
   const windows = new Set(layers.map((l) => l.matte));
   for (const l of layers) {
-    const p = value(l, 'move'), still = (k: Num) => ({ a: 0, k });
-    let parent = l.parent && inds.get(l.parent);
-    if (p.a) parent = joint(`carry ${l.name}`, parent, { p: still([0, 0]), r: still(0), s: still([100, 100]), o: still(100) }).ind;
-    const made = joint(l.name, parent, { p, r: value(l, 'turn'), s: value(l, 'scale'), o: value(l, 'fade') }, l.shapes.length ? l.shapes : undefined);
+    const made: any = {
+      ddd: 0, ind: written.length + 1, ty: l.shapes.length ? 4 : 3, nm: l.name, parent: l.parent && inds.get(l.parent), sr: 1, ip: 0, op, st: 0, bm: 0,
+      ks: { a: { a: 0, k: [0, 0] }, p: value(l, 'move'), r: value(l, 'turn'), s: value(l, 'scale'), o: value(l, 'fade') },
+    };
+    if (l.shapes.length) made.shapes = [...l.shapes].reverse();
+    written.push(made);
     inds.set(l, made.ind);
     if (windows.has(l)) made.td = 1;
     if (l.matte) made.tt = 1;

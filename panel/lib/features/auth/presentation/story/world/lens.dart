@@ -45,7 +45,7 @@ class Lens {
     required Size size,
     required this.middle,
     this.picture = Rect.largest,
-  }) {
+  }) : zoom = shot.zoomOn(size) {
     var fx = shot.look.x - shot.eye.x;
     var fy = shot.look.y - shot.eye.y;
     var fz = shot.look.z - shot.eye.z;
@@ -70,7 +70,10 @@ class Lens {
     _fx = fx;
     _fy = fy;
     _fz = fz;
-    zoom = shot.zoomOn(size);
+    _left = (picture.left - middle.dx) / zoom;
+    _right = (picture.right - middle.dx) / zoom;
+    _low = (middle.dy - picture.bottom) / zoom;
+    _high = (middle.dy - picture.top) / zoom;
   }
 
   static const near = 0.12;
@@ -82,16 +85,16 @@ class Lens {
 
   /// Where on the picture it looks.
   final Offset middle;
-  late final double zoom;
-  late final double _rx;
-  late final double _ry;
-  late final double _rz;
-  late final double _ux;
-  late final double _uy;
-  late final double _uz;
-  late final double _fx;
-  late final double _fy;
-  late final double _fz;
+  final double zoom;
+  double _rx = 0;
+  double _ry = 0;
+  double _rz = 0;
+  double _ux = 0;
+  double _uy = 0;
+  double _uz = 0;
+  double _fx = 0;
+  double _fy = 0;
+  double _fz = 0;
 
   double right(double x, double y, double z) =>
       (x - shot.eye.x) * _rx + (y - shot.eye.y) * _ry + (z - shot.eye.z) * _rz;
@@ -120,10 +123,10 @@ class Lens {
   bool sees(Spot spot) => away(spot.x, spot.y, spot.z) > near;
 
   // How far to each side the picture goes, for each block away.
-  late final double _left = (picture.left - middle.dx) / zoom;
-  late final double _right = (picture.right - middle.dx) / zoom;
-  late final double _low = (middle.dy - picture.bottom) / zoom;
-  late final double _high = (middle.dy - picture.top) / zoom;
+  double _left = 0;
+  double _right = 0;
+  double _low = 0;
+  double _high = 0;
 
   /// Whether something [round] around that point can be on the [picture].
   bool shows(double x, double y, double z, double round) {
@@ -267,8 +270,12 @@ class Triangles {
     final b = quad[_parts + 2];
     final c = quad[2 * _parts + 2];
     final d = quad[3 * _parts + 2];
-    final nearest = min(min(a, b), min(c, d));
-    final furthest = max(max(a, b), max(c, d));
+    final ab = a < b ? a : b;
+    final cd = c < d ? c : d;
+    final nearest = ab < cd ? ab : cd;
+    final furthestAb = a > b ? a : b;
+    final furthestCd = c > d ? c : d;
+    final furthest = furthestAb > furthestCd ? furthestAb : furthestCd;
     if (furthest <= Lens.near) return;
     if (_misses(lens, quad)) return;
     // The pixels of a side that goes away from the camera would bend, so such
@@ -318,15 +325,17 @@ class Triangles {
 
   /// How far off the middle of a side would be, for each step away from it.
   static double _bend(Float64List quad, double nearest, double furthest) {
-    double along(int from, int to) {
-      final dx = quad[to * _parts] - quad[from * _parts];
-      final dy = quad[to * _parts + 1] - quad[from * _parts + 1];
-      return sqrt(dx * dx + dy * dy);
-    }
-
     final near = max(nearest, Lens.near);
-    final long = max(along(0, 2), along(1, 3)) + (furthest - near) * 0.5;
-    return long / near * (furthest - near) / (2 * (furthest + near));
+    final long = max(_across(quad, 0), _across(quad, _parts));
+    final goes = furthest - near;
+    return (long + goes * 0.5) / near * goes / (2 * (furthest + near));
+  }
+
+  /// How wide a side is from a corner to the one opposite of it.
+  static double _across(Float64List quad, int from) {
+    final dx = quad[from + 2 * _parts] - quad[from];
+    final dy = quad[from + 2 * _parts + 1] - quad[from + 1];
+    return sqrt(dx * dx + dy * dy);
   }
 
   // The halves that are still to be drawn, one for each split that is left.
@@ -334,23 +343,36 @@ class Triangles {
 
   /// Halves a side across the way in which it goes away the most.
   void _split(Lens lens, Float64List quad, int splits) {
-    double goes(int a, int b, int c, int d) =>
-        (quad[a * _parts + 2] - quad[b * _parts + 2]).abs() +
-        (quad[c * _parts + 2] - quad[d * _parts + 2]).abs();
+    final a = quad[2];
+    final b = quad[_parts + 2];
+    final c = quad[2 * _parts + 2];
+    final d = quad[3 * _parts + 2];
+    final across =
+        (a - b).abs() + (d - c).abs() > (a - d).abs() + (b - c).abs();
     // The corners go around, so each half keeps one edge and moves the other.
-    final across = goes(0, 1, 3, 2) > goes(0, 3, 1, 2);
-    final pairs = across ? const [(0, 1), (3, 2)] : const [(0, 3), (1, 2)];
-    final half = _halves[splits];
-    for (final first in const [true, false]) {
-      half.setAll(0, quad);
-      for (final (from, to) in pairs) {
-        final moves = (first ? to : from) * _parts;
-        for (var part = 0; part < _parts; part++) {
-          half[moves + part] =
-              (quad[from * _parts + part] + quad[to * _parts + part]) / 2;
-        }
-      }
-      _side(lens, half, splits);
+    // These are the other ends of the edges at the first and the third corner.
+    final first = (across ? 1 : 3) * _parts;
+    final third = (across ? 3 : 1) * _parts;
+    final half = _halves[splits]..setAll(0, quad);
+    _middle(quad, 0, first, half, first);
+    _middle(quad, third, 2 * _parts, half, 2 * _parts);
+    _side(lens, half, splits);
+    half.setAll(0, quad);
+    _middle(quad, 0, first, half, 0);
+    _middle(quad, third, 2 * _parts, half, third);
+    _side(lens, half, splits);
+  }
+
+  /// Puts [to] at what is halfway between two corners of a side.
+  static void _middle(
+    Float64List quad,
+    int one,
+    int other,
+    Float64List half,
+    int to,
+  ) {
+    for (var part = 0; part < _parts; part++) {
+      half[to + part] = (quad[one + part] + quad[other + part]) / 2;
     }
   }
 
@@ -371,7 +393,8 @@ class Triangles {
   }
 
   void _point(Lens lens, Float64List from, int at) {
-    final far = max(from[at + 2], Lens.near);
+    final away = from[at + 2];
+    final far = away > Lens.near ? away : Lens.near;
     _places[_points * 2] = lens.middle.dx + from[at] / far * lens.zoom;
     _places[_points * 2 + 1] = lens.middle.dy - from[at + 1] / far * lens.zoom;
     _pixels[_points * 2] = from[at + 3];
@@ -384,8 +407,9 @@ class Triangles {
     _points++;
   }
 
+  // Rounds by itself, for there is one for each color of each corner.
   static int _byte(double share) =>
-      share <= 0 ? 0 : (share >= 1 ? 255 : (share * 255).round());
+      share <= 0 ? 0 : (share >= 1 ? 255 : (share * 255 + 0.5).toInt());
 
   void draw(ui.Canvas canvas, ui.Paint pixels) {
     if (_ends > 0) {

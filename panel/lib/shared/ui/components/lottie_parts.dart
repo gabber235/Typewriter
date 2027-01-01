@@ -1,4 +1,24 @@
-import "package:typewriter_panel/typewriter_panel.dart";
+// The package shows no single layer to the outside, only whole drawings.
+// ignore_for_file: implementation_imports
+import "package:lottie/src/animation/content/content_group.dart";
+import "package:lottie/src/model/content/shape_group.dart";
+import "package:lottie/src/model/layer/layer.dart" show Layer, MatteType;
+import "package:lottie/src/model/layer/shape_layer.dart";
+import "package:lottie/src/value/keyframe.dart";
+import "package:typewriter_panel/typewriter_panel.dart" hide Layer;
+
+/// How far something else than the file moves a joint.
+class JointMove {
+  const JointMove({
+    this.place = Offset.zero,
+    this.turn = 0,
+    this.size = const Offset(1, 1),
+  });
+
+  final Offset place;
+  final double turn;
+  final Offset size;
+}
 
 /// Draws a file of `tools/lottie`, which has named parts that move its layers.
 ///
@@ -6,109 +26,36 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// leaves from where it was last drawn, so nothing ever jumps, whichever two
 /// parts meet. It knows nothing about time: who draws it says at which frame of
 /// which part it is.
+///
+/// What is on a layer never changes, only where the layer is. So it is drawn
+/// once and kept, and a frame only moves it.
 class LottieParts {
-  /// The [joints] get their place from the panel instead of from the file.
-  LottieParts(
-    LottieComposition file, {
-    List<ValueDelegate<Object>> joints = const [],
-  }) : frameRate = file.frameRate,
-       _parts = {
-         for (final marker in file.markers)
-           marker.name: (
-             from: marker.startFrame,
-             frames: marker.durationFrames,
-           ),
-       },
-       _drawing = LottieDrawable(file, frameRate: FrameRate.max) {
-    final values = [...joints];
+  LottieParts(LottieComposition file)
+    : frameRate = file.frameRate,
+      _bounds = file.bounds,
+      _parts = {
+        for (final marker in file.markers)
+          marker.name: (from: marker.startFrame, frames: marker.durationFrames),
+      } {
+    final drawing = LottieDrawable(file, frameRate: FrameRate.max);
     for (final layer in file.layers) {
-      final path = [layer.name];
-      final moves = layer.transform;
-      final place = _track([
-        for (final key in moves.position?.keyframes ?? const [])
-          _Key(
-            key.startFrame,
-            key.endFrame,
-            key.startValue,
-            key.endValue,
-            key.interpolator,
-          ),
-      ]);
-      final size = _track([
-        for (final key in moves.scale?.keyframes ?? const [])
-          _Key(
-            key.startFrame,
-            key.endFrame,
-            key.startValue,
-            key.endValue,
-            key.interpolator,
-          ),
-      ]);
-      final turn = _track([
-        for (final key in moves.rotation?.keyframes ?? const [])
-          _Key(
-            key.startFrame,
-            key.endFrame,
-            key.startValue,
-            key.endValue,
-            key.interpolator,
-          ),
-      ]);
-      final strength = _track([
-        for (final key in moves.opacity?.keyframes ?? const [])
-          _Key(
-            key.startFrame,
-            key.endFrame,
-            key.startValue,
-            key.endValue,
-            key.interpolator,
-          ),
-      ]);
-      Offset? still(Iterable<Object?>? starts) => switch (starts?.firstOrNull) {
-        final start? => _Key._read(start),
-        null => null,
-      };
-      _layers[layer.id] = _Layer(
-        name: layer.name,
-        parent: layer.parentId,
-        around:
-            still(moves.anchorPoint?.keyframes.map((it) => it.startValue)) ??
-            Offset.zero,
-        place: (
-          place,
-          still(moves.position?.keyframes.map((it) => it.startValue)) ??
-              Offset.zero,
-        ),
-        turn: (
-          turn,
-          still(moves.rotation?.keyframes.map((it) => it.startValue)) ??
-              Offset.zero,
-        ),
-        size: (
-          size,
-          still(moves.scale?.keyframes.map((it) => it.startValue)) ??
-              const Offset(1, 1),
-        ),
-      );
-      values.addAll([
-        // The drawing itself stays on its first frame, and does not ask where a
-        // layer is while it holds still. A joint of its own takes it from there.
-        if (place != null)
-          ValueDelegate.transformPosition([
-            "carry ${layer.name}",
-          ], callback: (_) => place.drawn - place.first),
-        if (size != null)
-          ValueDelegate.transformScale(path, callback: (_) => size.drawn),
-        if (turn != null)
-          ValueDelegate.transformRotation(path, callback: (_) => turn.drawn.dx),
-        if (strength != null)
-          ValueDelegate.transformOpacity(
-            path,
-            callback: (_) => strength.drawn.dx.round().clamp(0, 100),
-          ),
-      ]);
+      _layers[layer.id] = _Layer(layer, drawing, _track);
     }
-    _drawing.delegates = LottieDelegates(values: values);
+    for (final layer in _layers.values) {
+      layer.parent = _layers[layer.file.parentId];
+    }
+    // The first one in the file lies on top. What only lets a part of another
+    // one through comes right before it there, and is not drawn itself.
+    _Layer? above;
+    for (final layer in _layers.values) {
+      if (layer.file.matteType == MatteType.add) {
+        layer.window = above;
+        _drawn.remove(above);
+      }
+      _drawn.add(layer);
+      above = layer;
+    }
+    _drawn.removeWhere((layer) => !layer.hasShapes);
   }
 
   /// How long a part that cuts in takes to let go of the one before, in seconds.
@@ -126,8 +73,11 @@ class LottieParts {
 
   /// The layers of the file, by their number in it.
   final _layers = <int, _Layer>{};
+
+  /// Those with something to see, from the top down.
+  final _drawn = <_Layer>[];
   final Map<String, ({double from, double frames})> _parts;
-  final LottieDrawable _drawing;
+  final Rectangle<int> _bounds;
   final _moving = <_Moving>[];
 
   bool has(String part) => _parts.containsKey(part);
@@ -173,53 +123,59 @@ class LottieParts {
     }
   }
 
-  /// Draws everything where it is.
-  void draw(Canvas canvas, Size size) =>
-      _drawing.draw(canvas, Offset.zero & size, fit: BoxFit.contain);
+  /// Draws everything where it is, with the [joints] that something else moves.
+  void draw(
+    Canvas canvas,
+    Size size, {
+    Map<String, JointMove> joints = const {},
+  }) {
+    final wide = _bounds.width.toDouble();
+    final high = _bounds.height.toDouble();
+    final scale = min(size.width / wide, size.height / high);
+    canvas
+      ..save()
+      ..translate(
+        (size.width - wide * scale) / 2,
+        (size.height - high * scale) / 2,
+      )
+      ..scale(scale)
+      ..clipRect(Rect.fromLTWH(0, 0, wide, high));
+    for (final layer in _layers.values) {
+      layer.placed = false;
+    }
+    for (final layer in _drawn.reversed) {
+      layer.draw(canvas, joints);
+    }
+    canvas.restore();
+  }
 
   /// How far [layer] is from where the first frame of the file has it, in
   /// the measures of the drawing. Something else can move along with it.
-  ///
-  /// The [joints] are the ones that the panel moves. They rest at nothing.
-  Matrix4 movedFrom(
-    String layer, {
-    Map<String, ({Offset place, double turn})> joints = const {},
-  }) {
-    final now = _placeOf(layer, joints);
-    final first = _placeOf(layer, null);
-    return now..multiply(Matrix4.inverted(first));
+  Matrix4 movedFrom(String layer, {Map<String, JointMove> joints = const {}}) {
+    final chain = [
+      for (
+        var at = _layers.values
+            .where((it) => it.file.name == layer)
+            .firstOrNull;
+        at != null;
+        at = at.parent
+      )
+        at,
+    ];
+    final now = _Place();
+    final first = _Place();
+    for (final it in chain.reversed) {
+      it
+        ..lieOn(now, now, joints[it.file.name] ?? const JointMove())
+        ..lieOn(first, first, const JointMove(), atFirst: true);
+    }
+    return now.matrix..multiply(Matrix4.inverted(first.matrix));
   }
 
-  /// Without [joints] it is the first frame.
-  Matrix4 _placeOf(
-    String layer,
-    Map<String, ({Offset place, double turn})>? joints,
-  ) {
-    final chain = <_Layer>[];
-    for (
-      var at = _layers.values.where((it) => it.name == layer).firstOrNull;
-      at != null;
-      at = _layers[at.parent]
-    ) {
-      chain.add(at);
+  void dispose() {
+    for (final layer in _drawn) {
+      layer.forget();
     }
-    Offset of((_Moving?, Offset) it) => switch (it.$1) {
-      null => it.$2,
-      final moving => joints == null ? moving.first : moving.drawn,
-    };
-    final place = Matrix4.identity();
-    for (final it in chain.reversed) {
-      final joint = joints?[it.name];
-      final at = of(it.place) + (joint?.place ?? Offset.zero);
-      final turn = of(it.turn).dx + (joint?.turn ?? 0);
-      final size = of(it.size);
-      place
-        ..translateByDouble(at.dx, at.dy, 0, 1)
-        ..rotateZ(turn * pi / 180)
-        ..scaleByDouble(size.dx, size.dy, 1, 1)
-        ..translateByDouble(-it.around.dx, -it.around.dy, 0, 1);
-    }
-    return place;
   }
 
   /// Null for what holds still all the time.
@@ -231,33 +187,200 @@ class LottieParts {
   }
 }
 
-/// How a layer lies on its parent. Each comes with where it is without moving.
-@immutable
+/// A layer of the file: what is on it, and how it lies on its parent.
 class _Layer {
-  const _Layer({
-    required this.name,
-    required this.parent,
-    required this.around,
-    required this.place,
-    required this.turn,
-    required this.size,
+  factory _Layer(
+    Layer file,
+    LottieDrawable drawing,
+    _Moving? Function(List<_Key> keys) track,
+  ) {
+    final moves = file.transform;
+    (_Moving?, Offset) read(List<Keyframe<Object>>? keys, Offset rests) => (
+      track([for (final key in keys ?? const <Keyframe<Object>>[]) _Key(key)]),
+      keys == null || keys.isEmpty ? rests : _Key._read(keys.first.startValue),
+    );
+    return _Layer._(
+      file: file,
+      drawing: drawing,
+      around: read(moves.anchorPoint?.keyframes, Offset.zero).$2,
+      place: read(moves.position?.keyframes, Offset.zero),
+      turn: read(moves.rotation?.keyframes, Offset.zero),
+      size: read(moves.scale?.keyframes, const Offset(1, 1)),
+      strength: read(moves.opacity?.keyframes, const Offset(100, 0)),
+    );
+  }
+
+  _Layer._({
+    required this.file,
+    required this._drawing,
+    required this._around,
+    required this._place,
+    required this._turn,
+    required this._size,
+    required this._strength,
   });
 
-  final String name;
-  final int? parent;
+  final Layer file;
+  final LottieDrawable _drawing;
+  bool get hasShapes => file.shapes.isNotEmpty;
+
+  late final _shapes = ContentGroup(
+    _drawing,
+    ShapeLayer(_drawing, file, _drawing.compositionLayer),
+    ShapeGroup(null, file.shapes, hidden: false),
+  )..setContents([], []);
+
+  /// The edge of what is on it, and how much room that takes.
+  late final Path _outline = _shapes.getPath();
+  late final Rect _room = _shapes.getBounds(
+    Matrix4.identity(),
+    applyParents: false,
+  );
+
+  _Layer? parent;
+
+  /// What this one is only seen through.
+  _Layer? window;
 
   /// The point it turns and grows around.
-  final Offset around;
-  final (_Moving?, Offset) place;
-  final (_Moving?, Offset) turn;
-  final (_Moving?, Offset) size;
+  final Offset _around;
+  final (_Moving?, Offset) _place;
+  final (_Moving?, Offset) _turn;
+  final (_Moving?, Offset) _size;
+  final (_Moving?, Offset) _strength;
+
+  /// Where it lies in the drawing, once it is [placed] in this frame.
+  final _at = _Place();
+  bool placed = false;
+
+  static Offset _now((_Moving?, Offset) it, {bool atFirst = false}) =>
+      switch (it.$1) {
+        null => it.$2,
+        final moving => atFirst ? moving.first : moving.drawn,
+      };
+
+  /// Puts [to] where this layer is when its parent is at [under].
+  void lieOn(_Place under, _Place to, JointMove joint, {bool atFirst = false}) {
+    final size = _now(_size, atFirst: atFirst);
+    to.lie(
+      under,
+      at: _now(_place, atFirst: atFirst) + joint.place,
+      turn: _now(_turn, atFirst: atFirst).dx + joint.turn,
+      size: size.scale(joint.size.dx, joint.size.dy),
+      around: _around,
+    );
+  }
+
+  _Place _placeIn(Map<String, JointMove> joints) {
+    if (placed) return _at;
+    placed = true;
+    lieOn(
+      parent?._placeIn(joints) ?? _Place.page,
+      _at,
+      joints[file.name] ?? const JointMove(),
+    );
+    return _at;
+  }
+
+  Picture? _kept;
+
+  /// How strong the kept one is, from 0 to 255. Each shape on a layer has the
+  /// strength of the layer, so another strength is another drawing.
+  int _keptStrength = 0;
+
+  Picture _pictureAt(int strength) {
+    if (_kept case final kept? when _keptStrength == strength) return kept;
+    forget();
+    final recorder = PictureRecorder();
+    _shapes.draw(Canvas(recorder), Matrix4.identity(), parentAlpha: strength);
+    _keptStrength = strength;
+    return _kept = recorder.endRecording();
+  }
+
+  void forget() {
+    _kept?.dispose();
+    _kept = null;
+  }
+
+  void draw(Canvas canvas, Map<String, JointMove> joints) {
+    final share = _now(_strength).dx.round().clamp(0, 100);
+    final strength = (share / 100 * 255).toInt();
+    if (strength == 0) return;
+    final place = _placeIn(joints);
+    if (place.isFlat) return;
+    final window = this.window;
+    final open = window?._outline.transform(window._placeIn(joints).storage);
+    if (open != null) {
+      final room = MatrixUtils.transformRect(place.matrix, _room);
+      if (!room.overlaps(open.getBounds())) return;
+    }
+    canvas.save();
+    if (open != null) canvas.clipPath(open);
+    canvas
+      ..transform(place.storage)
+      ..drawPicture(_pictureAt(strength))
+      ..restore();
+  }
+}
+
+/// Where something lies on a flat page, and how it is turned and how large.
+class _Place {
+  /// The page itself.
+  static final page = _Place();
+
+  /// As a matrix in the order of [Matrix4], of which only six numbers change.
+  final storage = Float64List(16)
+    ..[0] = 1
+    ..[5] = 1
+    ..[10] = 1
+    ..[15] = 1;
+
+  /// Whether it has no size, so there is nothing of it to see.
+  bool get isFlat => storage[0] * storage[5] == storage[1] * storage[4];
+
+  Matrix4 get matrix => Matrix4.fromFloat64List(Float64List.fromList(storage));
+
+  /// Lies with the point [around] of its own [at] that place of [under].
+  void lie(
+    _Place under, {
+    required Offset at,
+    required double turn,
+    required Offset size,
+    required Offset around,
+  }) {
+    final angle = turn * pi / 180;
+    final c = turn == 0 ? 1.0 : cos(angle);
+    final s = turn == 0 ? 0.0 : sin(angle);
+    final rightX = c * size.dx;
+    final rightY = s * size.dx;
+    final downX = -s * size.dy;
+    final downY = c * size.dy;
+    final x = at.dx - rightX * around.dx - downX * around.dy;
+    final y = at.dy - rightY * around.dx - downY * around.dy;
+    final a = under.storage[0];
+    final b = under.storage[1];
+    final d = under.storage[4];
+    final e = under.storage[5];
+    final left = under.storage[12];
+    final top = under.storage[13];
+    storage
+      ..[0] = a * rightX + d * rightY
+      ..[1] = b * rightX + e * rightY
+      ..[4] = a * downX + d * downY
+      ..[5] = b * downX + e * downY
+      ..[12] = a * x + d * y + left
+      ..[13] = b * x + e * y + top;
+  }
 }
 
 /// A stretch of the timeline of one thing that moves.
 class _Key {
-  _Key(this.from, this._to, Object? start, Object? end, this._curve)
-    : _start = _read(start),
-      _end = _read(end ?? start);
+  _Key(Keyframe<Object> file)
+    : from = file.startFrame,
+      _to = file.endFrame,
+      _start = _read(file.startValue),
+      _end = _read(file.endValue ?? file.startValue),
+      _curve = file.interpolator;
 
   final double from;
   final double? _to;
