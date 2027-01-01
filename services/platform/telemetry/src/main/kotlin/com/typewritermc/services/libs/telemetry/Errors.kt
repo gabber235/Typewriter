@@ -59,23 +59,6 @@ inline fun <T> withErrorSlug(
         throw SluggedException.wrap(slug, failure)
     }
 
-/**
- * Applies stable error classification around suspending work without swallowing cancellation.
- *
- * Exceptional causes are found through cause and suppressed chains before ordinary failures are wrapped.
- */
-suspend fun <T> withErrorSlugSuspending(
-    slug: ErrorSlug,
-    block: suspend () -> T,
-): T =
-    try {
-        block()
-    } catch (failure: Throwable) {
-        failure.rethrowExceptional()
-        if (failure is SluggedException) throw failure
-        throw SluggedException.wrap(slug, failure)
-    }
-
 /** Classifies a failed result while returning successful values unchanged and preserving exceptional failures. */
 fun <T> Result<T>.withErrorSlug(slug: ErrorSlug): Result<T> =
     fold(

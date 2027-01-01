@@ -39,13 +39,13 @@ val ErrorsTest by testSuite {
             val cause = IllegalArgumentException("broken")
             val thrown =
                 shouldThrow<SluggedException> {
-                    withErrorSlugSuspending(ErrorSlug.of("suspend-failed")) { throw cause }
+                    withErrorSlug(ErrorSlug.of("suspend-failed")) { throw cause }
                 }
             thrown.cause shouldBeSameInstanceAs cause
 
             val cancellation = CancellationException("cancel")
             shouldThrow<CancellationException> {
-                withErrorSlugSuspending(ErrorSlug.of("must-not-wrap")) { throw cancellation }
+                withErrorSlug(ErrorSlug.of("must-not-wrap")) { throw cancellation }
             } shouldBeSameInstanceAs cancellation
         }
     }
@@ -83,7 +83,7 @@ val ErrorsTest by testSuite {
             val fatal = ThreadDeath()
             val wrapper = IllegalStateException("wrapper").apply { addSuppressed(fatal) }
             shouldThrow<Throwable> {
-                withErrorSlugSuspending(ErrorSlug.of("must-not-wrap")) { throw wrapper }
+                withErrorSlug(ErrorSlug.of("must-not-wrap")) { throw wrapper }
             } shouldBeSameInstanceAs fatal
         }
     }

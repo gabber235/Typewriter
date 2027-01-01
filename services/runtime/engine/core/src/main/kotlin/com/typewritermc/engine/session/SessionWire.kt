@@ -5,9 +5,7 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.SessionId
 import com.typewritermc.protocol.transport.generated.SessionsBucket
-import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
-import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
@@ -140,14 +138,3 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
         return null
     }
 }
-
-/** The live entry of [protagonist]'s session [id] in this sessions bucket, or null when there is none or no engine can read it; a failed read throws its cause. */
-suspend fun KeyValueBucket.readSessionEntry(
-    protagonist: Protagonist,
-    id: SessionId,
-): SessionEntry? =
-    when (val read = get(sessionKey(protagonist, id))) {
-        is KeyValueRead.Found -> SessionLeaseCodec.decode(read.entry.value)
-        KeyValueRead.Absent -> null
-        is KeyValueRead.Failed -> throw read.cause
-    }

@@ -7,7 +7,6 @@ import com.typewritermc.services.libs.telemetry.childSpanBlocking
 import com.typewritermc.services.libs.telemetry.mainSpan
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
 import com.typewritermc.services.libs.telemetry.withErrorSlug
-import com.typewritermc.services.libs.telemetry.withErrorSlugSuspending
 
 /** Span boundary pairs, blocking and suspending, that follow one failure policy: the failure leaves the main or child span. */
 enum class SpanBoundary(
@@ -49,7 +48,7 @@ enum class SpanBoundary(
             failure: Throwable,
         ) {
             telemetry.mainSpan<Unit>("main", fallback) { _ ->
-                childSpan("child") { _ -> withErrorSlugSuspending(source) { throw failure } }
+                childSpan("child") { _ -> withErrorSlug(source) { throw failure } }
             }
         }
     },

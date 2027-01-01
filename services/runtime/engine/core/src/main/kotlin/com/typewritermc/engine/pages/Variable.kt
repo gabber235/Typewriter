@@ -140,13 +140,6 @@ object VariableDynamic : DynamicProvider {
         none { (name, _) -> name.isBlank() } && distinctBy { (name, _) -> name }.size == size
 }
 
-/** One creator variable and the keys identifying this particular stored value. */
-data class VariableValue<K, T : Any>(
-    val variable: ResourceIdentity<Variable<K, T>>,
-    val key: K,
-    val value: T,
-)
-
 /**
  * What [variable] keeps for [key], which is Unit when it has no keys and the only key when it has one. Which key is which
  * of several is in the content alone, so only formulas read a variable like that.
