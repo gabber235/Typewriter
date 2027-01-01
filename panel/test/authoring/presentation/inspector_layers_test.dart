@@ -12,22 +12,9 @@ void main() {
       signedIn(ada, organization: acme),
       fixture,
     ]);
-    final realm = panel.world.requireRealm;
     final workspace = await panel.openEditing();
     final opened = <skir.ResourceId>[];
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: fixture.subject,
-            workspace: workspace,
-            commands: realm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-            openResource: opened.add,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(fixture.subject, workspace, openResource: opened.add);
     await panel.settle();
 
     expect(find.text("While raid"), findsOneWidget);

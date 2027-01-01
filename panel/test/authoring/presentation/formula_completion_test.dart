@@ -17,21 +17,10 @@ final class _Amount {
     String source = "1",
   }) async {
     final panel = await tester.pumpPanel(adaServing(computedReward(source)));
-    final realm = panel.world.requireRealm
-      ..answerCompleteFormula = (request) async => _answer(request, names);
+    panel.world.requireRealm.answerCompleteFormula = (request) async =>
+        _answer(request, names);
     final workspace = await panel.openEditing();
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: _amount.resource,
-            workspace: workspace,
-            commands: realm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(_amount.resource, workspace);
     await panel.settle();
     return _Amount(panel, workspace);
   }

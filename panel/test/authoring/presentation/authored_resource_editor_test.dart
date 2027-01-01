@@ -14,18 +14,7 @@ void main() {
         fixture,
       ]);
       final workspace = await panel.openEditing();
-      await panel.showAbove(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: AuthoredResourceInspection(
-              resource: fixture.section,
-              workspace: workspace,
-              commands: panel.world.requireRealm.commands,
-              commitPolicy: EditorCommitPolicy.applyResource,
-            ),
-          ),
-        ),
-      );
+      await panel.inspect(fixture.section, workspace);
       await tester.pumpAndSettle();
       await panel.tapOn(find.text("New shared configuration"));
       await panel.tapOn(find.text("Dialogue"));
@@ -62,18 +51,7 @@ void main() {
         fixture,
       ]);
       final workspace = await panel.openEditing();
-      await panel.showAbove(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: AuthoredResourceInspection(
-              resource: fixture.subject,
-              workspace: workspace,
-              commands: panel.world.requireRealm.commands,
-              commitPolicy: EditorCommitPolicy.applyResource,
-            ),
-          ),
-        ),
-      );
+      await panel.inspect(fixture.subject, workspace);
       await tester.pumpAndSettle();
       expect(workspace.document.resource(fixture.local), isNull);
       await tester.tap(find.text("Change shared values here"));
@@ -148,19 +126,7 @@ void main() {
       ]);
       final workspace = await panel.openEditing();
       final opened = <skir.ResourceId>[];
-      await panel.showAbove(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: AuthoredResourceInspection(
-              resource: fixture.subject,
-              workspace: workspace,
-              commands: panel.world.requireRealm.commands,
-              commitPolicy: EditorCommitPolicy.applyResource,
-              openResource: opened.add,
-            ),
-          ),
-        ),
-      );
+      await panel.inspect(fixture.subject, workspace, openResource: opened.add);
       await tester.pumpAndSettle();
       expect(find.text("Welcome"), findsOneWidget);
       await tester.tap(find.byTooltip("Go to where Prefix is set"));
@@ -203,18 +169,7 @@ void main() {
     ]);
     final workspace = await panel.openEditing();
     final realm = panel.world.requireRealm;
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: fixture.subject,
-            workspace: workspace,
-            commands: realm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(fixture.subject, workspace);
     await panel.eventually(() => expect(find.text("Welcome"), findsOneWidget));
 
     final answer = realm.answerInspection!;
@@ -240,18 +195,7 @@ void main() {
       fixture,
     ]);
     final workspace = await panel.openEditing();
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: fixture.subject,
-            workspace: workspace,
-            commands: panel.world.requireRealm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(fixture.subject, workspace);
     await tester.pumpAndSettle();
     await tester.tap(find.text("Speech"));
     await tester.pumpAndSettle();
@@ -274,18 +218,7 @@ void main() {
       final workspace = await panel.openEditing();
       workspace.form(fixture.draft.resources.keys.first);
       final seeded = panel.world.requireRealm;
-      await panel.showAbove(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: AuthoredResourceInspection(
-              commitPolicy: EditorCommitPolicy.applyResource,
-              resource: fixture.resource,
-              workspace: workspace,
-              commands: seeded.commands,
-            ),
-          ),
-        ),
-      );
+      await panel.inspect(fixture.resource, workspace);
       final input = panel.fieldAt(0);
       await input.type("Local");
       final remote = AuthoringEdit.fromDocument(seeded.document)
@@ -1162,18 +1095,7 @@ _openKinds(
     ),
   );
   final workspace = await panel.openEditing();
-  await panel.showAbove(
-    Scaffold(
-      body: SingleChildScrollView(
-        child: AuthoredResourceInspection(
-          resource: resource,
-          workspace: workspace,
-          commands: panel.world.requireRealm.commands,
-          commitPolicy: EditorCommitPolicy.applyResource,
-        ),
-      ),
-    ),
-  );
+  await panel.inspect(resource, workspace);
   await tester.pumpAndSettle();
   return (
     panel,

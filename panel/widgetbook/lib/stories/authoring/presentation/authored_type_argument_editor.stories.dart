@@ -96,99 +96,50 @@ final _experience = _definition("ExperienceReward");
 final _chain = _definition("RewardChain");
 final _resource = skir.ResourceId(value: "variable:quest_reward");
 
-/// The type argument [index] of [owner], which takes any reward.
-skir.TypeParameter _rewardParameter(
-  skir.TypeDefinitionId owner,
-  int index,
-  String name,
-) => skir.TypeParameter(
-  key: skir.ParameterKey(owner: owner, index: index),
-  name: name,
-  bounds: [
-    skir.TypeTemplate.createNamed(definition: _reward, arguments: const []),
-  ],
-  derived: false,
-);
-
 CheckedEditorCatalog _catalog({required bool twoArguments}) {
-  final rewardParent = skir.NamedTypeTemplate(
-    definition: _reward,
-    arguments: const [],
-  );
   skir.PublishedType published(
     skir.TypeDefinitionId id, {
     required String name,
-    List<skir.TypeParameter> parameters = const [],
-    List<skir.NamedTypeTemplate> parents = const [],
-  }) => skir.PublishedType(
-    name: "",
-    extension_: "",
-    searchKey: null,
-    placementField: null,
-    definition: skir.TypeDefinition(
-      id: id,
-      parameters: parameters,
-      representation: skir.RepresentationTemplate.createRecord(
-        fields: const [],
-        form: skir.RecordForm.concrete,
-      ),
-      parents: parents,
-    ),
-    status: skir.DeclarationStatus.ready,
-    effectiveFields: const [],
-    ancestorTemplates: parents,
-    display: skir.TypeDisplay(
-      name: name,
+    Map<String, List<Object>> parameters = const {},
+    List<Object> parents = const [],
+  }) => declaredRecord(
+    id,
+    parameters: parameters,
+    parents: parents,
+    display: typeDisplay(
+      name,
       description: "$name for quest completion",
-      icon: skir.Icon.wrapIconify("mdi:gift"),
-      color: skir.Color(argb: 0xffffb300.toSigned(32)),
+      icon: "mdi:gift",
+      argb: 0xffffb300,
     ),
   );
-  return CheckedEditorCatalog(
-    skir.EditorCatalog(
-      chainInputs: skir.ChainInputs.defaultInstance,
-      reuse: skir.ReuseTypes.defaultInstance,
-      resourceDisplays: const [],
-      resourceOperations: const [],
-      generation: skir.CatalogGeneration(value: "catalog:rewards"),
-      types: [
-        published(
-          _variable,
-          name: "Reward variable",
-          parameters: [
-            for (final (index, name) in [
-              "Reward",
-              if (twoArguments) "Bonus",
-            ].indexed)
-              _rewardParameter(_variable, index, name),
-          ],
-        ),
-        published(_reward, name: "Reward"),
-        for (final (id, name) in [
-          (_coins, "Coins"),
-          (_items, "Item bundle"),
-          (_experience, "Experience"),
-        ])
-          published(id, name: name, parents: [rewardParent]),
-        published(
-          _chain,
-          name: "Reward chain",
-          parameters: [_rewardParameter(_chain, 0, "Last reward")],
-          parents: [rewardParent],
-        ),
-      ],
-      relations: const [],
-      realmRoot: skir.TypeDefinitionId.defaultInstance,
-      gameValue: skir.TypeDefinitionId.defaultInstance,
-      presentations: const [],
-      presentationMaterials: const [],
-      configuration: const [],
-      diagnostics: const [],
-      endpointBindings: const [],
-      capabilities: const [],
-      recommendations: const [],
-      roleFallbacks: const [],
-    ),
+  return testCheckedCatalog(
+    generation: skir.CatalogGeneration(value: "catalog:rewards"),
+    types: [
+      published(
+        _variable,
+        name: "Reward variable",
+        parameters: {
+          for (final name in ["Reward", if (twoArguments) "Bonus"])
+            name: [_reward],
+        },
+      ),
+      published(_reward, name: "Reward"),
+      for (final (id, name) in [
+        (_coins, "Coins"),
+        (_items, "Item bundle"),
+        (_experience, "Experience"),
+      ])
+        published(id, name: name, parents: [_reward]),
+      published(
+        _chain,
+        name: "Reward chain",
+        parameters: {
+          "Last reward": [_reward],
+        },
+        parents: [_reward],
+      ),
+    ],
   );
 }
 

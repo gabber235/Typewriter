@@ -119,23 +119,7 @@ void main() {
 
   testWidgets("a field that cannot change is stood on and copied, never gone "
       "into", (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == "Clipboard.setData") {
-          final data = call.arguments as Map<Object?, Object?>;
-          copied = data["text"] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final copied = tester.recordClipboard();
     final panel = await tester.showComponent(
       const EditorTextField(
         text: "old_fisherman",
@@ -153,7 +137,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(copied, "old_fisherman");
+    expect(copied.lastOrNull, "old_fisherman");
     expect(panel.shows("Copied"), isTrue);
     await tester.pump(const Duration(seconds: 2));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));

@@ -63,109 +63,61 @@ Widget authoredResourceEditorUseCase(BuildContext context) {
     definition: definition,
     arguments: const [],
   );
-  final checked = CheckedEditorCatalog(
-    skir.EditorCatalog(
-      chainInputs: skir.ChainInputs.defaultInstance,
-      reuse: skir.ReuseTypes.defaultInstance,
-      resourceDisplays: const [],
-      resourceOperations: const [],
-      generation: generation,
-      types: [
-        skir.PublishedType(
-          name: "",
-          extension_: "",
-          searchKey: null,
-          placementField: null,
-          display: defaultTypeDisplay(""),
-          definition: skir.TypeDefinition(
-            id: definition,
-            parameters: const [],
-            representation: skir.RepresentationTemplate.createRecord(
-              fields: [
-                skir.FieldDeclaration(
-                  owner: skir.FieldOwner(definition: definition, name: "title"),
-                  type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
-                  overrides: const [],
-                  fallback: null,
-                ),
-              ],
-              form: skir.RecordForm.concrete,
-            ),
-            parents: const [],
-          ),
-          status: skir.DeclarationStatus.ready,
-          effectiveFields: [
-            skir.EffectiveFieldTemplate(
-              key: "title",
-              owner: skir.FieldOwner(definition: definition, name: "title"),
-              type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
-              rules: const [],
-            ),
-          ],
-          ancestorTemplates: const [],
-        ),
-      ],
-      relations: const [],
-      realmRoot: skir.TypeDefinitionId.defaultInstance,
-      gameValue: skir.TypeDefinitionId.defaultInstance,
-      presentations: [
-        skir.PresentationDescriptor(
-          pieces: false,
-          id: presentationId,
-          owner: skir.DeclarationOwner.defaultInstance,
-          target: target,
-          roles: [skir.PresentationRole.inspector],
-          priority: 0,
-        ),
-      ],
-      presentationMaterials: [
-        skir.PresentationMaterial(
-          inheritableNodes: const [],
+  final checked = testCheckedCatalog(
+    generation: generation,
+    types: [
+      declaredRecord(definition, fields: {"title": skir.ScalarKind.text}),
+    ],
+    presentations: [
+      skir.PresentationDescriptor(
+        pieces: false,
+        id: presentationId,
+        owner: skir.DeclarationOwner.defaultInstance,
+        target: target,
+        roles: [skir.PresentationRole.inspector],
+        priority: 0,
+      ),
+    ],
+    presentationMaterials: [
+      skir.PresentationMaterial(
+        inheritableNodes: const [],
 
-          provider: presentationId,
-          target: target,
-          role: skir.PresentationRole.inspector,
-          layout: skir.PresentationNode(
-            nodeId: "message.title",
-            properties: skir.PresentationProperties.defaultInstance,
-            element: skir.PresentationElement.createTextInput(
-              control: skir.BoundControl(
-                binding: skir.BindingRef(
-                  bindingId: configuredValueBindingId,
-                  path: skir.ValuePath(
-                    segments: [skir.PathSegment.createField(name: "title")],
-                  ),
+        provider: presentationId,
+        target: target,
+        role: skir.PresentationRole.inspector,
+        layout: skir.PresentationNode(
+          nodeId: "message.title",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.createTextInput(
+            control: skir.BoundControl(
+              binding: skir.BindingRef(
+                bindingId: configuredValueBindingId,
+                path: skir.ValuePath(
+                  segments: [skir.PathSegment.createField(name: "title")],
                 ),
-                label: skir.ExpressionNode.wrapLiteral(
-                  skir.DataValue.wrapStringValue("Title"),
-                ),
-                description: null,
-                prefix: null,
-                semanticLabel: null,
               ),
-              appearance: null,
-              content: null,
-              entry: null,
-              mappings: null,
-              options: skir.TextEditingOptions.defaultInstance,
+              label: skir.ExpressionNode.wrapLiteral(
+                skir.DataValue.wrapStringValue("Title"),
+              ),
+              description: null,
+              prefix: null,
+              semanticLabel: null,
             ),
-            header: null,
+            appearance: null,
+            content: null,
+            entry: null,
+            mappings: null,
+            options: skir.TextEditingOptions.defaultInstance,
           ),
-          dependencies: skir.PresentationDependencies.defaultInstance,
-          subject: skir.TypeTemplate.createNamed(
-            definition: definition,
-            arguments: const [],
-          ),
+          header: null,
         ),
-      ],
-      configuration: const [],
-      diagnostics: const [],
-
-      endpointBindings: const [],
-      capabilities: const [],
-      recommendations: const [],
-      roleFallbacks: const [],
-    ),
+        dependencies: skir.PresentationDependencies.defaultInstance,
+        subject: skir.TypeTemplate.createNamed(
+          definition: definition,
+          arguments: const [],
+        ),
+      ),
+    ],
   );
   final resource = skir.ResourceId(value: "message:widgetbook");
   final record = skir.AuthoringRecord(

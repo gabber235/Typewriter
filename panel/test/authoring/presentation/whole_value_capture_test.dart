@@ -220,18 +220,7 @@ void main() {
         );
       };
     }
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: _spotPlace.resource,
-            workspace: workspace,
-            commands: panel.world.requireRealm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(_spotPlace.resource, workspace);
     await panel.settle();
   }
 

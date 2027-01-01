@@ -44,28 +44,12 @@ void main() {
   });
 
   testWidgets("closed field exposes copy and picker shortcuts", (tester) async {
-    String? clipboardText;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == "Clipboard.setData") {
-          clipboardText =
-              (call.arguments as Map<Object?, Object?>)["text"] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final clipboardText = tester.recordClipboard();
     final (panel, _) = await tester.showDateTimeField();
 
     await panel.press(LogicalKeyboardKey.tab);
     await panel.pressPrimary(LogicalKeyboardKey.keyC);
-    expect(clipboardText, "2024-08-12 18:30:45");
+    expect(clipboardText.lastOrNull, "2024-08-12 18:30:45");
 
     await panel.press(LogicalKeyboardKey.keyP);
     expect(panel.shows(_picker), isTrue);

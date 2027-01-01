@@ -31,18 +31,7 @@ final class _Amount {
     final realm = panel.world.requireRealm;
     if (name != null) realm.answerDisplayFormula = _calling(name);
     final workspace = await panel.openEditing();
-    await panel.showAbove(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: AuthoredResourceInspection(
-            resource: _formula.resource,
-            workspace: workspace,
-            commands: realm.commands,
-            commitPolicy: EditorCommitPolicy.applyResource,
-          ),
-        ),
-      ),
-    );
+    await panel.inspect(_formula.resource, workspace);
     await panel.settle();
     return _Amount(panel, workspace);
   }

@@ -15,18 +15,7 @@ final _second = skir.ItemId(value: "second");
 
 Future<RealmEditing> _inspect(PanelDriver panel) async {
   final workspace = await panel.openEditing();
-  await panel.showAbove(
-    Scaffold(
-      body: SingleChildScrollView(
-        child: AuthoredResourceInspection(
-          resource: _yaw.resource,
-          workspace: workspace,
-          commands: panel.world.requireRealm.commands,
-          commitPolicy: EditorCommitPolicy.applyResource,
-        ),
-      ),
-    ),
-  );
+  await panel.inspect(_yaw.resource, workspace);
   await panel.settle();
   return workspace;
 }
