@@ -4,24 +4,22 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
 
-/// What the folders of the explorer stand for.
+/// Which parts the explorer lists, and what its folders stand for.
 enum CatalogOrder {
-  source("Source"),
-  type("Type"),
-  place("Place");
+  everything("All", "Everything, by who adds it"),
+  types("Types", "Only the types, by what they are a kind of"),
+  layouts("Layouts", "Only the layouts, by where the panel uses them");
 
-  const CatalogOrder(this.label);
+  const CatalogOrder(this.label, this.note);
 
   final String label;
+  final String note;
 
-  /// The folders around [part], outermost first, or null when this order leaves
-  /// it out: only presentations have a place, and only types a family.
+  /// The folders around [part], outermost first, or null when it is not listed.
   List<String>? foldersOf(PublishedPart part) => switch ((this, part)) {
-    (source, PublishedLook(:final role)) => [part.source.title, role.title],
-    (source, PublishedTypePart(:final family)) => [part.source.title, family],
-    (type, PublishedTypePart(:final family)) => [family],
-    (place, PublishedLook(:final role)) => [role.title],
-    (type, PublishedLook()) || (place, PublishedTypePart()) => null,
+    (everything, _) => [part.source.title, part.kind],
+    (types, PublishedTypePart()) || (layouts, PublishedLook()) => [part.kind],
+    (types, PublishedLook()) || (layouts, PublishedTypePart()) => null,
   };
 }
 
@@ -30,10 +28,72 @@ extension CatalogSourceTitle on CatalogSource {
   String get title => name.sentenceCase();
 }
 
-extension PresentationRoleTitle on skir.PresentationRole {
-  /// Its name as a person writes it, such as "Resource search result".
-  String get title =>
-      kind.name.replaceFirst(RegExp(r"Const$"), "").sentenceCase();
+extension PublishedPartKind on PublishedPart {
+  /// What it is among the parts that share its name: where the panel uses a
+  /// layout, and what a type is a kind of.
+  String get kind => switch (this) {
+    PublishedLook(:final role) => role.title,
+    PublishedTypePart(:final family) => family,
+  };
+
+  /// The icon of its type. Most types have none of their own, and then it is one
+  /// for what sort of part it is.
+  Widget get icon => switch (type?.display.icon.iconValue) {
+    final icon? when icon != _plain => Icones.value(icon),
+    _ => Icon(switch (this) {
+      PublishedLook(:final role) => role.icon,
+      PublishedTypePart(:final type) => switch (type
+          ?.definition
+          .representation) {
+        skir.RepresentationTemplate_scalarWrapper() => Icons.short_text_rounded,
+        skir.RepresentationTemplate_linkWrapper() => Icons.link_rounded,
+        skir.RepresentationTemplate_sequenceWrapper() =>
+          Icons.format_list_bulleted_rounded,
+        skir.RepresentationTemplate_mappingWrapper() =>
+          Icons.table_rows_rounded,
+        skir.RepresentationTemplate_recordWrapper(:final value)
+            when value.form != skir.RecordForm.concrete =>
+          Icons.account_tree_rounded,
+        _ => Icons.data_object_rounded,
+      },
+    }),
+  };
+
+  /// What the API gives a type that names no icon.
+  static final _plain = skir.Icon.wrapIconify("material-symbols:category")
+      .iconValue;
+}
+
+extension PresentationRoleWords on skir.PresentationRole {
+  /// Where the panel uses a layout for it, in the words of someone who uses the
+  /// panel.
+  String get title => switch (this) {
+    skir.PresentationRole.workspace => "Page layout",
+    skir.PresentationRole.navigator => "Sidebar list",
+    skir.PresentationRole.inspector => "Inspector",
+    skir.PresentationRole.item => "Card on a page",
+    skir.PresentationRole.itemEditor => "Card while writing",
+    skir.PresentationRole.referencePreview => "Link preview",
+    skir.PresentationRole.referencePickerResult => "Result in a link picker",
+    skir.PresentationRole.resourceSearchResult => "Result in search",
+    skir.PresentationRole.about => "About card",
+    skir.PresentationRole.xray => "X-ray",
+    _ => "Somewhere else",
+  };
+
+  IconData get icon => switch (this) {
+    skir.PresentationRole.workspace => Icons.web_asset_rounded,
+    skir.PresentationRole.navigator => Icons.view_sidebar_rounded,
+    skir.PresentationRole.inspector => Icons.tune_rounded,
+    skir.PresentationRole.item => Icons.crop_landscape_rounded,
+    skir.PresentationRole.itemEditor => Icons.edit_rounded,
+    skir.PresentationRole.referencePreview => Icons.link_rounded,
+    skir.PresentationRole.referencePickerResult => Icons.add_link_rounded,
+    skir.PresentationRole.resourceSearchResult => Icons.manage_search_rounded,
+    skir.PresentationRole.about => Icons.info_outline_rounded,
+    skir.PresentationRole.xray => Icons.center_focus_strong_rounded,
+    _ => Icons.dashboard_rounded,
+  };
 }
 
 /// One line of the list of the explorer.
@@ -77,57 +137,48 @@ final class CatalogPartLine extends CatalogLine {
 
   final PublishedPart part;
 
-  /// The key of the folder it is in.
-  final String folder;
+  /// The key of the folder it is in, or null for one that a search found.
+  final String? folder;
 
   @override
   String get key => part.key;
 }
 
 /// The lines of the list over [parts]. Folders are closed unless [open] holds
-/// their key; while someone looks for [words] every folder with a match is open.
+/// their key.
 List<CatalogLine> catalogLines(
   Iterable<PublishedPart> parts, {
   required CatalogOrder order,
   required Set<String> open,
-  String words = "",
 }) {
-  final wanted = words.toLowerCase().split(RegExp(r"\s+"))
-    ..removeWhere((word) => word.isEmpty);
   final root = _Folder(const []);
   for (final part in parts) {
     final folders = order.foldersOf(part);
     if (folders == null) continue;
-    final match = _matchOf(part, wanted);
-    if (match == null) continue;
-    var folder = root..first ??= part;
+    var folder = root;
     for (final name in folders) {
-      folder.count++;
-      folder = (folder.folders[name] ??= _Folder([...folder.path, name]))
-        ..first ??= part
-        ..foundIn(match);
+      folder = (folder.folders[name] ??= _Folder([...folder.path, name], part))
+        ..count += 1;
     }
-    folder.count++;
-    folder.parts.add((part, match));
+    folder.parts.add(part);
   }
 
   final lines = <CatalogLine>[];
   void list(_Folder folder, int depth) {
     for (final inner in folder.inOrder) {
       final key = CatalogFolderLine.keyOf(inner.path);
-      final isOpen = wanted.isNotEmpty || open.contains(key);
       lines.add(
         CatalogFolderLine(
           depth: depth,
           path: inner.path,
           count: inner.count,
-          open: isOpen,
+          open: open.contains(key),
         ),
       );
-      if (isOpen) list(inner, depth + 1);
+      if (open.contains(key)) list(inner, depth + 1);
     }
     final key = CatalogFolderLine.keyOf(folder.path);
-    for (final (part, _) in folder.partsInOrder) {
+    for (final part in folder.parts.sortedBy((it) => it.name.toLowerCase())) {
       lines.add(CatalogPartLine(depth: depth, part: part, folder: key));
     }
   }
@@ -136,74 +187,66 @@ List<CatalogLine> catalogLines(
   return lines;
 }
 
-/// How many of [parts] hold all of [words] and have a place in [order].
-int matchesIn(
-  Iterable<PublishedPart> parts,
-  CatalogOrder order,
-  String words,
-) => catalogLines(
-  parts,
-  order: order,
-  open: const {},
-  words: words,
-).whereType<CatalogPartLine>().length;
+/// The [parts] that hold all of [words], the best match first.
+List<CatalogPartLine> partsFound(Iterable<PublishedPart> parts, String words) {
+  final wanted = words.toLowerCase().split(RegExp(r"\s+"))
+    ..removeWhere((word) => word.isEmpty);
+  final found = [
+    for (final part in parts)
+      if (_matchOf(part, wanted) case final match?) (part, match),
+  ];
+  // Of two that match as well, one that can be shown comes first.
+  (int, int, String) rank((PublishedPart, _Match) it) => (
+    it.$2.index,
+    it.$1.example is UnseenPart ? 1 : 0,
+    it.$1.name.toLowerCase(),
+  );
+  final inOrder = found.sortedByCompare(rank, (one, other) {
+    if (one.$1 != other.$1) return one.$1.compareTo(other.$1);
+    if (one.$2 != other.$2) return one.$2.compareTo(other.$2);
+    return one.$3.compareTo(other.$3);
+  });
+  return [
+    for (final (part, _) in inOrder)
+      CatalogPartLine(depth: 0, part: part, folder: null),
+  ];
+}
 
 /// Where the words a person looks for are, best first.
-enum _Match { wholeName, name, elsewhere }
+enum _Match { wholeName, name, nameAndKind, elsewhere }
 
 /// Where [part] holds all of [words], or null when it does not.
 _Match? _matchOf(PublishedPart part, List<String> words) {
-  if (words.isEmpty) return _Match.elsewhere;
   final name = part.name.toLowerCase();
   if (name == words.join(" ")) return _Match.wholeName;
   if (words.every(name.contains)) return _Match.name;
-  final text = [
-    name,
-    part.source.title,
-    part.about,
-    switch (part) {
-      PublishedLook(:final role) => role.title,
-      PublishedTypePart(:final family) => family,
-    },
-  ].join(" ").toLowerCase();
+  final kind = "$name ${part.kind.toLowerCase()}";
+  if (words.every(kind.contains)) return _Match.nameAndKind;
+  final text = "$kind ${part.source.title} ${part.about}".toLowerCase();
   return words.every(text.contains) ? _Match.elsewhere : null;
 }
 
 final class _Folder {
-  _Folder(this.path);
+  _Folder(this.path, [this.first]);
 
   final List<String> path;
   final folders = <String, _Folder>{};
-  final parts = <(PublishedPart, _Match)>[];
+  final parts = <PublishedPart>[];
+
+  /// How many parts it holds, also in the folders in it.
   int count = 0;
 
-  /// The best match in it.
-  _Match best = _Match.elsewhere;
-
-  void foundIn(_Match match) {
-    if (match.index < best.index) best = match;
-  }
-
-  /// What was looked for by its name comes before what only mentions it.
-  List<(PublishedPart, _Match)> get partsInOrder => parts.sortedByCompare(
-    (it) => (it.$2.index, it.$1.name.toLowerCase()),
-    _byRank,
-  );
-
-  static int _byRank((int, String) one, (int, String) other) =>
-      one.$1 != other.$1
-      ? one.$1.compareTo(other.$1)
-      : one.$2.compareTo(other.$2);
-
-  /// The part it was made for, which tells what kind of folder it is.
-  PublishedPart? first;
+  /// The part it was made for, which tells what sort of folder it is.
+  final PublishedPart? first;
 
   /// The Realm comes first, then the engine and its extensions. In them the
   /// places in which the panel draws something, in the order of the catalog, and
-  /// then the families by name. A search puts the best match first.
+  /// then the families by name.
   List<_Folder> get inOrder => folders.values.sortedByCompare(
-    (it) => (it.best.index * 1000 + _rank(it), it.path.last.toLowerCase()),
-    _byRank,
+    (it) => (_rank(it), it.path.last.toLowerCase()),
+    (one, other) => one.$1 != other.$1
+        ? one.$1.compareTo(other.$1)
+        : one.$2.compareTo(other.$2),
   );
 
   static int _rank(_Folder folder) => switch (folder.first) {

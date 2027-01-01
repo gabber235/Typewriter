@@ -98,11 +98,12 @@ class Story extends HookWidget {
       shown.value = (identity: identity, world: world, states: states);
     }
 
+    void startNext() => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) start(this.states);
+    });
+
     useEffect(() {
-      if (filmed) return null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) start(this.states);
-      });
+      if (!filmed) startNext();
       return null;
     }, [identity, filmed]);
     final (world, states) = switch (shown.value) {
@@ -136,7 +137,12 @@ class Story extends HookWidget {
     if (world == null) return const SizedBox.expand();
     final panel = panelOver(world);
     final stage = switch (states) {
-      _ when around != null => around!(StoryRun._(world, panel, pressing)),
+      _ when around != null => around!(
+        StoryRun._(world, panel, pressing, () {
+          shown.value = null;
+          startNext();
+        }),
+      ),
       final states? => Column(
         children: [
           Expanded(child: panel),
@@ -166,11 +172,14 @@ class Story extends HookWidget {
 
 /// The panel of a [Story] while it runs, for what stands around it.
 final class StoryRun {
-  const StoryRun._(this.world, this.panel, this._pressing);
+  const StoryRun._(this.world, this.panel, this._pressing, this.restart);
 
   final World world;
   final Widget panel;
   final GlobalKey<PressedAtStartState> _pressing;
+
+  /// Starts a fresh world, the way the story began.
+  final VoidCallback restart;
 
   /// The panel as it stands, or null before its first frame.
   Element? get shown => _pressing.currentContext as Element?;

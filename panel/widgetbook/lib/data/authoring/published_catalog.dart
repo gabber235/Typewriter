@@ -12,14 +12,24 @@ import "package:widgetbook_workspace/data/authoring/drawn_fields.dart";
 /// Kotlin adds, renames or takes away shows here after the next
 /// `cargo xtask generate panel`, without a change in Dart.
 final class PublishedCatalog {
+  const PublishedCatalog._(
+    this.document,
+    this.parts, {
+    required this.madeUp,
+    required this._links,
+  });
+
   /// Reads [definitions] over their own content and [others], whose types are
   /// all among the published ones. [values] holds a value of every kind the way
   /// the Realm starts it.
-  factory PublishedCatalog.of(
+  ///
+  /// It takes seconds, so it goes in small steps. Each tells how much is done,
+  /// and the last one has the catalog.
+  static Iterable<({double done, PublishedCatalog? catalog})> read(
     ExampleDefinitions definitions, {
     Iterable<ExampleContent> others = const [],
     ExampleContent? values,
-  }) {
+  }) sync* {
     final contents = [
       definitions.content.document,
       for (final other in others) other.document,
@@ -33,41 +43,49 @@ final class PublishedCatalog {
     final places = _Places(document, drawn, madeUp: madeUp);
     final starts = values == null
         ? null
-        : _Places(document, drawn, madeUp: madeUp, only: madeUp);
-    final catalog = definitions.catalog;
-    return PublishedCatalog._(
-      document,
-      List.unmodifiable([
-        for (final material in catalog.snapshot.presentationMaterials)
-          places.look(material, definitions.sources, starts),
-        for (final type in catalog.snapshot.types)
-          places.type(type, definitions.sources, starts),
-      ]),
-      links: places.links,
-      madeUp: madeUp,
+        : _Places(document, drawn, madeUp: madeUp);
+    final (:presentationMaterials, :types) = (
+      presentationMaterials: definitions.catalog.snapshot.presentationMaterials,
+      types: definitions.catalog.snapshot.types,
+    );
+    final entries = document.entries.values;
+    final steps =
+        entries.length +
+        madeUp.length +
+        presentationMaterials.length +
+        types.length;
+    var step = 0;
+    ({double done, PublishedCatalog? catalog}) next() =>
+        (done: ++step / steps, catalog: null);
+
+    for (final entry in entries) {
+      places.note(entry);
+      yield next();
+    }
+    for (final entry in entries) {
+      if (!madeUp.contains(entry.id)) continue;
+      starts?.note(entry);
+      yield next();
+    }
+    final parts = <PublishedPart>[];
+    for (final material in presentationMaterials) {
+      parts.add(places.look(material, definitions.sources, starts));
+      yield next();
+    }
+    for (final type in types) {
+      parts.add(places.type(type, definitions.sources, starts));
+      yield next();
+    }
+    yield (
+      done: 1,
+      catalog: PublishedCatalog._(
+        document,
+        List.unmodifiable(parts),
+        links: places.links,
+        madeUp: madeUp,
+      ),
     );
   }
-
-  const PublishedCatalog._(
-    this.document,
-    this.parts, {
-    required this.madeUp,
-    required this._links,
-  });
-
-  /// The engine and the extensions a server gets, over the example town and one
-  /// definition of every kind of value.
-  static final shipped = PublishedCatalog.of(
-    ExampleRealm.shipped,
-    values: ExampleRealm.values,
-  );
-
-  /// The same with the conformance extension and its own content.
-  static final conformance = PublishedCatalog.of(
-    ExampleRealm.conformance,
-    others: [ExampleRealm.content],
-    values: ExampleRealm.values,
-  );
 
   /// Where every example is.
   final AuthoringDocument document;
@@ -328,9 +346,13 @@ final class PublishedLook extends PublishedPart {
     required super.example,
     required super.start,
     required this.material,
+    required this.declared,
   });
 
   final skir.PresentationMaterial material;
+
+  /// The Kotlin code that declares it, for who wants to change it.
+  final String declared;
 
   skir.PresentationRole get role => material.role;
 
@@ -425,30 +447,26 @@ final class _PlaceOfType {
 
 /// Where the example content holds what.
 final class _Places {
-  _Places(
-    this.document,
-    this._drawn, {
-    required this.madeUp,
-    Set<skir.ResourceId>? only,
-  }) {
-    for (final entry in document.entries.values) {
-      if (only != null && !only.contains(entry.id)) continue;
-      final type = entry.content.configuration;
-      final holds = document.relations.ownedBy(entry.id).isNotEmpty;
-      final shown = _opens(entry.id);
-      final place = (
-        location: _at(entry.id, const []),
-        type: type,
-        distance: holds ? 0 : 1,
-      );
-      _found(type, place.location, place.distance, shown: shown);
-      if (shown) _drawnWith(_drawn.inspectorOf(type), type, place);
-      final fields = {
-        for (final field in catalog.fieldsInEffect(entry.content))
-          field.name: field.value,
-      };
-      _fields(type, entry.id, const [], (name) => fields[name], shown: shown);
-    }
+  _Places(this.document, this._drawn, {required this.madeUp});
+
+  /// Notes everything [entry] holds. It has to have noted all of them before it
+  /// is asked about a part.
+  void note(skir.AuthoringResource entry) {
+    final type = entry.content.configuration;
+    final holds = document.relations.ownedBy(entry.id).isNotEmpty;
+    final shown = _opens(entry.id);
+    final place = (
+      location: _at(entry.id, const []),
+      type: type,
+      distance: holds ? 0 : 1,
+    );
+    _found(type, place.location, place.distance, shown: shown);
+    if (shown) _drawnWith(_drawn.inspectorOf(type), type, place);
+    final fields = {
+      for (final field in catalog.fieldsInEffect(entry.content))
+        field.name: field.value,
+    };
+    _fields(type, entry.id, const [], (name) => fields[name], shown: shown);
   }
 
   final AuthoringDocument document;
@@ -966,12 +984,12 @@ final class _Places {
       source: sources.ofPresentation(material.provider),
       type: target == null ? null : catalog.published(target),
       material: material,
+      declared: _facts.declaredIn(material),
       about: [
         if (material.role == skir.PresentationRole.workspace)
           if (example case ShownPart(:final location))
             ?_emptyNote(location.resource),
         if (target != null) _facts.about(catalog.published(target)!),
-        _facts.drawnBy(material),
       ].join("\n"),
       example: example,
       start: switch (material.role == skir.PresentationRole.inspector

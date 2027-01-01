@@ -22,6 +22,20 @@ enum PartContent {
   final String label;
 }
 
+/// A part after the panel went to its place.
+@immutable
+final class OpenedPart {
+  const OpenedPart(this.part, {this.at, this.where});
+
+  final PublishedPart part;
+
+  /// What the panel draws of it, or null when it does not show after all.
+  final Element? at;
+
+  /// The content it shows with, such as "Section of Who is where".
+  final String? where;
+}
+
 /// Shows the parts of a [PublishedCatalog] in the running panel of a story, the
 /// way a person would get there: through its router, its search and its creation.
 final class CatalogStage {
@@ -39,10 +53,9 @@ final class CatalogStage {
   /// Lets the panel take the keyboard, or gives it back to the list.
   final void Function({required bool toPanel}) onKeyboard;
 
-  /// The part that was opened last and whether the panel really shows it, or
-  /// null while it still opens.
-  ValueListenable<({PublishedPart part, bool there})?> get opened => _opened;
-  final _opened = ValueNotifier<({PublishedPart part, bool there})?>(null);
+  /// The part that was opened last, or null while it still opens.
+  ValueListenable<OpenedPart?> get opened => _opened;
+  final _opened = ValueNotifier<OpenedPart?>(null);
 
   /// What was made for a type, so going back to it does not make another one.
   final _made = <(PartContent, skir.TypeSelection), skir.ResourceId>{};
@@ -55,6 +68,9 @@ final class CatalogStage {
 
   /// Whether the last part left something open over the page.
   var _leftOpen = false;
+
+  /// How high the sheet of the inspector was before it was pulled up for a part.
+  double? _pulledUp;
 
   PanelSight? get _sight => switch (run.shown) {
     final shown? => PanelSight(shown),
@@ -73,14 +89,21 @@ final class CatalogStage {
     if (_creatable(part) != null) PartContent.own,
   };
 
-  /// Why [part] does not show with every content.
-  String whyNot(PublishedPart part) => switch (part.example) {
-    UnseenPart() => "It cannot be shown",
-    MadePart() => "No example content has it yet",
-    ShownPart(:final location) when location.path.segments.isNotEmpty =>
-      "Part of something else, never made alone",
-    ShownPart() => "Nobody makes another one in the panel",
-  };
+  /// What [content] means for [part], or why it does not have it.
+  String noteOf(PublishedPart part, PartContent content) =>
+      contentsOf(part).contains(content)
+      ? switch (content) {
+          PartContent.example => "From the example content",
+          PartContent.started => "Made just now, as the Realm starts it",
+          PartContent.own => "Made by you, through the search of the panel",
+        }
+      : switch (part.example) {
+          UnseenPart() => "It cannot be shown",
+          MadePart() => "No example content has it yet",
+          ShownPart(:final location) when location.path.segments.isNotEmpty =>
+            "Part of something else, never made alone",
+          ShownPart() => "Nobody makes another one in the panel",
+        };
 
   /// What [part] shows with when a person asked for [wanted], which it may not
   /// have.
@@ -127,6 +150,11 @@ final class CatalogStage {
       _leftOpen = false;
       _sight?.closeSearches();
     }
+    if (_pulledUp case final down?) {
+      _pulledUp = null;
+      final sheet = _sight?.sheet;
+      if (sheet != null && sheet.size > down) sheet.jumpTo(down);
+    }
     if (!contentsOf(part).contains(content)) return true;
     // The panel first has to be in its Realm.
     while (_document == null ||
@@ -146,9 +174,9 @@ final class CatalogStage {
       );
       if (!current()) return true;
     }
-    final there = await _isThere(part, location, current);
+    final at = await _seen(part, location, current);
     if (!current()) return true;
-    _opened.value = (part: part, there: there);
+    _opened.value = OpenedPart(part, at: at, where: _whereIs(location));
     // Who made something goes on with it.
     if (content != PartContent.own) onKeyboard(toPanel: false);
     return true;
@@ -187,44 +215,81 @@ final class CatalogStage {
     return null;
   }
 
-  /// Waits until the panel shows [part] at [location]. Returns false when it
-  /// never does.
-  Future<bool> _isThere(
+  /// Waits until the panel shows [part] at [location] and gives what it draws
+  /// there, or null when it never does.
+  Future<Element?> _seen(
     PublishedPart part,
     skir.ValueLocation location,
     bool Function() current,
   ) async {
-    bool shows(PanelSight sight) => switch (part) {
+    final inForm =
+        location.path.segments.isNotEmpty ||
+        part is PublishedLook && part.role == skir.PresentationRole.inspector;
+    final sheet = _RisingSheet();
+    final at = await _when((sight) {
+      if (run.isPressing) return null;
+      if (inForm && !sheet.isUp(sight)) return null;
+      return _find(part, location, sight);
+    }, current);
+    _pulledUp = sheet.from;
+    if (at != null && location.path.segments.isNotEmpty) {
+      await _sight?.bringIntoView(at, isCurrent: current);
+    }
+    return at;
+  }
+
+  /// What the panel draws of [part] at [location].
+  Element? _find(
+    PublishedPart part,
+    skir.ValueLocation location,
+    PanelSight sight,
+  ) {
+    final resource = location.resource;
+    return switch (part) {
       PublishedLook(
         role: skir.PresentationRole.referencePickerResult,
         :final material,
       ) =>
-        sight.draws(material),
-      PublishedLook(role: skir.PresentationRole.navigator) => sight.hasSidebar(
-        location.resource,
+        sight.drawnBy(material),
+      PublishedLook(role: skir.PresentationRole.navigator) => sight.sidebarOf(
+        resource,
       ),
-      PublishedLook(role: skir.PresentationRole.inspector)
+      PublishedLook(role: skir.PresentationRole.inspector, :final material)
           when location.path.segments.isNotEmpty =>
-        sight.hasPlace(location) &&
-            sight.draws(part.material, resource: location.resource),
-      PublishedLook(:final material) => sight.draws(
+        // What it draws may be in pieces, so the whole value is the better one
+        // to look at.
+        sight.drawnBy(material, resource: resource) == null
+            ? null
+            : sight.placeOf(location),
+      PublishedLook(:final material) => sight.drawnBy(
         material,
-        resource: location.resource,
+        resource: resource,
       ),
       PublishedTypePart() when location.path.segments.isNotEmpty =>
-        sight.hasPlace(location),
+        sight.placeOf(location),
       PublishedTypePart() =>
-        sight.hasPlace(location) ||
-            sight.hasCard(
-              AuthoringResourceIdentifier.inScope(scope, location.resource),
-            ) ||
-            _container.read(routedResourceProvider(scope)) == location.resource,
+        sight.placeOf(location) ??
+            sight.cardOf(
+              AuthoringResourceIdentifier.inScope(scope, resource),
+            ) ??
+            (_container.read(routedResourceProvider(scope)) == resource
+                ? run.shown
+                : null),
     };
-    return await _when(
-          (sight) => !run.isPressing && shows(sight) ? true : null,
-          current,
-        ) ??
-        !current();
+  }
+
+  /// What a person calls the content at [location].
+  String? _whereIs(skir.ValueLocation location) {
+    final document = _document;
+    final resource = document?.resource(location.resource);
+    if (document == null || resource == null) return null;
+    final label = document.catalog.appearanceOf(resource).label;
+    final fields = [
+      for (final segment in location.path.segments)
+        if (segment case skir.PathSegment_fieldWrapper(:final value))
+          value.name.sentenceCase(),
+    ];
+    return fields.isEmpty ? label : "${fields.last} of $label";
   }
 
   Future<skir.ValueLocation?> _locate(
@@ -397,5 +462,44 @@ final class CatalogStage {
             ? surfaces.open(scope, resource, isCurrent: current)
             : surfaces.reveal(scope, location, isCurrent: current));
     }
+  }
+}
+
+/// The inspector of a narrow window on its way up. It is a sheet of which only
+/// the top shows at first, and a part of a form is further down in it.
+final class _RisingSheet {
+  /// How high it was before this pulled it up, or null while nothing did.
+  double? from;
+
+  double? _last;
+  var _still = 0;
+
+  static const _up = 0.9;
+
+  /// For how many frames it has to rest before something else may move it. The
+  /// panel still brings it to its own place when a page opens or the window
+  /// gets another size.
+  static const _rests = 3;
+  static const _takes = Duration(milliseconds: 260);
+
+  /// Whether nothing of the inspector is below the window of [sight]. Pulls it
+  /// up otherwise, so this is for every frame until it is.
+  bool isUp(PanelSight sight) {
+    final sheet = sight.sheet;
+    final size = sheet?.size ?? 0;
+    _still = size == _last ? _still + 1 : 0;
+    _last = size;
+    if (_still < _rests) return false;
+    if (sheet == null || size > _up - 0.01) return true;
+    from ??= size;
+    _still = 0;
+    if (sight.isStill) {
+      sheet.jumpTo(_up);
+    } else {
+      unawaited(
+        sheet.animateTo(_up, duration: _takes, curve: Curves.easeOutCubic),
+      );
+    }
+    return false;
   }
 }
