@@ -182,7 +182,7 @@ final class CatalogStage {
     _opened.value = OpenedPart(
       part,
       at: _boxOf(seen),
-      within: _boxOf(seen?.findAncestorStateOfType<ScrollableState>()?.context),
+      within: _listAround(seen),
       where: _whereIs(location),
     );
     // Who made something goes on with it.
@@ -245,11 +245,25 @@ final class CatalogStage {
     return at;
   }
 
-  static RenderBox? _boxOf(BuildContext? context) =>
-      switch (context?.findRenderObject()) {
-        final RenderBox box => box,
-        _ => null,
-      };
+  /// The box of [element], unless the panel took it away again.
+  static RenderBox? _boxOf(Element? element) {
+    if (element == null || !element.mounted) return null;
+    return switch (element.findRenderObject()) {
+      final RenderBox box => box,
+      _ => null,
+    };
+  }
+
+  static RenderBox? _listAround(Element? element) {
+    if (element == null || !element.mounted) return null;
+    return switch (element
+        .findAncestorStateOfType<ScrollableState>()
+        ?.context
+        .findRenderObject()) {
+      final RenderBox box => box,
+      _ => null,
+    };
+  }
 
   /// What the panel draws of [part] at [location].
   Element? _find(
