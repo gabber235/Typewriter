@@ -269,11 +269,6 @@ impl Step {
         self
     }
 
-    const fn after(mut self, step: &'static str) -> Self {
-        self.after = Some(step);
-        self
-    }
-
     /// Every test of its area; [`When::Merge`] steps run the ones worth waiting for.
     const fn at_night(mut self) -> Self {
         self.when = When::Night;
@@ -1035,7 +1030,7 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
     let mut file = unit_tests::log(log)?;
     let mut command = match &step.run {
         Run::Program { cwd, program, args } => {
-            let mut command = ctx.tool(cwd, program, args);
+            let command = ctx.tool(cwd, program, args);
             writeln!(file, "$ cd {cwd} && {}", display(&command))?;
             command
         }
