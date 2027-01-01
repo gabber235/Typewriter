@@ -18,6 +18,7 @@ use crate::lock::HeavyTurn;
 use crate::measured::{self, Broken, Ran};
 use crate::process::Group;
 use crate::results;
+use crate::review::change;
 use crate::short_list::Part;
 use crate::short_list::rules::TestRules;
 use crate::unit_tests::{self, Cases, Request};
@@ -36,11 +37,7 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
     if let Err(error) = &ended {
         found.trouble.get_or_insert_with(|| format!("{error:#}"));
     }
-    let commit = ctx
-        .tool(".", "git", &["rev-parse", "HEAD"])
-        .output_text()?
-        .trim()
-        .to_owned();
+    let commit = change::commit(ctx, "HEAD")?;
     fs::write(out.join(LINES), history::render_lines(&found.lines))?;
     let facts = facts(section, commit, found);
     history::write_json(

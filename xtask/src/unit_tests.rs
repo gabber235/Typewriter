@@ -462,6 +462,29 @@ mod tests {
     }
 
     #[test]
+    fn a_run_of_everything_generates_what_single_units_read() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write(
+            "services/settings.gradle.kts",
+            "includeProject(\"realm\", \"runtime/realm\")\n",
+        );
+        root.write(
+            "services/runtime/realm/src/test/kotlin/PanelCreationCommitTest.kt",
+            "package com.typewritermc.realm.edit\n\nval PanelCreationCommitTest by testSuite {}\n",
+        );
+        let log = log(&root.path("log")).unwrap();
+        // Nothing here can generate them, so a run that asked for them stops before Gradle.
+        let refused = run(
+            &root.ctx,
+            &request(Part::Kotlin, &BTreeSet::new()),
+            &log,
+            &|_| panic!("it ran on fixtures nobody brought up to date"),
+        );
+        assert!(refused.is_err());
+    }
+
+    #[test]
     fn kotlin_units_go_to_one_gradle_run_through_a_file() {
         let root = TempRoot::new();
         let units = units([":basic a.B", ":realm a.C", ":realm a.D"]);

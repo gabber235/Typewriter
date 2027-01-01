@@ -19,9 +19,10 @@ use super::{E2eArgs, take_turn};
 use crate::lock::{self, HeavyTurn};
 use crate::process::{self, Group};
 use crate::results::{self, Quarantine, TestRun};
+use crate::review::change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::{self, typewriter};
-use crate::{CommandExt as _, Context, evidence, generate};
+use crate::{Context, evidence, generate};
 
 /// A game suite: whose requirements it runs, and whether their Papers need the stack.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,11 +76,7 @@ pub(super) fn run(ctx: &Context, args: &E2eArgs, suite: GameSuite) -> Result<()>
 
 /// The run file `ran` wrote, with its commit, written back.
 fn report_run(ctx: &Context, ran: &Ran) -> Result<TestRun> {
-    let commit = ctx
-        .tool(".", "git", &["rev-parse", "HEAD"])
-        .output_text()?
-        .trim()
-        .to_owned();
+    let commit = change::commit(ctx, "HEAD")?;
     // The pool names the run's logs folder itself, so a run cut short points at its pool log too.
     let run = TestRun {
         commit,

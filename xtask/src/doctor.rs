@@ -14,6 +14,7 @@ const NATIVE_TOOLS: &[&str] = &[
     "ast-grep",
     "bun",
     "dart",
+    "flutter",
     "kustomize",
     "kubeconform",
     // The database suites (`backend:database`).
