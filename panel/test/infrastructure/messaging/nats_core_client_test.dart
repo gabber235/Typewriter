@@ -236,6 +236,38 @@ void main() {
     );
   });
 
+  test("a request cancelled while connecting stops at once", () async {
+    final connection = Completer<NatsConnection>();
+    final client = NatsCoreClient.fromConnectionFuture(
+      connection.future,
+      configuration: _configuration,
+    );
+    addTearDown(() {
+      // Closing waits until the attempt to connect ended.
+      connection.completeError(StateError("no server in this test"));
+      return client.close();
+    });
+    final cancelled = Completer<void>();
+    Object? failure;
+    unawaited(
+      client
+          .request(
+            "subject",
+            Uint8List(1),
+            limits: transportLimits,
+            cancelled: cancelled.future,
+          )
+          .then<void>((_) {}, onError: (Object error) => failure = error),
+    );
+
+    await pumpEventQueue();
+    expect(failure, isNull, reason: "the request waits for the connection");
+    cancelled.complete();
+    await pumpEventQueue();
+
+    expect(failure, isA<TransferCancelled>());
+  });
+
   group("a named consumer", () {
     test("has one subscription owner at a time", () async {
       var opened = 0;
