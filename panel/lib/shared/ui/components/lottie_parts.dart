@@ -7,8 +7,18 @@ import "package:lottie/src/model/layer/shape_layer.dart";
 import "package:lottie/src/value/keyframe.dart";
 import "package:typewriter_panel/typewriter_panel.dart" hide Layer;
 
-/// How far something else than the file moves a joint. It rests at [none].
-typedef JointMove = ({Offset place, double turn, Offset size});
+/// How far something else than the file moves a joint.
+class JointMove {
+  const JointMove({
+    this.place = Offset.zero,
+    this.turn = 0,
+    this.size = const Offset(1, 1),
+  });
+
+  final Offset place;
+  final double turn;
+  final Offset size;
+}
 
 /// Draws a file of `tools/lottie`, which has named parts that move its layers.
 ///
@@ -47,12 +57,6 @@ class LottieParts {
     }
     _drawn.removeWhere((layer) => !layer.hasShapes);
   }
-
-  static const JointMove none = (
-    place: Offset.zero,
-    turn: 0,
-    size: Offset(1, 1),
-  );
 
   /// How long a part that cuts in takes to let go of the one before, in seconds.
   static const easesFor = 0.42;
@@ -162,8 +166,8 @@ class LottieParts {
     final first = _Place();
     for (final it in chain.reversed) {
       it
-        ..lieOn(now, now, joints[it.file.name] ?? none)
-        ..lieOn(first, first, none, atFirst: true);
+        ..lieOn(now, now, joints[it.file.name] ?? const JointMove())
+        ..lieOn(first, first, const JointMove(), atFirst: true);
     }
     return now.matrix..multiply(Matrix4.inverted(first.matrix));
   }
@@ -273,7 +277,7 @@ class _Layer {
     lieOn(
       parent?._placeIn(joints) ?? _Place.page,
       _at,
-      joints[file.name] ?? LottieParts.none,
+      joints[file.name] ?? const JointMove(),
     );
     return _at;
   }

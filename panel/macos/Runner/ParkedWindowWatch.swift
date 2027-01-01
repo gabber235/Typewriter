@@ -5,7 +5,8 @@ import FlutterMacOS
 ///
 /// A tiling window manager such as AeroSpace hides the windows of its other
 /// workspaces there, with one point left on the screen. macOS calls such a
-/// window visible, so Flutter would go on drawing every frame of it.
+/// window visible, so Flutter would go on drawing every frame of it. This can go
+/// once Flutter sees by itself that nobody can look at such a window.
 final class ParkedWindowWatch {
   init(window: NSWindow, messenger: FlutterBinaryMessenger) {
     self.window = window
@@ -52,7 +53,9 @@ final class ParkedWindowWatch {
     if parked {
       send("hidden")
     } else if before {
-      send(window.isVisible ? (NSApp.isActive ? "resumed" : "inactive") : "hidden")
+      // The way Flutter itself tells them apart.
+      let seen = NSApp.occlusionState.contains(.visible)
+      send(seen ? (NSApp.isActive ? "resumed" : "inactive") : "hidden")
     }
   }
 

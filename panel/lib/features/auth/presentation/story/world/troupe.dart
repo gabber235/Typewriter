@@ -260,29 +260,15 @@ class Troupe {
     double shines,
   ) {
     final side = Light.sideOn(nx, ny, nz);
-    final tint = light.tint;
-    var red = light.air * side * tint.r;
-    var green = light.air * side * tint.g;
-    var blue = light.air * side * tint.b;
-    final lamps = light.lamps;
-    for (var i = 0; i < lamps.length; i++) {
-      final lamp = lamps[i];
-      var much = side * light.strengths[i];
-      if (lamp.behind != null) {
-        final (:share, :height) = lamp.through(x, y, z);
-        much *= share * light.under(height);
-      }
-      if (much <= 0) continue;
-      much *= lamp.falls(x, y, z, nx, ny, nz);
-      final color = lamp.color;
-      red += much * color.r;
-      green += much * color.g;
-      blue += much * color.b;
-    }
-    _color
-      ..[0] = red
-      ..[1] = green
-      ..[2] = blue;
+    light.mix(side, (index) {
+      final lamp = light.lamps[index];
+      final (:share, :height) = lamp.through(x, y, z);
+      if (share <= 0) return 0;
+      return side *
+          share *
+          light.under(height) *
+          lamp.falls(x, y, z, nx, ny, nz);
+    }, _color);
     if (shines <= 0) return;
     for (var i = 0; i < 3; i++) {
       final got = min(1.0, _color[i]);

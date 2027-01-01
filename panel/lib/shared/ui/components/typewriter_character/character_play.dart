@@ -36,21 +36,9 @@ class CharacterPlay extends ChangeNotifier {
   /// What the panel moves on top of the file.
   Map<String, JointMove> get _joints => {
     for (final MapEntry(key: joint, value: reach) in _reaches.entries)
-      joint: (
-        place: Offset(reach.dx * _gaze.dx, reach.dy * _gaze.dy),
-        turn: 0,
-        size: const Offset(1, 1),
-      ),
-    "lookLean": (
-      place: Offset.zero,
-      turn: _lean * _gaze.dx,
-      size: const Offset(1, 1),
-    ),
-    "page": (
-      place: Offset.zero,
-      turn: 0,
-      size: Offset(1, Curves.easeInOut.transform(_page)),
-    ),
+      joint: JointMove(place: Offset(reach.dx * _gaze.dx, reach.dy * _gaze.dy)),
+    "lookLean": JointMove(turn: _lean * _gaze.dx),
+    "page": JointMove(size: Offset(1, Curves.easeInOut.transform(_page))),
   };
 
   /// The longest step it takes at once, after a time without frames.
