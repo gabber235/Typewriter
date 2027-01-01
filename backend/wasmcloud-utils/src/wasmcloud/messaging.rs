@@ -124,25 +124,6 @@ fn reply_message(
     }
 }
 
-/// Publish a message with an explicit reply subject.
-///
-/// This is the low level operation for callers that need to choose the reply route.
-/// Broker failures are returned as `message-send-failed`.
-pub async fn send(
-    subject: String,
-    reply_to: String,
-    data: impl Into<Vec<u8>>,
-) -> Result<(), otel_wasi::Error> {
-    core::publish(types::NatsMessage {
-        subject,
-        reply_to: Some(reply_to),
-        body: data.into(),
-        headers: current_trace_headers(),
-    })
-    .await
-    .error_with_slug("message-send-failed")
-}
-
 /// Publish a message without a reply target.
 ///
 /// Use this for notifications and other one way messages. Broker failures are returned
