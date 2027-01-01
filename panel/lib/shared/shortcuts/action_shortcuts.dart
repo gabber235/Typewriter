@@ -40,6 +40,10 @@ sealed class ActionShortcut with _$ActionShortcut {
     /// how far they are and what it is about.
     ButtonHold? hold,
 
+    /// What holding the action in the row runs, when [onInvoke] presses a button that asks for the
+    /// [hold] itself. The keys then fill that button instead of the row.
+    ActionInvoke? onHeld,
+
     /// Whether it takes something away, which turns the hold red.
     @Default(false) bool destructive,
     @Default(true) bool show,
@@ -82,7 +86,7 @@ sealed class ActionShortcut with _$ActionShortcut {
   /// What pressing the action itself, instead of its key, runs. Null when it
   /// needs a key to know the direction or the number.
   ActionInvoke? get pressInvoke => switch (this) {
-    PlainActionShortcut(:final onInvoke) => onInvoke,
+    PlainActionShortcut(:final onInvoke, :final onHeld) => onHeld ?? onInvoke,
     DirectionActionShortcut() || NumberActionShortcut() => null,
   };
 
@@ -90,6 +94,13 @@ sealed class ActionShortcut with _$ActionShortcut {
   ButtonHold? get heldFor => switch (this) {
     PlainActionShortcut(:final hold) => hold,
     DirectionActionShortcut() || NumberActionShortcut() => null,
+  };
+
+  /// Whether the keys of the action are held in the row, and not in a button.
+  bool get holdsKeys => switch (this) {
+    PlainActionShortcut(:final hold, :final onHeld) =>
+      hold != null && onHeld == null,
+    DirectionActionShortcut() || NumberActionShortcut() => false,
   };
 
   bool get isDestructive => switch (this) {
@@ -285,9 +296,9 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       );
       if (command case ModeCommand(mode: final own) when own != mode) continue;
       for (final bound in bindings.boundChordsOf(command)) {
-        final invoke = action.heldFor == null
-            ? action.invokeFor(bound)
-            : (_) => holds.press(action);
+        final invoke = action.holdsKeys
+            ? (_) => holds.press(action)
+            : action.invokeFor(bound);
         if (invoke == null) continue;
         // The letter belongs to the text for as long as somebody types.
         if (mode == CommandMode.typing &&
