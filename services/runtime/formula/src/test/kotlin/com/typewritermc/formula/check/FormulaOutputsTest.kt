@@ -93,6 +93,11 @@ val FormulaOutputsTest by testSuite {
         val gone = check("club.bank", int, after("club", npc, certain = true))
         gone shouldAnswer problem("formula_dropped", at = 0..4)
         gone.problems.single().message shouldBe "`club` was dropped in `Disband`"
+        val nameless =
+            object : FormulaEnvironment by after("club", npc, certain = true) {
+                override fun nameOf(id: ResourceId): String? = null
+            }
+        check("club.bank", int, nameless).problems.single().message shouldBe "`club` was dropped in an entry without a name"
         val perhaps = after("club", npc, certain = false)
         check("club.bank", int, perhaps) shouldAnswer problem("formula_nullable_read")
         check("club?.bank ?: 0", int, perhaps) shouldAnswer type(int)

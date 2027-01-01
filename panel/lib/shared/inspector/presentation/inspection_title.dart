@@ -123,6 +123,10 @@ class NameField extends HookWidget {
     final text = useTextEditingController(text: name);
     final hovered = useState(false);
     final typing = useState(false);
+    // Somebody else may give it a name while a person is in it. That one counts
+    // unless they typed another than what stood there before.
+    final before = useRef(name);
+    final latest = useRef(name)..value = name;
     useEffect(() {
       if (!typing.value) text.text = name;
       return null;
@@ -131,8 +135,9 @@ class NameField extends HookWidget {
       typing.value = false;
       onTyping?.call(null);
       final next = typed.trim();
-      text.text = next;
-      if (next != name) onRenamed?.call(next);
+      final changed = next != before.value.trim();
+      text.text = changed ? next : latest.value;
+      if (changed && next != latest.value) onRenamed?.call(next);
     }
 
     final typed = useValueListenable(text).text;
@@ -146,13 +151,6 @@ class NameField extends HookWidget {
         onExit: (_) => hovered.value = false,
         child: AnimatedContainer(
           duration: context.motion(const Duration(milliseconds: 140)),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Well.radius),
-            border: Border.all(
-              width: 2,
-              color: mark ?? context.colors.danger.withValues(alpha: 0),
-            ),
-          ),
           decoration: BoxDecoration(
             color: typing.value || (hovered.value && onRenamed != null)
                 ? WellColors.of(context).fill
@@ -171,6 +169,7 @@ class NameField extends HookWidget {
               entry: const TextEntry(wraps: true),
               look: FieldLook(
                 hint: hint,
+                mark: mark,
                 shape: FieldShape(
                   compact: true,
                   padding: const EdgeInsets.symmetric(
@@ -184,7 +183,10 @@ class NameField extends HookWidget {
                 ),
               ),
               events: FieldEvents(
-                onEnter: () => typing.value = true,
+                onEnter: () {
+                  before.value = text.text;
+                  typing.value = true;
+                },
                 onDismiss: () => text.text = name,
               ),
               onChanged: onTyping,

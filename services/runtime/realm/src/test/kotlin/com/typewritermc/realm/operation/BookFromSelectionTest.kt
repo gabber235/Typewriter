@@ -1,5 +1,6 @@
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.field
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.pages.NewReusableBook
 import com.typewritermc.engine.pages.NewReusableBookDefinition
@@ -34,6 +35,7 @@ import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.record
+import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.storedSource
@@ -127,6 +129,17 @@ val BookFromSelectionTest by testSuite {
                 .associateWith { errorCodesOn(it) }
                 .filterValues { it.isNotEmpty() }
                 .shouldBeEmpty()
+        }
+    }
+
+    test("where a link goes in or out without a name, the new inlet or outlet has none either") {
+        withSetup(castle, catalog = chainCatalog) { named ->
+            for (entry in listOf("open_gate", "after")) commit(rename(named.getValue(entry), "")).shouldBeCommitted()
+            val before = resources.keys
+            commit(turnIntoBook(named.getValue("open_gate"), named.getValue("opened")).edit).shouldBeCommitted()
+
+            val made = (resources - before).filterValues { it.configuration.definition in setOf(InletDefinition.id, OutletDefinition.id) }.keys
+            made.map { record(it).field("name") } shouldBe List(2) { DataValue.StringValueWrapper("") }
         }
     }
 

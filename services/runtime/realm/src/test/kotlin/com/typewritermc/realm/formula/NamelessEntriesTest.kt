@@ -3,6 +3,7 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.formula.Var
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.commit
 import com.typewritermc.realm.testing.displayOf
@@ -14,7 +15,6 @@ import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
-import com.typewritermc.formula.Var
 import com.typewritermc.setup.setup
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -48,12 +48,14 @@ val NamelessEntriesTest by testSuite {
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
             for (name in listOf("coins", "reward")) {
                 val entry = demo.named(name)
-                commit(rename(entry, "")).shouldBeCommitted()
-                settle()
+                for (without in listOf("", "  ")) {
+                    commit(rename(entry, without)).shouldBeCommitted()
+                    settle()
 
-                val problems = errorsOn(entry)
-                problems.map { it.message } shouldContainExactly listOf("Must not be empty")
-                problems.single().primary shouldBe ValueLocation.of(entry, ValuePath.root.field("name"))
+                    val problems = errorsOn(entry)
+                    problems.map { it.message } shouldContainExactly listOf("Must not be blank")
+                    problems.single().primary shouldBe ValueLocation.of(entry, ValuePath.root.field("name"))
+                }
             }
         }
     }

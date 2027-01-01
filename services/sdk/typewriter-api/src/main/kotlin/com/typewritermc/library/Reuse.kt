@@ -2,6 +2,7 @@ package com.typewritermc.library
 
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Element
 import com.typewritermc.elements.Entry
 import com.typewritermc.formula.Parameter
@@ -22,8 +23,15 @@ import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterTypeImports
 import com.typewritermc.types.use
 
-/** An entry whose value other books can read when a [Reusable] book shows it to them. */
+/**
+ * An entry whose value formulas read by its name, also those of other books when a [Reusable] book shows it to them.
+ * Nothing else leads to it, so without a name it does nothing.
+ */
 interface Shareable : Entry
+
+object ShareableRules : Authoring {
+    val named = ShareableDefinition.rules { name { nonBlank() } }
+}
 
 /** An entry whose value each use of a [Reusable] book can fill in with one of its own. */
 interface Fillable : Shareable

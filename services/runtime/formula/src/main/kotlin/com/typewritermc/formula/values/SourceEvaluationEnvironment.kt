@@ -506,11 +506,7 @@ class SourceEvaluationEnvironment private constructor(
             ?.key
 
     /** The name a creator gave [id], or its id when it has none. */
-    override fun resourceName(id: ResourceId): String {
-        val at = ValueLocation.of(id.toSkir()).field("name")
-        val stored = (values.value(at) as? Availability.Available)?.value
-        return (stored as? DataValue.StringValueWrapper)?.value ?: id.value
-    }
+    override fun resourceName(id: ResourceId): String = values.givenName(id.toSkir()) ?: id.value
 
     override fun pathOf(resource: ResourceId): InstancePath =
         InstancePath(values.copies?.pathOf(resource.toSkir(), path.segments).orEmpty())

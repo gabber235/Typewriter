@@ -223,7 +223,10 @@ void main() {
   testWidgets("a variable that loses its name is wrong at the title, which is "
       "marked and says so below it", (tester) async {
     final panel = await _inspect(tester, "Variable: coins");
-    Color? mark() => tester.widget<NameField>(find.byType(NameField)).mark;
+    Well title() => tester.widget<Well>(
+      find.descendant(of: find.byType(NameField), matching: find.byType(Well)),
+    );
+    Color? mark() => title().mark;
     expect(mark(), isNull);
 
     await panel.field("Name").type("");
@@ -231,7 +234,7 @@ void main() {
     await panel.settle();
 
     expect(mark(), isNotNull);
-    expect(find.text("Must not be empty"), findsOne);
+    expect(find.text("Must not be blank"), findsOne);
     expect(find.text("With a name, formulas can use it."), findsNothing);
   });
 
