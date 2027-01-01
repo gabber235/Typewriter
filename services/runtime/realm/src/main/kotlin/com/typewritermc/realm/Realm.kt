@@ -296,7 +296,11 @@ internal class Realm(
                     val failures = mutableListOf<Pair<StoredStep, Exception>>()
                     val progressed = current != null && storedRules.step { step, failure -> failures += step to failure }
                     failures.forEach { (step, failure) -> maintenanceFailed(step.doing, failure) }
-                    if (failures.isNotEmpty()) delay(100) else if (!progressed) delay(20)
+                    if (failures.isNotEmpty()) {
+                        delay(100)
+                    } else if (!progressed) {
+                        delay(20)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {

@@ -95,7 +95,11 @@ internal class DeadlineEvents(
      * again which one counts. A server that only says it is still on changes nothing.
      */
     override suspend fun changed(event: StoredInvalidation): List<StoredDependent> {
-        val runs = event.changes.filterKeys { it.declaration == serverOn }.values.filterIsInstance<StoredChange.Told>()
+        val runs =
+            event.changes
+                .filterKeys { it.declaration == serverOn }
+                .values
+                .filterIsInstance<StoredChange.Told>()
         if (runs.all { runOf(it.before) == runOf(it.after) }) return emptyList()
         val published = load(repository.publication() ?: return emptyList(), catalog)
         if (published.waiting.keys.none(published.overriding::containsKey)) return emptyList()

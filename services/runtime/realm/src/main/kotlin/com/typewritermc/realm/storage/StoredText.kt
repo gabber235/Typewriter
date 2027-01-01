@@ -46,7 +46,11 @@ internal fun Transaction.texts(
     val beside = held.filter { it.isArray }.flatMap { value -> value.getArray().map { it.getRecordId() } }
     val parts =
         beside.chunked(PARTS_AT_ONCE).flatMap { rows("SELECT id, text FROM \$records;", mapOf("records" to it)) }.associate {
-            it.getObject().get("id").getRecordId().id.string to checkNotNull(it.string("text"))
+            it
+                .getObject()
+                .get("id")
+                .getRecordId()
+                .id.string to checkNotNull(it.string("text"))
         }
     return held.map { value ->
         if (value.isArray) {

@@ -800,7 +800,8 @@ val StoredRepositoryTest by testSuite {
                 store.commit(StoredSubmission("engine", next), view.result()) shouldBe StoredCommit.Decided(Committed)
                 val change = store.invalidations(1).single()
                 val said = change.changes.getValue(address) as StoredChange.Told
-                val seed = StoredDependent("event", emptyMap(), after = mapOf(address to said.after), before = mapOf(address to said.before))
+                val seed =
+                    StoredDependent("event", emptyMap(), after = mapOf(address to said.after), before = mapOf(address to said.before))
                 store.advanceInvalidation(change, store.dependencyPage(change, 10), listOf(seed)) shouldBe true
             }
 

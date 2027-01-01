@@ -22,8 +22,8 @@ import com.typewritermc.engine.minecraft.server.Items
 import com.typewritermc.engine.minecraft.server.blockReport
 import com.typewritermc.engine.minecraft.server.gameReport
 import com.typewritermc.engine.minecraft.server.itemReport
-import com.typewritermc.engine.minecraft.server.registryReport
 import com.typewritermc.engine.minecraft.server.members
+import com.typewritermc.engine.minecraft.server.registryReport
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name

@@ -1345,10 +1345,7 @@ internal class StoredRepository(
         if (record("stored_binding_error", key).string("reason") != null) return true
         val work = record("stored_work", key)
         if (!work.isNone && !work.isNull) return true
-        val dependency = record("stored_dependency", key)
-        if (dependency.isNone || dependency.isNull) return true
-        val evidence = evidence(dependency)
-        if (!evidenceCurrent(dependency, evidence)) return true
+        val evidence = currentEvidence(key) ?: return true
         val expected = marksOf(evidence.getValue("expected"))
         if (expected.any { (input, mark) -> get(input)?.mark() != mark || pending(input, visiting + key, known) }) return true
         return membershipOf(evidence.getValue("membership")).any { (query, expectedMembers) ->
@@ -1357,15 +1354,17 @@ internal class StoredRepository(
         }
     }
 
-    private fun Transaction.evidenceCurrent(
-        dependency: Value,
-        evidence: JsonObject,
-    ): Boolean =
-        dependency.string("publication") == selectedPublication() &&
-            dependency.string("executable") == executableFingerprint() &&
-            lifetimesHold(ownersOf(evidence.getValue("lifetimes"))) &&
-            dependency.strings("absent_owners").none { lifetimeOf(it) != null } &&
-            providersCurrent(ownersOf(evidence.getValue("providers")))
+    /** What the answer of [key] was made from, or null when it was made for what no longer is there. */
+    private fun Transaction.currentEvidence(key: String): JsonObject? {
+        val dependency = record("stored_dependency", key)
+        if (dependency.isNone || dependency.isNull) return null
+        if (dependency.string("publication") != selectedPublication()) return null
+        if (dependency.string("executable") != executableFingerprint()) return null
+        if (dependency.strings("absent_owners").any { lifetimeOf(it) != null }) return null
+        return evidence(dependency).takeIf {
+            lifetimesHold(ownersOf(it.getValue("lifetimes"))) && providersCurrent(ownersOf(it.getValue("providers")))
+        }
+    }
 
     /** Selection and journal writes precede scan scheduling. Absence is inconclusive across either gap. */
     private fun Transaction.unknownProduction(declaration: String): Boolean {

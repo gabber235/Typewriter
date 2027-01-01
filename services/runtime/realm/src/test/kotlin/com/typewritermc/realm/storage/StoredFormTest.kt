@@ -1,9 +1,9 @@
 package com.typewritermc.realm.storage
 
-import com.typewritermc.types.named
-import com.typewritermc.types.record
 import com.typewritermc.types.listValue
 import com.typewritermc.types.mapValue
+import com.typewritermc.types.named
+import com.typewritermc.types.record
 import com.typewritermc.types.setValue
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
@@ -17,6 +17,7 @@ import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeId
+import skirout.editor.v1.type_catalog.TypeUse
 import kotlin.random.Random
 
 private const val SEED = 20_270_101
@@ -27,24 +28,31 @@ private fun type(name: String) =
         arguments = emptyList(),
     )
 
-private fun Random.value(depth: Int): DataValue =
-    when (nextInt(if (depth == 0) 8 else 13)) {
-        0 -> DataValue.NULL
-        1 -> DataValue.UNIT
-        2 -> DataValue.UNFILLED
-        3 -> DataValue.BooleanWrapper(nextBoolean())
-        4 -> DataValue.IntegerWrapper(nextInt(20).toString())
-        5 -> DataValue.FloatWrapper(nextInt(20).toDouble())
-        6 -> DataValue.StringValueWrapper(listOf("", "a", "native:0", "[13,0]").random(this))
-        7 -> DataValue.TypeUseWrapper(skirout.editor.v1.type_catalog.TypeUse.NamedWrapper(type("held")))
-        8 -> DataValue.listValue(items(depth))
-        9 -> DataValue.setValue(items(depth))
-        10 -> DataValue.mapValue(List(nextInt(4)) { MapRow(id = id(it), key = value(0), value = value(depth - 1)) })
-        11 -> DataValue.record(List(nextInt(4)) { "field$it" to value(depth - 1) }.toMap())
-        else -> DataValue.named(type("type${nextInt(4)}"), value(depth - 1))
+private fun Random.value(depth: Int): DataValue = if (depth == 0 || nextInt(13) < 8) plain() else holding(depth - 1)
+
+private fun Random.plain(): DataValue =
+    listOf(
+        DataValue.NULL,
+        DataValue.UNIT,
+        DataValue.UNFILLED,
+        DataValue.BooleanWrapper(nextBoolean()),
+        DataValue.IntegerWrapper(nextInt(20).toString()),
+        DataValue.FloatWrapper(nextInt(20).toDouble()),
+        DataValue.StringValueWrapper(listOf("", "a", "native:0", "[13,0]").random(this)),
+        DataValue.TypeUseWrapper(TypeUse.NamedWrapper(type("held"))),
+    ).random(this)
+
+/** A value with others in it, which go [depth] deeper at most. */
+private fun Random.holding(depth: Int): DataValue =
+    when (nextInt(5)) {
+        0 -> DataValue.listValue(items(depth))
+        1 -> DataValue.setValue(items(depth))
+        2 -> DataValue.mapValue(List(nextInt(4)) { MapRow(id = id(it), key = value(0), value = value(depth)) })
+        3 -> DataValue.record(List(nextInt(4)) { "field$it" to value(depth) }.toMap())
+        else -> DataValue.named(type("type${nextInt(4)}"), value(depth))
     }
 
-private fun Random.items(depth: Int) = List(nextInt(4)) { ListItem(id = id(it), value = value(depth - 1)) }
+private fun Random.items(depth: Int) = List(nextInt(4)) { ListItem(id = id(it), value = value(depth)) }
 
 /** An ID of one of the kinds there are: made from its own position, from another one, by an author, or none. */
 private fun Random.id(position: Int) = ItemId(value = listOf("native:$position", "native:${nextInt(4)}", "authored", "").random(this))
@@ -70,7 +78,11 @@ val StoredFormTest by testSuite {
                 },
             )
 
-        val stored = DataValue.serializer.toJson(blocks).packed().toString()
+        val stored =
+            DataValue.serializer
+                .toJson(blocks)
+                .packed()
+                .toString()
 
         Regex("01a2ad91").findAll(stored).count() shouldBe 1
         Regex("native:").findAll(stored).count() shouldBe 0

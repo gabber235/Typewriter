@@ -83,12 +83,12 @@ private fun rowsHolding(text: StoredText): Map<String, Map<String, Any?>> =
                 "owners" to "{}",
                 "publication" to "a",
                 "evidence" to text,
-            ) + listOf("owner_keys", "exact", "queries", "declarations", "absent_owners", "observed_owner_keys", "providers")
+            ) +
+            listOf("owner_keys", "exact", "queries", "declarations", "absent_owners", "observed_owner_keys", "providers")
                 .associateWith { emptyList<String>() },
     )
 
-private fun Surreal.beside(): List<String> =
-    query("SELECT VALUE text FROM stored_text;").take(0).getArray().map { it.getString() }
+private fun Surreal.beside(): List<String> = query("SELECT VALUE text FROM stored_text;").take(0).getArray().map { it.getString() }
 
 val StoredSizeTest by testSuite {
     test("a large report is stored once and close to what it says, and no row that is listed with others is large") {
