@@ -36,12 +36,15 @@ class UnbindOperation extends ShortcutableOperation {
   Command get command => ItemCommands.unlink;
 
   @override
-  ActionShortcut get shortcut => ActionShortcut(
+  ActionShortcut shortcutFor(List<Selectable> selection) => ActionShortcut(
     command: command,
     label: name,
     description: description,
     priority: 10,
+    hold: _hold(selection),
+    destructive: true,
     onInvoke: (ref) => ref.read(unlinkButtonProvider).press(),
+    onHeld: (ref) => ref.read(unlinkButtonProvider).act(),
   );
 
   static ButtonHold _hold(List<Selectable> selection) => ButtonHold.heavy(

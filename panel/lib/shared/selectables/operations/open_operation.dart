@@ -84,7 +84,7 @@ class OpenOperationButton extends HookConsumerWidget {
       label: selection.length > 1 ? "Open (${selection.length})" : "Open",
       icon: const Icon(Icons.open_in_new),
       strength: ButtonStrength.solid,
-      command: operation.shortcut.command,
+      command: operation.command,
       onPressed: () => operation.executeOn(ref),
     );
   }

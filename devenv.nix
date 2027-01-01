@@ -97,6 +97,8 @@ in
       # image need not have.
       pkgs.xdg-user-dirs
       pkgs.chromium
+      # Encrypts what the full deployment printed, which can hold secrets (`cargo xtask night run`).
+      pkgs.age
     ];
     env = {
       LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";

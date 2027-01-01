@@ -5,6 +5,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Build,
+    Infrastructure,
     Cluster,
     Release,
     Stack,
@@ -14,8 +15,9 @@ pub enum Stage {
 const MARK: &str = "suite stage: ";
 
 impl Stage {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Build,
+        Self::Infrastructure,
         Self::Cluster,
         Self::Release,
         Self::Stack,
@@ -26,6 +28,7 @@ impl Stage {
     pub fn says(self) -> &'static str {
         match self {
             Self::Build => "building the backend",
+            Self::Infrastructure => "fetching the Infrastructure repository",
             Self::Cluster => "starting the cluster",
             Self::Release => "releasing the backend to the cluster",
             Self::Stack => "building and starting the stack",

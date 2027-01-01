@@ -19,8 +19,13 @@ use anyhow::{Context as _, Result, ensure};
 use clap::Subcommand;
 use serde::Deserialize;
 
+use crate::e2e::Stage;
 use crate::secrets::Ci;
 use crate::{CommandExt, Context, Scratch};
+
+pub mod report;
+
+use report::Report;
 
 /// Tools the cluster commands run, for the doctor.
 pub const TOOLS: &[&str] = &["devenv", "kubectl", "flux", "git"];
@@ -269,8 +274,10 @@ fn write_private(path: &Path, contents: &str) -> Result<()> {
 /// Creates the cluster through the pinned revision's `ci:up` task and returns it. The `ci`
 /// secrets reach the task in its environment, never on a command line.
 pub fn create_ci(ctx: &Context, secrets: &Ci) -> Result<CiCluster> {
+    Stage::Infrastructure.begin();
     let infrastructure = Infrastructure::pinned(ctx, &secrets.infrastructure_deploy_key)?;
     let cluster = infrastructure.cluster()?;
+    Stage::Cluster.begin();
     // The tasks run in Infrastructure's own environment, not in the one this process runs in.
     let task = |name: &str| {
         let mut task = ctx.tool(CHECKOUT, "devenv", &["tasks", "run", name]);
@@ -303,8 +310,9 @@ pub fn create_ci(ctx: &Context, secrets: &Ci) -> Result<CiCluster> {
 
 /// What explains a cluster that did not come up, beyond what `ci:status` lists: its bootstrap order
 /// runs through OpenBao's self init and the Terraform that configures it, which report nowhere else.
-/// CI logs are public, so this reads state and errors only: no Secret contents, Terraform state or
-/// full controller logs. The cluster and everything in it are thrown away with the runner.
+/// It reads no Secret contents, Terraform state or full controller logs, but messages and log lines can
+/// hold anything, so it is not for a public log: that is what [`Report`] is for. The cluster and
+/// everything in it are thrown away with the runner.
 const FAILURE_REPORT: &[&[&str]] = &[
     &[
         "-n",
@@ -550,9 +558,14 @@ fn crashed_containers(pods: &str) -> Result<Vec<CrashedContainer>> {
 }
 
 impl CiCluster {
-    /// Prints [`FAILURE_REPORT`]. A step that fails says so and the rest still run, since a broken
-    /// cluster is what this reads.
+    /// Prints [`FAILURE_REPORT`], and leaves a [`Report`] for who may only tell what is public. A step
+    /// that fails says so and the rest still run, since a broken cluster is what this reads.
     pub(crate) fn print_failure(&self, ctx: &Context) {
+        let report = Report::of(ctx, |ctx, args| self.kubectl(ctx, args));
+        if let Err(error) = crate::night::history::write_json(&ctx.root.join(report::FILE), &report)
+        {
+            eprintln!("{error:#}");
+        }
         for args in FAILURE_REPORT {
             eprintln!("--- kubectl {}", args.join(" "));
             if let Err(error) = self.kubectl(ctx, args).run() {

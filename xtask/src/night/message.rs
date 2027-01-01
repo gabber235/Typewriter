@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::history::{ListChange, Sections};
 use super::incident::{Cause, Incident, Section, Sighting, is_only_of_the_night};
+use crate::cluster::report::Report;
 use crate::e2e::Stage;
 
 // All text displays share one limit. Count UTF-16 units so a supplementary character always fits.
@@ -76,7 +77,15 @@ pub fn message(
                 label(section).to_owned(),
                 match Stage::named_in(reason).filter(|_| section.holds_secrets()) {
                     Some(stage) => {
-                        format!("The {} job stopped while {}.", section.name(), stage.says())
+                        let step = match facts.cluster.as_ref().and_then(Report::stopped_in) {
+                            Some(step) => format!(", in {step}"),
+                            None => String::new(),
+                        };
+                        format!(
+                            "The {} job stopped while {}{step}.",
+                            section.name(),
+                            stage.says()
+                        )
                     }
                     None => format!("The {} job stopped early.", section.name()),
                 },
@@ -374,6 +383,7 @@ fn review(complaint: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::cluster::report::steps_in;
     use std::collections::BTreeSet;
 
     use jiff::civil::date;
@@ -566,6 +576,10 @@ mod tests {
     fn a_stopped_deployment_says_at_which_stage() {
         let full = Facts {
             trouble: Some(format!("it stopped while {}, and", Stage::Release.says())),
+            cluster: Some(Report {
+                steps: steps_in("✖ Running ci:flux in 9s (failed)"),
+                ..Report::default()
+            }),
             ..Facts::default()
         };
         let message = message(
@@ -578,7 +592,8 @@ mod tests {
         )
         .unwrap();
         let text = displays(&message).join("\n");
-        assert!(text.contains(Stage::Release.says()), "{text}");
+        let stopped = format!("{}, in ci:flux.", Stage::Release.says());
+        assert!(text.contains(&stopped), "{text}");
     }
 
     #[test]

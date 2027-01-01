@@ -670,6 +670,26 @@ void main() {
       expect(row("Hedy"), findsOneWidget);
     });
 
+    testWidgets("revoke a link once it was held in the action row", (
+      tester,
+    ) async {
+      final panel = await open(tester, links: [joinCode("abc123")]);
+      await select(panel, ["Lets one person ask to join"]);
+      final revoke = find.descendant(
+        of: find.byType(ActionRow),
+        matching: find.text("Revoke"),
+      );
+
+      await tester.tap(revoke);
+      await panel.settle();
+      expect(row("Lets one person ask to join"), findsOneWidget);
+
+      await tester.hold(revoke);
+      await panel.eventually(
+        () => expect(row("Lets one person ask to join"), findsNothing),
+      );
+    });
+
     testWidgets("offer for each kind what the inspector offers", (
       tester,
     ) async {

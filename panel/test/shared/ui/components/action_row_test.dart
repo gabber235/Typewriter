@@ -264,6 +264,27 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets("press a button that asks for the hold itself, which a pointer "
+        "in the row already gave", (tester) async {
+      await show(tester, [
+        ActionShortcut(
+          command: ItemCommands.delete,
+          label: "Delete",
+          priority: 1,
+          hold: hold,
+          onInvoke: (_) => runs.add("press"),
+          onHeld: (_) => runs.add("delete"),
+        ),
+      ]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      expect(runs, ["press"]);
+      await tester.hold(find.text("Delete"));
+
+      expect(runs, ["press", "delete"]);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets("are not needed for a screen reader either", (tester) async {
       await show(tester, [delete()]);
       final chip = find.semantics.byPredicate(
