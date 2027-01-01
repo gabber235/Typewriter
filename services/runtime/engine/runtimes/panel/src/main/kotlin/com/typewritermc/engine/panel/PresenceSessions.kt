@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import skirout.kernel.v1.record_id.RecordId
 import skirout.kernel.v1.record_id.RecordIdKey
+import skirout.kernel.v1.session_id.SessionId as WireSessionId
 import skirout.organization.v1.presence.PresenceEvent
 import skirout.organization.v1.presence.PresenceLocation
 import java.time.Clock
@@ -121,7 +122,7 @@ class PresenceSessions private constructor(
                         realmId,
                     )
                 ) {
-                    heartbeat(Session(Protagonist(PrincipalId(PrincipalId.USER, userId)), tab))
+                    heartbeat(tab.sessionOf(userId))
                 } else {
                     end(tab)
                 }
@@ -170,6 +171,12 @@ class PresenceSessions private constructor(
         const val ANY_MEMBER = "member"
     }
 }
+
+/** The session of this panel tab, for the user the broker bound as [user]. */
+internal fun SessionId.sessionOf(user: String) = Session(Protagonist(PrincipalId(PrincipalId.USER, user)), this)
+
+/** The session of the tab a request names, for its [user]. Null for a blank id, which is no session at all. */
+internal fun WireSessionId.sessionOf(user: String): Session? = value.takeIf(String::isNotBlank)?.let { SessionId(it).sessionOf(user) }
 
 /** Whether a panel tab at this location is in Realm [realmId]: on the Realm itself or on one of its resources. */
 private fun PresenceLocation.isIn(realmId: String): Boolean =

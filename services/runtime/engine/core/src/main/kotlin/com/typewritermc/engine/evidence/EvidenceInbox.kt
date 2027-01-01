@@ -13,6 +13,7 @@ import com.typewritermc.evidence.InspectionAnswer
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Session
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.panelEngineIdOf
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.engineEvidence
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
@@ -25,7 +26,7 @@ import skirout.editor.v1.evidence.ReadEngineEvidenceResponse
 import kotlin.time.Duration.Companion.seconds
 
 /** The id of the realm's panel engine, which holds the session of every tab. */
-fun panelEngineOf(realm: String): EngineId = EngineId("panel.$realm")
+fun panelEngineOf(realm: String): EngineId = EngineId(panelEngineIdOf(realm))
 
 /**
  * Lets the realm's panel engine read the evidence of this one. The broker lets only the service that owns the realm ask.

@@ -5,8 +5,8 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.audiences.outsideParents
 import com.typewritermc.engine.events.AppliesTo
+import com.typewritermc.engine.events.BY_PRECEDENCE
 import com.typewritermc.engine.events.EntriesOf
-import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.overrides.ShownEntry
 import com.typewritermc.engine.overrides.ShownEntryFields
 import com.typewritermc.engine.values.AppliedContent
@@ -146,14 +146,8 @@ private data class ShownOfEntries(
         val seen =
             reads
                 .read(EntriesOf(entries, null))
-                .sortedWith(
-                    compareByDescending<PublishedEntry<*>> {
-                        it.priority
-                    }.thenByDescending { it.id.resource.value }.thenByDescending {
-                        it.id.path.segments
-                            .joinToString("/")
-                    },
-                ).firstOrNull { reads.read(InForce(it.id, player)) } ?: return NOTHING_SHOWN
+                .sortedWith(BY_PRECEDENCE.reversed())
+                .firstOrNull { reads.read(InForce(it.id, player)) } ?: return NOTHING_SHOWN
         return try {
             shown(player, player.fieldsOf(seen.id))
         } catch (failure: FormulaReadException) {

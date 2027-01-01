@@ -22,6 +22,10 @@ class PublishedEntry<out E : Entry>(
     val book: ResourceIdentity<Book>? = null,
 )
 
+/** From the least to the most important: by priority, and in one order when that is the same. */
+internal val BY_PRECEDENCE: Comparator<PublishedEntry<*>> =
+    compareBy({ it.priority }, { it.id.resource.value }, { it.id.path.segments.joinToString("/") })
+
 /**
  * The content an engine runs, as its event runtime reads it: the published entries and the values the engine graph
  * reads entry values from.

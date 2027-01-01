@@ -12,6 +12,7 @@ import com.typewritermc.loader.api.HOST_API_VERSION
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.artifact.SharedArtifactAccess
+import com.typewritermc.loader.api.panelEngineIdOf
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.artifact.ArtifactInboxReconciler
 import com.typewritermc.loader.artifact.DigestProtectionState
@@ -86,7 +87,7 @@ data class ArtifactHostAssignment(
     fun engineIdOf(placement: RuntimePlacement): String? =
         when (placement) {
             RuntimePlacement.REALM -> null
-            RuntimePlacement.PANEL_ENGINE -> "panel.${realmId.value}"
+            RuntimePlacement.PANEL_ENGINE -> panelEngineIdOf(realmId.value)
             RuntimePlacement.PRIMARY_ENGINE -> engineInstance
         }
 
