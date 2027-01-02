@@ -39,7 +39,8 @@ class RetryWait extends ValueNotifier<DateTime?> {
   /// Plans the next attempt, because the last one failed.
   ///
   /// With [pauses], stop at the end of that list. Going online can bring
-  /// an attempt forward, but only a success restores the full allowance.
+  /// an attempt forward, but only a success or [startOver] restores the full
+  /// allowance.
   void failed({List<Duration>? pauses}) {
     _attempting = false;
     final Duration pause;
@@ -68,6 +69,14 @@ class RetryWait extends ValueNotifier<DateTime?> {
     _attempting = true;
     _forget();
     _attempt();
+  }
+
+  /// Tries now with the full allowance again, because a person came back who
+  /// saw nothing of the earlier attempts.
+  void startOver() {
+    _failures = 0;
+    _limitedAttempts = 0;
+    now();
   }
 
   /// Forgets every failure, because it works.
