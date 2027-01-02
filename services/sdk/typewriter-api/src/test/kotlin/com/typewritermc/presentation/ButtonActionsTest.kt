@@ -179,7 +179,7 @@ val ButtonActionsTest by testSuite {
                     repeat(2) { clear("same", title.input.boundPath()) }
                 }
             }
-        }.message shouldContain "Secondary action"
+        }.message shouldContain "Action identifiers"
     }
 
     test("everything that can be pressed tells the consequence its action carries") {

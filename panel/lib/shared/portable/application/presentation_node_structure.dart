@@ -18,6 +18,28 @@ extension PresentationNodeStructure on skir.PresentationNode {
     includeControlPrefix: includeControlPrefix,
   );
 
+  /// The parts this layout asks for beside the ground of a resource, such as a
+  /// sign next to a card. It is empty for a layout without such a ground.
+  Set<skir.PresentationPartId> get partsBesideGround {
+    final beside = <skir.PresentationPartId>{};
+    var grounded = false;
+    void walk(skir.PresentationNode node) {
+      switch (node.element) {
+        case skir.PresentationElement_resourceGroundWrapper():
+          grounded = true;
+          return;
+        case skir.PresentationElement_partWrapper(:final value)
+            when value.body == null:
+          beside.add(value.key);
+        default:
+      }
+      node.nestedPresentationNodes.forEach(walk);
+    }
+
+    walk(this);
+    return grounded ? beside : const {};
+  }
+
   /// Every slot in this tree, for content that the layout does not know.
   Iterable<String> get placedSlots sync* {
     if (element case skir.PresentationElement_slotWrapper(:final value)) {

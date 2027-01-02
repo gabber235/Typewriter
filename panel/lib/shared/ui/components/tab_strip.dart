@@ -222,7 +222,9 @@ class TabStrip extends HookWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Padding(
-              padding: EdgeInsets.only(top: plated ? 0 : 4),
+              padding: EdgeInsets.only(
+                top: plated ? 0 : context.spacing.space1,
+              ),
               child: CustomPaint(
                 key: strip,
                 painter: _OpenTabPainter(
@@ -233,6 +235,7 @@ class TabStrip extends HookWidget {
                   page: page,
                   hover: over.value == index ? null : over.value,
                   hoverColor: colors.contentPrimary.withValues(alpha: 0.12),
+                  hoverRadius: context.shapes.mediumRadius,
                   ring: focused.value ? colors.focusRing : null,
                 ),
                 child: Semantics(
@@ -264,6 +267,7 @@ class _OpenTabPainter extends CustomPainter {
     required this.page,
     required this.hover,
     required this.hoverColor,
+    required this.hoverRadius,
     required this.ring,
   }) : super(repaint: place);
 
@@ -273,6 +277,7 @@ class _OpenTabPainter extends CustomPainter {
   final Color page;
   final int? hover;
   final Color hoverColor;
+  final Radius hoverRadius;
   final Color? ring;
 
   @override
@@ -281,7 +286,7 @@ class _OpenTabPainter extends CustomPainter {
     if (hover case final hover?) {
       if (rectOf(hover) case final rect?) {
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect.deflate(3), const Radius.circular(8)),
+          RRect.fromRectAndRadius(rect.deflate(3), hoverRadius),
           Paint()..color = hoverColor,
         );
       }

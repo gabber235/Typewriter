@@ -55,7 +55,7 @@ void main() {
       await panel.pick("Simple Message Action");
       await panel.submit("Name", "Greeting");
       await panel.submit("Message", "Welcome");
-      await panel.press("Actions");
+      await panel.press("Actions for Message");
       await panel.expectVisible("Use player name");
       await panel.expectVisible("Show to player");
       final originalX = await panel.fieldValue("X coordinate");

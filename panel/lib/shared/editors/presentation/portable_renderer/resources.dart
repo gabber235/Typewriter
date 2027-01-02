@@ -654,10 +654,11 @@ Widget _resourceItem(
       ? null
       : _composedCard(context, member, view);
   final content = switch (selected) {
-    _ when card => _resourceNode(
-      parent,
+    _ when card => _besideNode(
+      view,
       member,
-      problems ?? projected.diagnostics,
+      selected,
+      _resourceNode(parent, member, problems ?? projected.diagnostics),
     ),
     SelectedEditorPresentation() when composed != null => _framed(
       context,
@@ -949,6 +950,45 @@ Widget _resourceNode(
   );
 }
 
+/// The [node] of [member] on a graph, with what its presentation puts beside it.
+Widget _besideNode(
+  PortableResourcesView view,
+  PortableResourceMember member,
+  EditorPresentationSelection? selected,
+  Widget node,
+) {
+  if (view.layout != PortableResourcesLayoutKind.graph ||
+      selected is! SelectedEditorPresentation) {
+    return node;
+  }
+  final layout = selected.material.layout;
+  if (layout.partsBesideGround.isEmpty) return node;
+  return _DrawnGround(
+    ground: node,
+    child: PortablePresentationNodeRenderer(
+      node: layout,
+      scope: view.scope.forResourcePresentation(
+        member.resourceProjection,
+        selected,
+      ),
+      fillAvailableSpace: true,
+    ),
+  );
+}
+
+/// Gives the ground of a resource in [child] a card that is drawn already.
+class _DrawnGround extends InheritedWidget {
+  const _DrawnGround({required this.ground, required super.child});
+
+  final Widget ground;
+
+  static Widget? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DrawnGround>()?.ground;
+
+  @override
+  bool updateShouldNotify(_DrawnGround old) => ground != old.ground;
+}
+
 /// A summary nobody can read is one more thing that is wrong with a card.
 List<PortablePresentationDiagnostic> _withSummaryProblem(
   List<PortablePresentationDiagnostic> problems,
@@ -989,6 +1029,7 @@ extension _PortableResourceParts on PortablePresentationNodeRenderer {
     skir.ResourceGroundElement element,
     PortablePresentationScope childScope,
   ) {
+    if (_DrawnGround.of(context) case final drawn?) return drawn;
     final appearance = childScope._shownAppearance;
     final look = AccentGround.of(context, appearance.accentColor);
     return ResourceGround(

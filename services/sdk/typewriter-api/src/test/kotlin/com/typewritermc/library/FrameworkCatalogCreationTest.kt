@@ -286,11 +286,14 @@ val FrameworkCatalogCreationTest by testSuite {
         assembly.callbackFailures.map { "${it.callback}: ${it.cause}" } shouldBe emptyList()
         assembly.editorCatalog.diagnostics.filter { it.code.contains("display") || it.code.contains("search_key") } shouldBe emptyList()
         assembly.editorCatalog.diagnostics.filter { it.code.contains("presentation") } shouldBe emptyList()
-        materials
-            .single {
+        val element =
+            materials.single {
                 it.role == PresentationRole.INSPECTOR &&
                     (it.target as? PresentationTarget.NamedWrapper)?.value?.definition == ElementDefinition.id
-            }.inheritableNodes shouldHaveSize 3
+            }
+        val inherited = element.layout.allNodes().filter { it.nodeId in element.inheritableNodes }.map { it.element }
+        inherited.filterIsInstance<PresentationElement.TextInputWrapper>() shouldHaveSize 1
+        inherited.filterIsInstance<PresentationElement.RemainingFieldsWrapper>() shouldHaveSize 1
         materials
             .single { it.provider == PresentationId(namespace = "fixture", name = "entry inspector") }
             .inheritableNodes shouldHaveSize 3

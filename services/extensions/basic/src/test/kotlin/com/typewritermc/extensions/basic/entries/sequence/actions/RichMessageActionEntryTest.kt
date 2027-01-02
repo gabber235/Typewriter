@@ -2,6 +2,8 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.of
+import com.typewritermc.elements.Entry
+import com.typewritermc.elements.EntryDefinition
 import com.typewritermc.engine.events.testing.ChainRun
 import com.typewritermc.engine.minecraft.player.HasRichChat
 import com.typewritermc.engine.minecraft.text.RichText
@@ -29,6 +31,7 @@ import com.typewritermc.presentation.presentationTemplate
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -119,7 +122,13 @@ val RichMessageActionEntryTest by testSuite {
         val checked = (catalog.checked.resolve(RichMessageActionEntryDefinition.id.use()) as Resolution.Ready).value
         val shown =
             RichMessageActionEntryInspector_steps_Provider(DefaultPresentationRuntime())
-                .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
+                .build(
+                    PresentationBuildBinding(
+                        checked.presentationTemplate(),
+                        PresentationRole.INSPECTOR,
+                        nativeTypes = mapOf(Entry::class to EntryDefinition.id.namedTemplate()),
+                    ),
+                )
                 .layout
                 .allNodes()
                 .mapNotNull { it.element }

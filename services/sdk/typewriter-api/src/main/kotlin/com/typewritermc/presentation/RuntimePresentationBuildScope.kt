@@ -16,7 +16,7 @@ import kotlin.reflect.KClass
 internal class RuntimePresentationBuildScope(
     private val state: PresentationBuildState,
     layout: AxisLayout,
-    private val target: MutableList<PresentationNode>,
+    target: MutableList<PresentationNode>,
     private val checked: CheckedPresentationTemplate,
     private val base: BindingRef,
 ) : PresentationBuildScope,
@@ -61,6 +61,8 @@ internal class RuntimePresentationBuildScope(
         whenFalse: ((PresentationBuildScope) -> Unit)?,
         body: (PresentationBuildScope) -> Unit,
     ) {
+        // The typed scope of a whole presentation is also used inside its rows and parts, so this goes where that is.
+        val target = state.currentTarget
         val whenTrueNodes = mutableListOf<PresentationNode>()
         state.withTarget(whenTrueNodes) { body(state.scope(whenTrueNodes)) }
         val whenFalseNode =

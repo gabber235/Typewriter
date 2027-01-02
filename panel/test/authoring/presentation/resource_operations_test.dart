@@ -224,7 +224,10 @@ void main() {
       Tristate.isTrue,
     );
     expect(panel.resources.selected, [first.bookId]);
-    // The inspector and the action row both offer it.
+    tester.semantics.tap(
+      find.semantics.byLabel(InspectorOperations.moreLabel).first,
+    );
+    await panel.settle();
     tester.semantics.tap(find.semantics.byLabel("Delete").first);
     await panel.settle();
     expect(panel.resources.showing("First"), isFalse);

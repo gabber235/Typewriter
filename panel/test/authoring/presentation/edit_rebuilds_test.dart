@@ -24,7 +24,14 @@ void main() {
       final drawn = await _DrawnAgain.during(panel, edit);
       expect(drawn.words(ResourceTree), isEmpty);
       expect(drawn.words(Graph), {"Gentle breeze"});
-      expect(drawn.words(AuthoredResourceEditor, outside: Graph), isEmpty);
+      // What links fill in names where they come from, which is cheap to draw.
+      expect(
+        drawn.words(
+          AuthoredResourceEditor,
+          outside: const [Graph, IncomingLinksTable],
+        ),
+        isEmpty,
+      );
       expect(drawn.fields, isEmpty);
       expect(drawn.count, lessThan(2000));
     }
@@ -66,6 +73,7 @@ void main() {
     testWidgets("the name of the page", (tester) async {
       final panel = await _open(tester);
       const name = "Arrival at the quay";
+      await panel.tapOn(find.text("Configuration"));
       final parts = [ResourceTree, PlacePath, AuthoredResourceInspection];
       for (final part in parts) {
         expect(_shown(part), contains(name), reason: "$part");
@@ -165,9 +173,9 @@ final class _DrawnAgain {
   int get count => _built.length;
 
   /// The words in [part] that were drawn again.
-  Set<String> words(Type part, {Type? outside}) => {
+  Set<String> words(Type part, {List<Type> outside = const []}) => {
     for (final (:widget, :around) in _built)
-      if (around.contains(part) && !around.contains(outside))
+      if (around.contains(part) && !outside.any(around.contains))
         if (widget case Text(:final data, :final textSpan))
           data ?? textSpan!.toPlainText(),
   };

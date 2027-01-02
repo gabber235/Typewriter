@@ -71,7 +71,7 @@ class UnfoldingActions extends StatelessWidget {
         onPressed: show,
       ),
       popupBuilder: (popup, close) => SingleChildScrollView(
-        padding: const EdgeInsets.all(4),
+        padding: EdgeInsets.all(context.spacing.space1),
         child: IntrinsicWidth(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

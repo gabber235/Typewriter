@@ -142,6 +142,7 @@ extension _PortableFieldActionsRendering on PortablePresentationNodeRenderer {
       builder: (context) => _OfferedActions(
         target: scope.diagnosticTarget(_shownAt(element.binding, scope)),
         child: UnfoldingActions(
+          label: element.binding.path.said.nullIfEmpty,
           actions: [
             for (final item in element.items)
               _unfoldingAction(context, item, scope),

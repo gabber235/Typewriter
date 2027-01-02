@@ -11,6 +11,7 @@ final _bakery = typeDefinition("Bakery", namespace: "pieces_test");
 final _kiosk = typeDefinition("Kiosk", namespace: "pieces_test");
 
 final _shape = skir.PresentationPartId(owner: _element, name: "card.shape");
+final _besideIt = skir.PresentationPartId(owner: _element, name: "card.sign");
 const _role = skir.PresentationRole.item;
 
 skir.PresentationShape _bitten(double radius) => skir.PresentationShape(
@@ -30,6 +31,7 @@ final _sign = _bitten(3);
   skir.TypeDefinitionId type, {
   required bool pieces,
   skir.PresentationShape? shape,
+  List<skir.PresentationNode> nodes = const [],
 }) {
   final descriptor =
       (inspectorDescriptor(name, type, namespace: "pieces_test").toMutable()
@@ -37,6 +39,7 @@ final _sign = _bitten(3);
             ..pieces = pieces)
           .toFrozen();
   final material = (inspectorMaterial(descriptor, [
+    ...nodes,
     if (shape != null)
       presentationNode(
         "$name.shape",
@@ -134,5 +137,44 @@ void main() {
     expect(catalog.changesPieces(completeSelection(_bakery), bakery), isTrue);
     final guide = cardOf(_guide) as SelectedEditorPresentation;
     expect(catalog.changesPieces(completeSelection(_guide), guide), isFalse);
+  });
+
+  test("what a type puts beside its card leaves the card as it is", () {
+    skir.PresentationNode sign({skir.PresentationNode? body}) =>
+        presentationNode(
+          "sign",
+          skir.PresentationElement.createPart(key: _besideIt, body: body),
+        );
+    final words = presentationText(
+      "words",
+      "Runs only sometimes".portableExpression,
+    );
+    final catalog = _catalog([
+      _says(
+        "card",
+        _element,
+        pieces: false,
+        nodes: [
+          presentationNode(
+            "ground",
+            skir.PresentationElement.createResourceGround(
+              shape: skir.PresentationContainerShape.wrapPart(_shape),
+              child: words,
+            ),
+          ),
+          sign(),
+        ],
+      ),
+      _says("signed", _shop, pieces: true, nodes: [sign(body: words)]),
+      _says("shaped", _bakery, pieces: true, shape: _ticket),
+    ]);
+
+    bool changes(skir.TypeDefinitionId type) => catalog.changesPieces(
+      completeSelection(type),
+      catalog.selectPresentation(completeSelection(type), _role)
+          as SelectedEditorPresentation,
+    );
+    expect(changes(_shop), isFalse);
+    expect(changes(_bakery), isTrue);
   });
 }

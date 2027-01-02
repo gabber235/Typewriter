@@ -46,7 +46,7 @@ internal class PresentationTyping(
     resolve: (TypeUse) -> Resolution<CheckedType>,
     private val opaque: OpaqueParameters,
 ) {
-    private val checker = PortableExpressionChecker(resolve)
+    private val checker = PortableExpressionChecker(resolve, close = opaque::close)
 
     /** The failures of [body] for a slot of [expected] type, which may itself be missing when [mayBeMissing]. */
     fun check(

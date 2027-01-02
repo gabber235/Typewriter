@@ -76,11 +76,13 @@ sealed interface ExpressionInference {
  * Checks the closed shared expression language with lexical frames scoped to one invocation.
  *
  * Structural forms have their own rules; every call is typed by one generic rule over the declared signature of its
- * operation in [PortableOperationCatalog]. Failures are the declared [CheckFailure] identities.
+ * operation in [PortableOperationCatalog]. Failures are the declared [CheckFailure] identities. [close] fills the type
+ * parameters that an expression over an open type names.
  */
 class PortableExpressionChecker(
     resolveType: (TypeUse) -> Resolution<CheckedType>,
     private val owner: TypeDefinitionId? = null,
+    private val close: (TypeTemplate) -> TypeTemplate = { it },
 ) {
     private val resolveType: (TypeUse) -> Resolution<CheckedType> = { use ->
         if (CanonicalReadModels.supports(use)) CanonicalReadModels.catalog.resolve(use) else resolveType(use)
@@ -933,7 +935,7 @@ class PortableExpressionChecker(
 
         private fun closedType(template: TypeTemplate): TypeUse {
             demand(template.isValid, CheckFailure.InvalidTypeArgument)
-            val use = (template.apply(emptyMap()) as? Resolution.Ready)?.value ?: fail(CheckFailure.InvalidTypeArgument)
+            val use = (close(template).apply(emptyMap()) as? Resolution.Ready)?.value ?: fail(CheckFailure.InvalidTypeArgument)
             demand(resolveType(use) is Resolution.Ready, CheckFailure.InvalidTypeArgument)
             return use
         }

@@ -296,19 +296,28 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
   ];
 
   /// Whether a type nearer to [owner] than the one [presentation] is for says
-  /// something about a piece of it.
+  /// something about a piece of it. What is only put beside its ground leaves
+  /// what lies on that ground as it is, so that does not count.
   bool changesPieces(
     skir.TypeSelection owner,
     SelectedEditorPresentation presentation,
-  ) => _piecesChanged[(owner, presentation.descriptor.id)] ??=
-      _memberMaterials(owner, presentation.resolvedRole).any(
-        (candidate) =>
-            candidate.descriptor.pieces &&
-            _isMoreSpecific(
-              candidate.descriptor.target,
-              presentation.descriptor.target,
+  ) => _piecesChanged[(owner, presentation.descriptor.id)] ??= () {
+    final beside = presentation.material.layout.partsBesideGround;
+    return _memberMaterials(owner, presentation.resolvedRole).any(
+      (candidate) =>
+          candidate.descriptor.pieces &&
+          _isMoreSpecific(
+            candidate.descriptor.target,
+            presentation.descriptor.target,
+          ) &&
+          switch (_inheritableViews[candidate.material]) {
+            final view? when view.diagnostic == null => !beside.containsAll(
+              view.declaredParts,
             ),
-      );
+            _ => true,
+          },
+    );
+  }();
 
   /// The value the nearest type gives [key].
   EditorPartValue partValue(

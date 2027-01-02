@@ -125,7 +125,7 @@ class _SmallStep extends StatelessWidget {
       onPressed: onPressed,
       builder: (context, touch) => SizedBox(
         width: 22,
-        height: 16,
+        height: context.spacing.space4,
         child: Icon(
           icon,
           size: 16,

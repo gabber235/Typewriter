@@ -18,6 +18,14 @@ void main() {
     }
   });
 
+  test("everything the extensions say about their types can be used", () {
+    final catalog = ExampleRealm.shipped.catalog;
+    expect([
+      for (final problem in catalog.snapshot.diagnostics)
+        "${catalog.typeDefinitionName(problem.affected)}: ${problem.code}",
+    ], isEmpty);
+  });
+
   test("the large content has the sizes of a server built for years", () {
     final document = ExampleRealm.large.document;
     List<skir.ResourceId> ofType(String name) => [

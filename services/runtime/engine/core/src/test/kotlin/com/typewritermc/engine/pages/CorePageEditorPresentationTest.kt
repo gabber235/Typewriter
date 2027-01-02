@@ -11,6 +11,8 @@ import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.discovery.contributionKey
+import com.typewritermc.elements.Entry
+import com.typewritermc.elements.EntryDefinition
 import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
@@ -30,9 +32,12 @@ import com.typewritermc.presentation.PresentationBuildBinding
 import com.typewritermc.presentation.PresentationRuntime
 import com.typewritermc.presentation.PresentationSelection
 import com.typewritermc.presentation.presentationTemplate
+import com.typewritermc.presentation.allNodes
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.namedTemplate
+import com.typewritermc.types.namedUse
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -42,11 +47,14 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.catalog.PresentationRole
+import skirout.editor.v1.catalog.PresentationTarget
 import skirout.editor.v1.presentation.GraphDirection
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.ResourcesLayout
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DeclarationOwner
+import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeUse
@@ -72,7 +80,8 @@ val CorePageEditorPresentationTest by testSuite {
             .filter {
                 it.kind == GeneratedProviderKind.Presentation &&
                     (
-                        it.providerClass.startsWith("com.typewritermc.engine.pages.") ||
+                        it.providerClass.startsWith("com.typewritermc.elements.EntryInspector") ||
+                            it.providerClass.startsWith("com.typewritermc.engine.pages.") ||
                             it.providerClass.startsWith("com.typewritermc.engine.events.") ||
                             it.providerClass.contains("PlacementSdkProvider_")
                     )
@@ -99,45 +108,93 @@ val CorePageEditorPresentationTest by testSuite {
             }
     val registry = DefaultPresentationRegistry(catalog, providers.keys.toList())
 
+    fun GeneratedPresentationProvider.layoutFor(
+        type: TypeUse,
+        role: PresentationRole,
+    ) = build(
+        PresentationBuildBinding(
+            (catalog.resolve(type) as Resolution.Ready).value.presentationTemplate(),
+            role,
+            nativeTypes = mapOf(Entry::class to EntryDefinition.id.namedTemplate()),
+        ),
+    ).layout
+
+    fun ValuePath.fieldName() = (segments.single() as PathSegment.FieldWrapper).value.name
+
+    /** What [type] itself says about the step [part] of its inspector. */
+    fun step(
+        type: NamedTypeUse,
+        part: String,
+    ): List<PresentationElement> =
+        providers
+            .filterKeys { it.pieces && (it.target as? PresentationTarget.NamedWrapper)?.value?.definition == type.definition }
+            .values
+            .flatMap { it.layoutFor(type.use, PresentationRole.INSPECTOR).allNodes() }
+            .mapNotNull { (it.element as? PresentationElement.PartWrapper)?.value }
+            .single { it.key.name == part }
+            .body
+            .shouldNotBeNull()
+            .flattened()
+
     listOf(
         Triple("Sequence", SequenceEntryDefinition.use, GraphPlacementDefinition.use),
         Triple("Static", StaticEntryDefinition.use, GraphPlacementDefinition.use),
         Triple("Manifest", ManifestEntryDefinition.use, GraphPlacementDefinition.use),
         Triple("Scene", SceneEntryDefinition.use, TimelineEntryPlacementDefinition.use),
     ).forEach { (name, type, placement) ->
-        test("$name entry inspector shows the name first, then the remaining fields, then the placement editor") {
+        test("$name entry inspector shows the name, the placement editor and the remaining fields, and its page in a tab of its own") {
             val checked = (catalog.resolve(type.use) as Resolution.Ready).value
             val selected = registry.select(PresentationRole.INSPECTOR, checked).shouldBeInstanceOf<PresentationSelection.Selected>()
-            val layout =
+            val tabs =
                 providers
                     .getValue(selected.descriptor)
-                    .build(
-                        PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR),
-                    ).layout
-            val presented = layout.flattened().filter { it.presentsFields }
+                    .layoutFor(type.use, PresentationRole.INSPECTOR)
+                    .allNodes()
+                    .mapNotNull { (it.element as? PresentationElement.TabsWrapper)?.value }
+                    .single()
+                    .tabs
+            tabs.map { tab ->
+                tab.child
+                    .allNodes()
+                    .mapNotNull { it.element }
+                    .flatMap { element ->
+                        when (element) {
+                            is PresentationElement.PartWrapper -> listOf(element.value.key.name)
+                            is PresentationElement.TextInputWrapper -> listOf(element.value.control.binding.path.fieldName())
+                            else -> if (element.presentsFields) element.fieldPaths else emptyList()
+                        }
+                    }
+            } shouldBe
+                listOf(
+                    listOf(
+                        "name",
+                        "entry.place",
+                        "entry.inputs",
+                        "entry.runs",
+                        "entry.own",
+                        REMAINING_FIELDS,
+                        "entry.changes",
+                        "entry.next",
+                    ),
+                    listOf("page"),
+                )
 
-            presented.map { it.fieldPaths } shouldBe listOf(listOf("name"), listOf(REMAINING_FIELDS), listOf("placement"))
-            presented.first().defaultPresentation?.presentationId shouldBe null
-            val placementRequest = presented.last().defaultPresentation.shouldNotBeNull()
+            val placed = step(type, "entry.place").single { it.presentsFields }
+            placed.fieldPaths shouldBe listOf("placement")
             val checkedPlacement = (catalog.resolve(placement.use) as Resolution.Ready).value
             val placementSelection =
                 registry
                     .select(PresentationRole.INSPECTOR, checkedPlacement)
                     .shouldBeInstanceOf<PresentationSelection.Selected>()
-            placementRequest.presentationId?.namespace shouldBe placementSelection.descriptor.id.namespace
-            placementRequest.presentationId?.name shouldBe placementSelection.descriptor.id.name
+            val asked = placed.defaultPresentation.shouldNotBeNull().presentationId
+            asked?.namespace shouldBe placementSelection.descriptor.id.namespace
+            asked?.name shouldBe placementSelection.descriptor.id.name
         }
     }
 
     test("a calendar event lets the creator choose among every kind of schedule that is installed") {
-        val checked = (catalog.resolve(CalendarEventEntryDefinition.use.use) as Resolution.Ready).value
-        val selected = registry.select(PresentationRole.INSPECTOR, checked).shouldBeInstanceOf<PresentationSelection.Selected>()
         val schedule =
-            providers
-                .getValue(selected.descriptor)
-                .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
-                .layout
-                .flattened()
+            step(CalendarEventEntryDefinition.use, "entry.own")
                 .filterIsInstance<PresentationElement.PolymorphicInputWrapper>()
                 .single()
                 .value
@@ -150,18 +207,9 @@ val CorePageEditorPresentationTest by testSuite {
     test("a creator chooses a server for the links of a calendar event, and of one on a variable once everyone shares it") {
         val choice = listOf("server", "whenOff")
 
-        fun inspector(event: TypeUse): List<PresentationElement> {
-            val checked = (catalog.resolve(event) as Resolution.Ready).value
-            val selected = registry.select(PresentationRole.INSPECTOR, checked).shouldBeInstanceOf<PresentationSelection.Selected>()
-            return providers
-                .getValue(selected.descriptor)
-                .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
-                .layout
-                .flattened()
-        }
-        inspector(CalendarEventEntryDefinition.use.use).flatMap { it.fieldPaths } shouldContainAll choice
+        step(CalendarEventEntryDefinition.use, "entry.own").flatMap { it.fieldPaths } shouldContainAll choice
         for (event in listOf(VariableEventEntryDefinition.id, DeadlineEventEntryDefinition.id)) {
-            val shown = inspector(event.use(listOf(ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use)))
+            val shown = step(event.namedUse(listOf(ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use)), "entry.own")
             shown.flatMap { it.fieldPaths } shouldNotContainAnyOf choice
             val once = shown.filterIsInstance<PresentationElement.ConditionalWrapper>().single().value
             once.whenTrue.flattened().flatMap { it.fieldPaths } shouldContainAll choice
