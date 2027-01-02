@@ -53,6 +53,7 @@ final class FakeNats {
       actorId: configuration.actorId,
       organizationId: configuration.organizationId,
       connectionSession: configuration.connectionSession,
+      accessToken: configuration.accessToken,
     );
     client.admitSubscription = (subject, {required persistent}) =>
         admitSubscription?.call(subject, persistent: persistent);
@@ -181,7 +182,12 @@ final class FakeNatsClient implements NatsClient {
     this.actorId = "fixture-user",
     this.organizationId = "fixture-organization",
     this.connectionSession = "0123456789abcdef0123456789abcdef",
+    this.accessToken,
   });
+
+  /// What this connection signs in with, asked for at every attempt as a real
+  /// one does. Null for a lone connection.
+  final Future<String?> Function()? accessToken;
 
   @override
   final String actorId;

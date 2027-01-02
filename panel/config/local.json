@@ -3,7 +3,7 @@
   "NATS_DESKTOP_URL": "tls://nats.local.seamlezz.net:4222",
   "AUTH_ISSUER": "https://auth.tw.seamlezz.net/",
   "AUTH_CLIENT_ID": "typewriter-panel",
-  "AUTH_SCOPES": "openid profile email entitlements discord",
+  "AUTH_SCOPES": "openid profile email entitlements discord offline_access",
   "AUTH_REDIRECT_URI": "http://localhost:2350/redirect.html",
   "AUTH_POST_LOGOUT_REDIRECT_URI": "http://localhost:2350/redirect.html",
   "AUTH_FRONT_CHANNEL_LOGOUT_URI": "http://localhost:2350/redirect.html?requestType=front-channel-logout",

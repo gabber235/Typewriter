@@ -17,13 +17,7 @@ final class NatsCoreClient implements NatsClient {
           NatsOptions(
             servers: [NatsServer.parse(configuration.url)],
             name: "typewriter-panel",
-            authentication: NatsAuthentication.nkey(
-              configuration.seed,
-              jwt: configuration.jwt,
-              username: configuration.username,
-              password: configuration.password,
-              connectNkey: configuration.connectNkey,
-            ),
+            authentication: signInAuthentication(configuration),
             requestInboxPrefix: configuration.requestInboxPrefix,
           ),
         ),
@@ -744,6 +738,53 @@ final class _NatsNativeProjectionSubscription implements NatsSubscription {
       release();
     }
   }();
+}
+
+/// Signs in at the NATS server with the access token of that moment.
+///
+/// An identity provider that says no ends the sign in. One that does not
+/// answer says nothing about it, so the connection is tried again.
+@visibleForTesting
+NatsAuthentication signInAuthentication(NatsClientConfiguration configuration) {
+  final sentinel = NatsAuthentication.nkey(
+    configuration.seed,
+    jwt: configuration.jwt,
+    connectNkey: configuration.connectNkey,
+  );
+  return NatsAuthentication.provider((context) async {
+    final token = await _currentToken(configuration);
+    final signed = await sentinel.authenticate(context);
+    return NatsConnectCredentials(
+      username: configuration.username,
+      password: token,
+      jwt: signed.jwt,
+      nkey: signed.nkey,
+      signature: signed.signature,
+    );
+  });
+}
+
+Future<String> _currentToken(NatsClientConfiguration configuration) async {
+  NatsAuthenticationException ended([Object? cause, StackTrace? stackTrace]) =>
+      NatsAuthenticationException(
+        "The sign in ended",
+        reason: NatsAuthenticationFailure.userExpired,
+        cause: cause,
+        causeStackTrace: stackTrace,
+      );
+  final String? token;
+  try {
+    token = await configuration.accessToken();
+  } on OidcInteractionRequiredException catch (error, stackTrace) {
+    throw ended(error, stackTrace);
+  } on Object catch (error, stackTrace) {
+    throw NatsConnectionException(
+      "The sign in could not be renewed",
+      cause: error,
+      causeStackTrace: stackTrace,
+    );
+  }
+  return token ?? (throw ended());
 }
 
 NatsClientException _translate(Object error, StackTrace stackTrace) {

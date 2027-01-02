@@ -6,7 +6,7 @@ import "package:typewriter_testkit/testing.dart";
 
 final _settings = NatsConnectionSettings(
   url: "nats://fixture:4222",
-  token: "fixture-token",
+  accessToken: () async => "fixture-token",
   user: const UserInfo(sub: "fixture-user"),
   sentinel: skir.GetSentinelCredentialsResponse_Success(
     jwt: "fixture-jwt",
@@ -95,7 +95,6 @@ void main() {
 
   test("settings do not print authentication credentials", () {
     final printed = _settings.toString();
-    expect(printed, isNot(contains("fixture-token")));
     expect(printed, isNot(contains("fixture-jwt")));
     expect(printed, isNot(contains("fixture-seed")));
   });

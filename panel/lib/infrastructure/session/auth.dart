@@ -62,17 +62,6 @@ abstract class DiscordInfo with _$DiscordInfo {
   }) = _DiscordInfo;
 }
 
-/// The bearer token and its provider supplied expiry, when known.
-///
-/// Transport adapters consume this value at the authentication boundary. The
-/// identity provider manager, owned by [Auth], refreshes credentials before they
-/// expire; a missing expiry means the provider supplied no lifetime.
-@freezed
-abstract class AccessToken with _$AccessToken {
-  const factory AccessToken({required String token, DateTime? expiresAt}) =
-      _AccessToken;
-}
-
 /// Where the OIDC client persists tokens and flow state.
 ///
 /// Production uses the platform store. End to end scenarios replace it with an
@@ -134,6 +123,13 @@ class Auth extends _$Auth {
         ? Uri.parse(config.frontChannelLogoutUri)
         : null;
 
+    final store = ref.watch(oidcStoreProvider);
+    late final OidcUserManager manager;
+    final renewal = SignInRenewal(
+      store: store,
+      currentUser: () => manager.currentUser,
+    );
+
     final settings = OidcUserManagerSettings(
       redirectUri: redirectUri,
       postLogoutRedirectUri: postLogoutRedirectUri,
@@ -142,26 +138,33 @@ class Auth extends _$Auth {
       initMode: OidcInitMode.blockingValidate,
       supportOfflineAuth: false,
       refreshBefore: (token) => const Duration(seconds: 30),
+      // Without these keys a start with nobody to ask drops the saved sign in,
+      // so they last as long as it can be renewed.
+      jwksCacheMaxAge: const Duration(days: 30),
+      shouldRemoveInvalidToken: renewal.removesSaved,
+      hooks: renewal.hooks,
     );
 
     final discoveryDocumentUri = config.discoveryDocumentUri.isNotEmpty
         ? Uri.parse(config.discoveryDocumentUri)
         : OidcUtils.getOpenIdConfigWellKnownUri(Uri.parse(config.issuer));
 
-    final manager = OidcUserManager.lazy(
+    manager = OidcUserManager.lazy(
       discoveryDocumentUri: discoveryDocumentUri,
       clientCredentials: OidcClientAuthentication.none(
         clientId: config.clientId,
       ),
-      store: ref.watch(oidcStoreProvider),
+      store: store,
       settings: settings,
     );
+    // One that lives on would renew, and save, a sign in that ended.
+    ref.onDispose(() => unawaited(manager.dispose()));
 
     // Reading keeps a reload of the telemetry from ending the session.
     final telemetry = await ref.read(panelTelemetryProvider.future);
     await telemetry.traceAttempt(
       name: "restore session",
-      operation: (_) => manager.init(),
+      operation: (_) => renewal.start(manager),
     );
 
     return manager;
@@ -201,6 +204,14 @@ class Auth extends _$Auth {
     ref.invalidateSelf();
     return user != null;
   }
+
+  /// The access token to act with right now, or null when nobody is signed in.
+  ///
+  /// Ask for it each time instead of keeping it, since it ends long before the
+  /// session does. One that is about to end is renewed first. Fails with an
+  /// [OidcInteractionRequiredException] when only signing in again helps, and
+  /// with another error when the identity provider could not renew it now.
+  Future<String?> accessToken() async => (await future)?.getAccessToken();
 
   /// Forgets a session that is no longer accepted and starts a new sign in.
   ///
@@ -263,43 +274,26 @@ class Auth extends _$Auth {
   }
 }
 
-/// The signed in user and the token they act with, read from the identity
-/// provider in one step.
+/// The signed in user, read from the identity provider.
 ///
-/// Every session consumer derives from this one value, so a consumer that saw
-/// the user also sees the token: the identity and the transport credentials
-/// can never disagree about whether sign in has completed.
+/// Every session consumer derives from this one value, so they never disagree
+/// about whether sign in has completed. The token is not part of it: it is
+/// renewed while the session goes on, see [Auth.accessToken].
 @freezed
 abstract class AuthSession with _$AuthSession {
-  const factory AuthSession({
-    required AccessToken token,
-    required UserInfo user,
-  }) = _AuthSession;
+  const factory AuthSession({required UserInfo user}) = _AuthSession;
 }
 
 /// The current identity provider session, or null when nobody is signed in.
 ///
 /// Initialization failure remains an async provider failure. A missing manager,
-/// user or access token produces null. Expiry is derived from the provider
-/// token timestamps and is absent when the provider supplies no lifetime.
+/// user or access token produces null.
 @Riverpod(keepAlive: true, retry: noAutomaticRetry)
 Future<AuthSession?> authSession(Ref ref) async {
   final manager = await ref.watch(authProvider.future);
   final user = manager?.currentUser;
-  final token = user?.token.accessToken;
-  if (user == null || token == null) {
-    return null;
-  }
-  final expiresIn = user.token.expiresIn;
-  return AuthSession(
-    token: AccessToken(
-      token: token,
-      expiresAt: expiresIn == null
-          ? null
-          : user.token.creationTime.add(expiresIn),
-    ),
-    user: _userInfo(user),
-  );
+  if (user == null || user.token.accessToken == null) return null;
+  return AuthSession(user: _userInfo(user));
 }
 
 /// Reports whether the identity provider has a current session.

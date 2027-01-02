@@ -2,7 +2,16 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+const _seed = "SUAKYRHVIOREXV7EUZTBHUHL7NUMHPMAS7QMDU3GTIUWEI5LDNOXD43IZY";
+
+Future<String?> _nobody() async => null;
+
+Future<String?> _refused() async =>
+    throw const OidcInteractionRequiredException(message: "sign in again");
+
 const _configuration = NatsClientConfiguration(
+  username: "Fixture",
+  accessToken: _nobody,
   url: "nats://fixture:4222",
   seed: "fixture-seed",
   requestInboxPrefix: "_INBOX.fixture.session",
@@ -12,6 +21,83 @@ const _configuration = NatsClientConfiguration(
 );
 
 void main() {
+  group("signing in at the server", () {
+    Future<NatsConnectCredentials> signIn(NatsAuthentication authentication) =>
+        authentication.authenticate(
+          NatsAuthContext(
+            serverInfo: const {},
+            nonce: null,
+            deadline: DateTime.utc(2100),
+            cancelled: Completer<void>().future,
+          ),
+        );
+
+    NatsAuthentication withToken(Future<String?> Function() accessToken) =>
+        signInAuthentication(
+          NatsClientConfiguration(
+            url: "nats://fixture:4222",
+            seed: _seed,
+            jwt: "sentinel",
+            username: "Ada",
+            connectNkey: "qualifier",
+            accessToken: accessToken,
+            requestInboxPrefix: "_INBOX.fixture.session",
+            actorId: "fixture-user",
+            organizationId: null,
+            connectionSession: "0123456789abcdef0123456789abcdef",
+          ),
+        );
+
+    test("carries the token of that moment at every attempt", () async {
+      var token = "first";
+      final authentication = withToken(() async => token);
+      expect((await signIn(authentication)).toConnectFields(), {
+        "user": "Ada",
+        "pass": "first",
+        "jwt": "sentinel",
+        "nkey": "qualifier",
+      });
+
+      token = "renewed";
+      expect((await signIn(authentication)).password, "renewed");
+    });
+
+    for (final (name, accessToken) in [
+      ("the identity provider refuses to renew", _refused),
+      ("nobody is signed in anymore", _nobody),
+    ]) {
+      test("ends when $name", () async {
+        await expectLater(
+          signIn(withToken(accessToken)),
+          throwsA(
+            isA<NatsAuthenticationException>().having(
+              (error) => error.reason,
+              "reason",
+              NatsAuthenticationFailure.userExpired,
+            ),
+          ),
+        );
+      });
+    }
+
+    test("is tried again when the identity provider does not answer", () async {
+      const cause = OidcException(
+        "no answer",
+        kind: OidcTokenRefreshFailureKind.transient,
+      );
+      await expectLater(
+        signIn(withToken(() async => throw cause)),
+        throwsA(
+          isA<NatsConnectionException>().having(
+            (error) => error.cause,
+            "cause",
+            same(cause),
+          ),
+        ),
+      );
+    });
+  });
+
   test(
     "initial failure retains cause and stack without exposing its text",
     () async {

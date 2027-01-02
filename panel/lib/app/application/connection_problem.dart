@@ -127,7 +127,10 @@ abstract class ConnectionProblem with _$ConnectionProblem {
     return ConnectionProblem(
       cause: switch (failure?.kind) {
         null => .connectionClosed,
-        .unavailable => .serverUnavailable,
+        .unavailable => switch (failure?.cause) {
+          NatsConnectionException(cause: OidcException()) => .signInUnavailable,
+          _ => .serverUnavailable,
+        },
         .timeout => .serverTimeout,
         .noResponders => .nothingAnswers,
         .closed => .connectionLost,

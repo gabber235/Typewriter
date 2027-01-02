@@ -9,7 +9,7 @@ part "nats_connection.freezed.dart";
 abstract class NatsConnectionSettings with _$NatsConnectionSettings {
   const factory NatsConnectionSettings({
     required String url,
-    required String token,
+    required Future<String?> Function() accessToken,
     required UserInfo user,
     required skir.GetSentinelCredentialsResponse_Success sentinel,
     required skir.RecordId? organization,
@@ -27,7 +27,7 @@ abstract class NatsConnectionSettings with _$NatsConnectionSettings {
       seed: sentinel.seed,
       jwt: sentinel.jwt,
       username: user.username ?? user.name ?? user.sub,
-      password: token,
+      accessToken: accessToken,
       actorId: user.sub,
       organizationId: organization?.id,
       connectionSession: session,
