@@ -10,6 +10,7 @@ Future<String?> _refused() async =>
     throw const OidcInteractionRequiredException(message: "sign in again");
 
 const _configuration = NatsClientConfiguration(
+  username: "Fixture",
   accessToken: _nobody,
   url: "nats://fixture:4222",
   seed: "fixture-seed",

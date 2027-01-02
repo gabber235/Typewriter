@@ -123,6 +123,13 @@ class Auth extends _$Auth {
         ? Uri.parse(config.frontChannelLogoutUri)
         : null;
 
+    final store = ref.watch(oidcStoreProvider);
+    late final OidcUserManager manager;
+    final renewal = SignInRenewal(
+      store: store,
+      currentUser: () => manager.currentUser,
+    );
+
     final settings = OidcUserManagerSettings(
       redirectUri: redirectUri,
       postLogoutRedirectUri: postLogoutRedirectUri,
@@ -131,26 +138,30 @@ class Auth extends _$Auth {
       initMode: OidcInitMode.blockingValidate,
       supportOfflineAuth: false,
       refreshBefore: (token) => const Duration(seconds: 30),
+      shouldRemoveInvalidToken: renewal.removesSaved,
+      hooks: renewal.hooks,
     );
 
     final discoveryDocumentUri = config.discoveryDocumentUri.isNotEmpty
         ? Uri.parse(config.discoveryDocumentUri)
         : OidcUtils.getOpenIdConfigWellKnownUri(Uri.parse(config.issuer));
 
-    final manager = OidcUserManager.lazy(
+    manager = OidcUserManager.lazy(
       discoveryDocumentUri: discoveryDocumentUri,
       clientCredentials: OidcClientAuthentication.none(
         clientId: config.clientId,
       ),
-      store: ref.watch(oidcStoreProvider),
+      store: store,
       settings: settings,
     );
+    // One that lives on would renew, and save, a sign in that ended.
+    ref.onDispose(() => unawaited(manager.dispose()));
 
     // Reading keeps a reload of the telemetry from ending the session.
     final telemetry = await ref.read(panelTelemetryProvider.future);
     await telemetry.traceAttempt(
       name: "restore session",
-      operation: (_) => manager.init(),
+      operation: (_) => renewal.start(manager),
     );
 
     return manager;

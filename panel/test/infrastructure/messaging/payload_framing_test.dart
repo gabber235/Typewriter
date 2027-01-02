@@ -364,6 +364,7 @@ void main() {
       configuration: const NatsClientConfiguration(
         url: "nats://127.0.0.1:4222",
         seed: _seed,
+        username: "Unit",
         accessToken: _nobody,
         requestInboxPrefix: "_INBOX.unit",
         actorId: "unit-user",

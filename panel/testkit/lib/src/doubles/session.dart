@@ -186,7 +186,10 @@ final class _SignedOutManager extends OidcUserManager {
   Future<String?> getAccessToken({
     Duration minValidity = const Duration(seconds: 30),
     bool forceRefresh = false,
-  }) async => session.renewedToken ?? currentUser?.token.accessToken;
+  }) async => switch (currentUser) {
+    null => null,
+    final user => session.renewedToken ?? user.token.accessToken,
+  };
 
   @override
   Future<void> forgetUser() async {}

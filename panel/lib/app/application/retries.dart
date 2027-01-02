@@ -86,7 +86,7 @@ extension StartupStepSource on StartupStep {
   ProviderListenable<AsyncValue<Object?>> get value => switch (this) {
     .tracing => panelTelemetryProvider,
     .credentials => sentinelCredentialsProvider,
-    // The session carries the user and the token together, so nothing below the
+    // The session has a user only together with a token, so nothing below the
     // start sees one without the other.
     .session => authSessionProvider,
   };

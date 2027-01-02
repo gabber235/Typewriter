@@ -84,9 +84,9 @@ final class NatsClientConfiguration {
     required this.actorId,
     required this.organizationId,
     required this.connectionSession,
-    this.jwt,
-    this.username,
+    required this.username,
     required this.accessToken,
+    this.jwt,
     this.connectNkey,
   });
 
@@ -99,8 +99,8 @@ final class NatsClientConfiguration {
   /// Optional JWT paired with [seed].
   final String? jwt;
 
-  /// Optional username presented during connection authentication.
-  final String? username;
+  /// Username presented during connection authentication.
+  final String username;
 
   /// The access token of the actor, asked for at every attempt to connect
   /// because it ends while the connection goes on. Null when nobody is signed

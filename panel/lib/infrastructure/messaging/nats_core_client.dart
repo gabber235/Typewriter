@@ -755,7 +755,7 @@ NatsAuthentication signInAuthentication(NatsClientConfiguration configuration) {
     final token = await _currentToken(configuration);
     final signed = await sentinel.authenticate(context);
     return NatsConnectCredentials(
-      username: configuration.username ?? configuration.actorId,
+      username: configuration.username,
       password: token,
       jwt: signed.jwt,
       nkey: signed.nkey,

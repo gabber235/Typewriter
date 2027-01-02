@@ -49,6 +49,21 @@ void main() {
     });
   }
 
+  test("a sign in nobody could renew is not a server out of reach", () {
+    const failure = NatsClientException(
+      kind: NatsFailureKind.unavailable,
+      message: "",
+      cause: NatsConnectionException(
+        "",
+        cause: OidcException("", kind: OidcTokenRefreshFailureKind.transient),
+      ),
+    );
+    expect(
+      ConnectionProblem.ofConnection(failure).cause,
+      ConnectionCause.signInUnavailable,
+    );
+  });
+
   for (final (name, step, error, cause)
       in <(String, StartupStep, Object, ConnectionCause)>[
         (
