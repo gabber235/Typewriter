@@ -12,7 +12,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Player and X-ray",
   type: XRayCard,
-  path: "Around every page/Sidebar",
+  path: "Around every page/App bar and sidebar",
 )
 Widget xrayCardUseCase(BuildContext context) => Story(
   presses: context.knobs.startsOpen(
