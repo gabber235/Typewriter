@@ -11,6 +11,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.KeyValueWatch
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.kv.NatsKeyValueBuckets
+import com.typewritermc.services.libs.communicator.testing.BrokerClients
 import com.typewritermc.services.libs.communicator.testing.NatsTestServer
 import com.typewritermc.services.libs.communicator.testing.brokerLimits
 import com.typewritermc.services.libs.communicator.testing.onBroker
@@ -27,11 +28,12 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -47,14 +49,12 @@ import kotlin.time.TimeSource
  * however the asking ends, the server holds as many subscriptions for it as before.
  */
 val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    val broker = testFixture { NatsTestServer.startWithJetStream() }
-
     test("key value requests that open their bucket each time share one reply subscription") {
-        onBroker(broker().url) {
+        onOwnBroker { server ->
             val connection = connection()
             val buckets = NatsKeyValueBuckets(connection)
             buckets.declare("answered")
-            val before = broker().subscriptionsAfter(connection)
+            val before = server.subscriptionsAfter(connection)
 
             coroutineScope {
                 repeat(REQUESTS) { number ->
@@ -65,17 +65,17 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
                 }
             }
 
-            broker().settlesAt(before + 1)
+            server.settlesAt(before + 1)
         }
     }
 
     test("key value requests that fail leave no subscription behind") {
-        onBroker(broker().url) {
+        onOwnBroker { server ->
             val connection = connection()
             val buckets = NatsKeyValueBuckets(connection)
             buckets.declare("failed")
             buckets.bucket("failed").create("key", byteArrayOf(1), 5.minutes)
-            val before = broker().subscriptionsAfter(connection)
+            val before = server.subscriptionsAfter(connection)
 
             repeat(REQUESTS) {
                 buckets.open("nobody-made-this") shouldBe KeyValueOpen.Missing
@@ -83,16 +83,16 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
                 buckets.bucket("failed").get("absent") shouldBe KeyValueRead.Absent
             }
 
-            broker().settlesAt(before)
+            server.settlesAt(before)
         }
     }
 
     test("key value requests their caller gives up on leave no subscription behind") {
-        onBroker(broker().url) {
+        onOwnBroker { server ->
             val connection = connection()
             val buckets = NatsKeyValueBuckets(connection)
             buckets.declare("abandoned")
-            val before = broker().subscriptionsAfter(connection)
+            val before = server.subscriptionsAfter(connection)
 
             repeat(REQUESTS) { number ->
                 // Each waits a little longer, so the callers stop at every step of a request.
@@ -103,53 +103,71 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
             }
 
             buckets.bucket("abandoned").get("absent") shouldBe KeyValueRead.Absent
-            broker().settlesAt(before + 1)
+            server.settlesAt(before + 1)
+        }
+    }
+
+    test("key value requests given up on all at once leave no subscription behind") {
+        onOwnBroker { server ->
+            val connection = connection()
+            val buckets = NatsKeyValueBuckets(connection)
+            buckets.declare("crowded")
+            val bucket = buckets.bucket("crowded")
+            bucket.get("absent") shouldBe KeyValueRead.Absent
+            val before = server.subscriptionsAfter(connection)
+
+            repeat(CROWDS) { crowd ->
+                val writes =
+                    List(CROWD) { number -> launch(Dispatchers.Default) { bucket.update("key.$number", byteArrayOf(1), 5.minutes, 0) } }
+                delay((crowd * 200).microseconds)
+                writes.forEach { it.cancel() }
+                writes.joinAll()
+            }
+
+            server.settlesAt(before)
         }
     }
 
     test("a watch that stopped leaves no subscription behind") {
-        onBroker(broker().url) {
+        onOwnBroker { server ->
             val connection = connection()
             val buckets = NatsKeyValueBuckets(connection)
             buckets.declare("watched")
-            val before = broker().subscriptionsAfter(connection)
+            val before = server.subscriptionsAfter(connection)
 
             repeat(WATCHES) {
                 val watch = buckets.bucket("watched").watch(">").shouldBeInstanceOf<KeyValueWatch.Watching>()
                 watch.changes.first() shouldBe KeyValueChange.Caught
             }
 
-            broker().settlesAt(before)
+            server.settlesAt(before)
         }
     }
 
-    test("requests leave no subscription behind when they are answered, refused, timed out or cancelled") {
-        onBroker(broker().url) {
+    test("requests leave no subscription behind when they are answered, refused or timed out") {
+        onOwnBroker { server ->
             val client = transport()
             val silent = transport().subscribe(AddressPattern.of("silent")).requireSubscription()
             val answering = transport().answer("answered", this)
-            val before = broker().subscriptions()
+            val before = server.subscriptions()
 
             repeat(REQUESTS) {
                 client.request(OutboundMessage(MessageAddress.of("answered"), byteArrayOf()), 5.seconds).success()
                 client.failureOf("nobody", 5.seconds).shouldBeInstanceOf<TransportError.NoResponders>()
                 client.failureOf("silent", 5.milliseconds).shouldBeInstanceOf<TransportError.Timeout>()
-                val cancelled = launch(start = CoroutineStart.UNDISPATCHED) { client.failureOf("silent", 1.minutes) }
-                delay((it * 100).microseconds)
-                cancelled.cancelAndJoin()
             }
 
-            broker().settlesAt(before)
+            server.settlesAt(before)
             answering.close()
             silent.close()
         }
     }
 
     test("a request cancelled at any step leaves no subscription behind") {
-        onBroker(broker().url) {
+        onOwnBroker { server ->
             val client = transport()
             val silent = transport().subscribe(AddressPattern.of("unanswered")).requireSubscription()
-            val before = broker().subscriptions()
+            val before = server.subscriptions()
 
             repeat(CANCELLATIONS) {
                 val cancelled = launch { client.request(OutboundMessage(MessageAddress.of("unanswered"), byteArrayOf()), 1.minutes) }
@@ -159,7 +177,7 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
                 cancelled.cancelAndJoin()
             }
 
-            broker().settlesAt(before)
+            server.settlesAt(before)
             silent.close()
         }
     }
@@ -197,7 +215,13 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
 
 private const val REQUESTS = 40
 private const val CANCELLATIONS = 1_000
+private const val CROWDS = 20
+private const val CROWD = 200
 private const val WATCHES = 10
+
+/** Runs [block] on a server of its own, so the server counts no client of another test that is still leaving. */
+private suspend fun onOwnBroker(block: suspend BrokerClients.(NatsTestServer) -> Unit) =
+    NatsTestServer.startWithJetStream().use { server -> onBroker(server.url) { block(server) } }
 
 private suspend fun KeyValueBuckets.declare(name: String) {
     ensure(KeyValueBucketDeclaration(name, markerTtl = 1.seconds)).shouldBeInstanceOf<KeyValueOpen.Opened>()
