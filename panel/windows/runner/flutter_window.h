@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "window_bar.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -28,6 +29,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // The title bar, which the Flutter view draws.
+  std::unique_ptr<WindowBar> window_bar_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

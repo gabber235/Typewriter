@@ -14,6 +14,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  window_bar_ = std::make_unique<WindowBar>(GetHandle());
+  window_bar_->ReplaceCaption();
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -26,6 +28,8 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  window_bar_->Attach(flutter_controller_->view()->GetNativeWindow(),
+                      flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_bar_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -56,6 +61,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
                                                       lparam);
+    if (result) {
+      return *result;
+    }
+  }
+
+  if (window_bar_) {
+    std::optional<LRESULT> result =
+        window_bar_->HandleMessage(message, wparam, lparam);
     if (result) {
       return *result;
     }

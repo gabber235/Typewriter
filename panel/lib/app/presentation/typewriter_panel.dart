@@ -30,14 +30,16 @@ class TypewriterPanel extends HookConsumerWidget {
             child: PanelEffects(
               child: AppOverlay(
                 child: Scaffold(
-                  body: AppRequiredWidgets(
-                    child: Responsive(
-                      child: NoticeBoard(
-                        child: OffersSupportDetails(
-                          child: RequiredNatsConnection(
-                            child: FileDragsRegion(
-                              child: FirstLight(
-                                child: child ?? const SizedBox.shrink(),
+                  body: WindowFrame(
+                    child: AppRequiredWidgets(
+                      child: Responsive(
+                        child: NoticeBoard(
+                          child: OffersSupportDetails(
+                            child: RequiredNatsConnection(
+                              child: FileDragsRegion(
+                                child: FirstLight(
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
                               ),
                             ),
                           ),
@@ -61,35 +63,33 @@ class TypewriterPanel extends HookConsumerWidget {
 
     return RepaintBoundary(
       key: screenshotKey,
-      child: WindowBarRegion(
-        child: WorkSessionUnloadBoundary(
-          child: EagerInitialization(
-            child: RouteAccessBinding(
-              access: router.access,
-              builder: (_) => MaterialApp.router(
-                title: "Typewriter",
-                debugShowCheckedModeBanner: false,
-                theme: buildTheme(Brightness.light),
-                darkTheme: buildTheme(Brightness.dark),
-                themeMode: themeMode,
-                routerConfig: router.config(
-                  navigatorObservers: () => [
-                    InvalidatorNavigatorObserver(() async {
-                      // We don't want to invalidate during the build phase, so we wait
-                      await WidgetsBinding.instance.endOfFrame;
-                      if (!context.mounted) return;
-                      ref
-                        ..invalidate(routeParamProvider)
-                        ..invalidate(currentRouteProvider);
-                    }),
-                    LoggerNavigatorObserver(),
-                    RouteSettlingObserver(ref.read(routeSettlingProvider)),
-                  ],
-                ),
-                shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
-                scrollBehavior: GlobalCustomScrollBehavior(),
-                builder: shell,
+      child: WorkSessionUnloadBoundary(
+        child: EagerInitialization(
+          child: RouteAccessBinding(
+            access: router.access,
+            builder: (_) => MaterialApp.router(
+              title: "Typewriter",
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(Brightness.light),
+              darkTheme: buildTheme(Brightness.dark),
+              themeMode: themeMode,
+              routerConfig: router.config(
+                navigatorObservers: () => [
+                  InvalidatorNavigatorObserver(() async {
+                    // We don't want to invalidate during the build phase, so we wait
+                    await WidgetsBinding.instance.endOfFrame;
+                    if (!context.mounted) return;
+                    ref
+                      ..invalidate(routeParamProvider)
+                      ..invalidate(currentRouteProvider);
+                  }),
+                  LoggerNavigatorObserver(),
+                  RouteSettlingObserver(ref.read(routeSettlingProvider)),
+                ],
               ),
+              shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
+              scrollBehavior: GlobalCustomScrollBehavior(),
+              builder: shell,
             ),
           ),
         ),

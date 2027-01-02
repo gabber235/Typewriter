@@ -114,7 +114,9 @@ class _StartupShell extends HookConsumerWidget {
       themeMode: ref.watch(appearanceProvider),
       builder: (context, _) => Responsive(
         child: Overlay.wrap(
-          child: Scaffold(body: SizedBox.expand(child: child)),
+          child: Scaffold(
+            body: WindowFrame(child: SizedBox.expand(child: child)),
+          ),
         ),
       ),
     );
