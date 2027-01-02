@@ -174,6 +174,10 @@ class NoticeBoard extends HookConsumerWidget {
     final board = useMemoized(GlobalKey.new);
     final bars = useMemoized(() => <BuildContext>{});
     final barsEnd = useState<double?>(null);
+    // A page without an app bar can still have the title bar of the window.
+    final windowBar = ref.watch(
+      windowBarProvider.select((it) => it == null ? null : WindowBar.height),
+    );
     final pinned = useState<({Notice notice, Rect at})?>(null);
     // The notices that have a place, at their thing or in the corner.
     final placed = useState(<Notice>[]);
@@ -268,7 +272,7 @@ class NoticeBoard extends HookConsumerWidget {
         Positioned.fill(
           child: _Corner(
             notices: cornered,
-            below: barsEnd.value,
+            below: barsEnd.value ?? windowBar,
             onDismiss: teller.dismiss,
             onUndo: undo,
           ),

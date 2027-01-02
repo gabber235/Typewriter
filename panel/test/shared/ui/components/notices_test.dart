@@ -67,6 +67,29 @@ void main() {
     );
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets("the corner leaves the buttons of the window free", (
+    tester,
+  ) async {
+    late BuildContext here;
+    final panel = await tester.pumpPanel(
+      [windowBar(const WindowControls(right: WindowButton.values))],
+      at: PanelLocation.component(
+        Builder(
+          builder: (context) {
+            here = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    Teller.of(here).problem("The player left");
+    await panel.settle();
+    expect(
+      tester.getTopLeft(find.text("The player left")).dy,
+      greaterThan(WindowBar.height),
+    );
+  });
+
   testWidgets("telling the same again shows it once, and the oldest makes "
       "room for a fourth", (tester) async {
     await open(tester);

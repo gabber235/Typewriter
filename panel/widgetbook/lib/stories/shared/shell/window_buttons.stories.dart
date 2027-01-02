@@ -24,21 +24,27 @@ const _systems = {
 @widgetbook.UseCase(
   name: "Buttons of the window",
   type: WindowButtons,
-  path: "Around every page/App bar",
+  path: "Around every page/App bar and sidebar",
 )
 Widget windowButtonsUseCase(BuildContext context) {
-  final system = context.knobs.object.dropdown(
-    label: "System",
-    options: _systems.keys.toList(),
-  );
-  final maximized = context.knobs.boolean(label: "Maximized");
-  final active = context.knobs.boolean(
-    label: "Active window",
-    initialValue: true,
-  );
+  final controls =
+      _systems[context.knobs.object.dropdown(
+        label: "System",
+        options: _systems.keys.toList(),
+      )]!;
+  final buttons = [...controls.left, ...controls.right];
   return Story([
     signedIn(ada, organization: acme),
     showcaseRealm(),
-    windowBar(_systems[system]!.copyWith(maximized: maximized, active: active)),
+    windowBar(
+      controls.copyWith(
+        maximized:
+            buttons.contains(WindowButton.maximize) &&
+            context.knobs.boolean(label: "Maximized"),
+        active:
+            buttons.isEmpty ||
+            context.knobs.boolean(label: "Active window", initialValue: true),
+      ),
+    ),
   ]);
 }

@@ -68,6 +68,44 @@ void main() {
     expect(panel.shows("Startup ready"), isTrue);
   });
 
+  testWidgets("the window has its buttons while the panel starts", (
+    tester,
+  ) async {
+    final start = tester.binding.clock.now();
+    final panel = await tester.pumpPanel(
+      [
+        signedIn(ada),
+        slowStartup(const Duration(milliseconds: 500)),
+        windowBar(const WindowControls(right: WindowButton.values)),
+      ],
+      at: _ready,
+      settle: false,
+    );
+
+    for (final elapsed in [0, 300]) {
+      await tester.pumpTo(start, elapsed);
+      expect(panel.shows("Startup ready"), isFalse);
+      for (final name in ["Minimize", "Maximize", "Close"]) {
+        expect(
+          find.bySemanticsLabel(name),
+          findsOneWidget,
+          reason: "$name at $elapsed ms",
+        );
+      }
+    }
+    await tester.tap(
+      find.bySemanticsLabel("Maximize"),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel("Restore"), findsOneWidget);
+
+    await tester.pumpTo(start, 510);
+    await panel.settle();
+    expect(panel.shows("Startup ready"), isTrue);
+    expect(find.bySemanticsLabel("Close"), findsOneWidget);
+  });
+
   testWidgets("a browser that hands over the keyboard while the loading screen "
       "leaves reaches the panel", (tester) async {
     final start = tester.binding.clock.now();

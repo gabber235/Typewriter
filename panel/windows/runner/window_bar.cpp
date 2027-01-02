@@ -37,6 +37,14 @@ POINT PointOf(LPARAM lparam) {
   return {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
 }
 
+// Whether the mouse message of now stands for a finger or a pen. Windows marks
+// those, and Flutter leaves them out as it hears of the touch itself.
+bool IsTouchOrPen() {
+  constexpr LPARAM kMark = 0xFF515700;
+  constexpr LPARAM kMask = 0xFFFFFF00;
+  return (GetMessageExtraInfo() & kMask) == kMark;
+}
+
 // Leaves a line free at an edge with a taskbar that hides itself, which the
 // pointer could not call back otherwise.
 void LeaveHiddenTaskbar(HWND window, RECT& area) {
@@ -179,6 +187,8 @@ std::optional<LRESULT> WindowBar::HandleMessage(UINT message, WPARAM wparam,
       return 0;
     case WM_NCLBUTTONUP:
       if (wparam != HTMAXBUTTON) return std::nullopt;
+      // The frame has the whole touch, so nothing of it reaches Flutter.
+      if (IsTouchOrPen()) ToggleMaximized();
       return 0;
   }
   return std::nullopt;

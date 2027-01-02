@@ -1,5 +1,18 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// What a window without a title bar of its own needs around [child]: room at
+/// the top to move it by, and its buttons. Every screen goes inside one, those
+/// of the startup too.
+class WindowFrame extends StatelessWidget {
+  const WindowFrame({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      WindowBarRegion(child: WindowButtons(child: child));
+}
+
 /// Draws the buttons of the window over the top of [child], in a system that
 /// leaves them to the panel.
 ///
