@@ -39,14 +39,16 @@ abstract class ComponentDriver {
     await tester.pump();
     // What the last frame asked a service is answered after it, which can move
     // the panel once more.
-    do {
+    for (var round = 0; round < 50; round++) {
       await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate,
         const Duration(seconds: 5),
       );
       await tester.pump(Duration.zero);
-    } while (tester.binding.hasScheduledFrame);
+      if (!tester.binding.hasScheduledFrame) return;
+    }
+    fail("The panel moves again after every answer it gets");
   }
 
   /// Taps [target] and lets the panel react.

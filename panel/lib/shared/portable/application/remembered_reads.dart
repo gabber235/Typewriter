@@ -29,7 +29,7 @@ final class RememberedReads<S> {
   }
 
   S _now;
-  final _notes = <Object, _Note<Object?>>{};
+  final _notes = <Object, _Note>{};
 
   /// The source that what was read holds for.
   S get now => _now;
@@ -38,7 +38,6 @@ final class RememberedReads<S> {
   /// from [now] each time it is asked.
   T note<T>(Object key, T Function() read) {
     if (_together) return read();
-    if (_notes[key] case final _Note<T> known) return known.answer;
     try {
       final answer = read();
       _notes[key] = _Note(read, answer);
@@ -75,15 +74,13 @@ final class RememberedReads<S> {
 /// what comes of it.
 T readAsOne<T>(T Function() read) => RememberedReads._asOne(read);
 
-final class _Note<T> {
-  _Note(this._read, T answer) : _answer = answer, _failed = false;
+final class _Note {
+  _Note(this._read, this._answer) : _failed = false;
   _Note.failed(this._read) : _answer = null, _failed = true;
 
-  final T Function() _read;
-  T? _answer;
+  final Object? Function() _read;
+  Object? _answer;
   final bool _failed;
-
-  T get answer => _failed ? _read() : _answer as T;
 
   /// The answer now when it is the same as before, or null when it is not.
   /// What could not be answered has to be tried again by the reader.
@@ -98,7 +95,7 @@ final class _Note<T> {
   }
 
   // ignore: use_setters_to_change_properties, it is done to all notes at once.
-  void renew(Object? answer) => _answer = answer as T;
+  void renew(Object? answer) => _answer = answer;
 }
 
 bool _same(Object? left, Object? right) =>

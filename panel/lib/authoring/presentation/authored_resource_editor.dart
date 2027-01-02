@@ -235,6 +235,25 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       },
       [host],
     );
+    final prepareValue = commands?.prepareValue;
+    // A part that shows a slot is built again when another function fills it.
+    final slotBuilders = useMemoized(
+      () => <String, PortableSlotBuilder>{
+        linkInputsSlot: (scope) => LinkInputsEditor(
+          scope: scope,
+          document: _readThrough(scope),
+          edit: edit,
+          prepareValue: prepareValue,
+        ),
+        overrideTargetSlot: (scope) => OverrideTargetEditor(
+          scope: scope,
+          document: _readThrough(scope),
+          edit: edit,
+          prepareValue: prepareValue,
+        ),
+      },
+      [edit, prepareValue, if (edit == null) document],
+    );
     void shown(skir.ResourceId resource) => asking?.show(host!, resource);
     host?.update(
       source: observation,
@@ -243,7 +262,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       capabilities: capabilities,
       available: enabled,
       readOnly: readOnly || edit == null,
-      prepareValue: commands?.prepareValue,
+      prepareValue: prepareValue,
       readCollection: scope == null ? null : readCollection,
       formulas: formulas,
       offerTypes: scope == null ? null : offerTypes,
@@ -262,6 +281,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       SelectedEditorPresentation() => _renderSelected(
         host!,
         capabilities,
+        slotBuilders: slotBuilders,
         authoringScope: scope,
         hostContext:
             engines?.hostContext(activeResource: routedResource) ??
@@ -319,6 +339,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   Widget _renderSelected(
     AuthoredPresentationHost host,
     PortablePresentationCapabilities capabilities, {
+    required Map<String, PortableSlotBuilder> slotBuilders,
     required AuthoringScope? authoringScope,
     required HostContext hostContext,
     required String? searchHistoryNamespace,
@@ -355,20 +376,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             material: document.material,
             initialPresentationIds: document.activePresentations,
             slots: document.slots,
-            slotBuilders: {
-              linkInputsSlot: (scope) => LinkInputsEditor(
-                scope: scope,
-                document: _readThrough(scope),
-                edit: edit,
-                prepareValue: commands?.prepareValue,
-              ),
-              overrideTargetSlot: (scope) => OverrideTargetEditor(
-                scope: scope,
-                document: _readThrough(scope),
-                edit: edit,
-                prepareValue: commands?.prepareValue,
-              ),
-            },
+            slotBuilders: slotBuilders,
             host: host,
           ),
     );

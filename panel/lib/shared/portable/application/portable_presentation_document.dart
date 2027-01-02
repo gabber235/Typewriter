@@ -297,9 +297,9 @@ abstract class PortablePresentationCapabilities
 
   /// Which of these there are, for who shows whether something can be done.
   Object get offers => (
-    (compute != null, watchSearch != null),
+    (watchEvent, emitEvent != null, fillField != null),
+    (invokeCommand != null, compute != null, watchSearch != null),
     (reload != null, openResource != null, resourceAction != null),
-    (emitEvent != null, fillField != null, watchEvent),
     (live != null, prepareValue != null),
   );
 }

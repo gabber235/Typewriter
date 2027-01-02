@@ -21,7 +21,7 @@ void main() {
       () => panel.rename(_other, "gentle_breeze"),
       () => panel.reword(_other),
     ]) {
-      final drawn = await _DrawnAgain.during(tester, edit);
+      final drawn = await _DrawnAgain.during(panel, edit);
       expect(drawn.words(ResourceTree), isEmpty);
       expect(drawn.words(Graph), {"Gentle breeze"});
       expect(drawn.words(AuthoredResourceEditor, outside: Graph), isEmpty);
@@ -32,7 +32,7 @@ void main() {
 
   testWidgets("the inspected element", (tester) async {
     final panel = await _open(tester);
-    final reworded = await _DrawnAgain.during(tester, () => panel.reword(_own));
+    final reworded = await _DrawnAgain.during(panel, () => panel.reword(_own));
     expect(reworded.words(ResourceTree), isEmpty);
     expect(reworded.words(Graph), {
       "Calm sea",
@@ -41,7 +41,7 @@ void main() {
     expect(reworded.fields.toSet(), {"The sea is elsewhere. Too calm."});
 
     final renamed = await _DrawnAgain.during(
-      tester,
+      panel,
       () => panel.rename(_own, "gentle_breeze"),
     );
     expect(renamed.words(ResourceTree), isEmpty);
@@ -129,9 +129,11 @@ final class _DrawnAgain {
   final _built = <({Widget widget, List<Type> around})>[];
 
   static Future<_DrawnAgain> during(
-    WidgetTester tester,
+    PanelDriver panel,
     void Function() happens,
   ) async {
+    final PanelDriver(:tester, :world) = panel;
+    final saves = world.requireRealm.saves.length;
     final drawn = _DrawnAgain();
     final there = tester.allElements.toSet();
     debugOnRebuildDirtyWidget = (element, _) {
@@ -156,6 +158,7 @@ final class _DrawnAgain {
     } finally {
       debugOnRebuildDirtyWidget = null;
     }
+    expect(world.requireRealm.saves, hasLength(saves + 1));
     return drawn;
   }
 

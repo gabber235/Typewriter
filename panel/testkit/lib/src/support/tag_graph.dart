@@ -334,9 +334,11 @@ final class TagGraph {
 
   /// A graph over `tags` from [rootsBinding] following `next` in
   /// [direction] up to [maximumDepth], each node named unless it uses a
-  /// [disclosure] header, its children laid out by [childrenLayout].
+  /// [disclosure] header, its children laid out by [childrenLayout] and, when
+  /// [sectioned], inside a section of their own.
   static skir.PresentationNode node({
     bool disclosure = false,
+    bool sectioned = false,
     int maximumDepth = 8,
     skir.CollectionGraphDirection direction =
         skir.CollectionGraphDirection.forward,
@@ -371,7 +373,17 @@ final class TagGraph {
                       inputExpression(rowBinding, field: "name"),
                     ),
                   ),
-                skir.AxisChild.wrapFixed(childSlot),
+                skir.AxisChild.wrapFixed(
+                  sectioned
+                      ? presentationNode(
+                          "graph.section",
+                          skir.PresentationElement.createSection(
+                            child: childSlot,
+                            border: null,
+                          ),
+                        )
+                      : childSlot,
+                ),
               ],
               layout: skir.AxisChildrenLayout(
                 clipOverflow: false,

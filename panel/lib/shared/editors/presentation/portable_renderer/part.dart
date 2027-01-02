@@ -143,6 +143,14 @@ extension PortablePresentationParts on PortablePresentationScope {
       for (final id in projectedWriters.keys)
         id: _laterWriter(() => reads.now.projectedWriters[id]!),
     },
+    // What fills a slot brings along what nobody reads through this scope.
+    slotBuilders: {
+      for (final MapEntry(key: id, value: fill) in slotBuilders.entries)
+        id: (scope) {
+          reads.note((#slot, id), () => reads.now.slotBuilders[id]);
+          return fill(scope);
+        },
+    },
     openResource: openResource == null
         ? null
         : (resource) => reads.now.openResource!(resource),
