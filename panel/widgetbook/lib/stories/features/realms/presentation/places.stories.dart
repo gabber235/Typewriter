@@ -65,31 +65,15 @@ final _noCanvas = [
 
 const _differentKinds = "A library, a scene and a tag";
 
-/// The places a person keeps at hand above every page. Pinning one asks which
-/// number it gets, and says what happens to the place that stands there. The
-/// board shows all of them as they look.
+/// The places a person keeps at hand above every page, and the board that shows
+/// all of them as they look.
 @widgetbook.UseCase(
   name: "Pinned places",
   type: PlaceBar,
   path: "Library and pages/Page",
 )
 Widget pinnedPlacesUseCase(BuildContext context) {
-  final pins = context.knobs.object.dropdown(
-    label: "Pinned",
-    options: const [
-      "Four",
-      "None",
-      "One",
-      "Nine",
-      "One was deleted",
-      _differentKinds,
-    ],
-    initialOption: "Four",
-  );
-  final doing = context.knobs.object.dropdown(
-    label: "Doing",
-    options: const ["Reading the page", "Pinning it", "Looking at all of them"],
-  );
+  final pins = _amountOf(context, more: const [_differentKinds]);
   final kinds = pins == _differentKinds;
   return Story(
     [
@@ -100,13 +84,7 @@ Widget pinnedPlacesUseCase(BuildContext context) {
         exampleRealm(content: _content),
       _Kept(kinds ? _noCanvas : _pins(pins)),
     ],
-    presses: switch (doing) {
-      "Pinning it" => [Press.on("Pin this place")],
-      "Looking at all of them" => [Press.on("Pinned places")],
-      // What these look like only shows on the board.
-      _ when kinds => [Press.on("Pinned places")],
-      _ => const [],
-    },
+    presses: context.knobs.startsOpen([Press.on("Pinned places")]),
     at: PanelLocation.route(
       const RealmRouteTree().surface(
         showcaseScope,
@@ -117,6 +95,32 @@ Widget pinnedPlacesUseCase(BuildContext context) {
     ),
   );
 }
+
+/// Pinning the page that is open asks which number it gets, and says what
+/// happens to the place that stands there.
+@widgetbook.UseCase(
+  name: "Choosing a number to pin at",
+  type: PlaceSpots,
+  path: "Library and pages/Page",
+)
+Widget placeSpotsUseCase(BuildContext context) => Story(
+  [
+    signedIn(ada, organization: acme),
+    exampleRealm(content: _content),
+    _Kept(_pins(_amountOf(context))),
+  ],
+  presses: [Press.on("Pin this place")],
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(showcaseScope, _content.open(arrivalPage)),
+  ),
+);
+
+String _amountOf(BuildContext context, {List<String> more = const []}) =>
+    context.knobs.object.dropdown(
+      label: "Pinned",
+      options: ["Four", "None", "One", "Nine", "One was deleted", ...more],
+      initialOption: "Four",
+    );
 
 final _lighthouse = book("The drowned lighthouse")
     .copyWith(color: const Color(0xff1565c0));

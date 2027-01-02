@@ -5,6 +5,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story.dart";
 
 const _usernameOnly = PanelUser(
   id: "builder_42",
@@ -37,26 +38,31 @@ Widget organizationSidebarContentUseCase(BuildContext context) {
     options: const ["Nobody", "A few", "Many"],
     initialOption: "A few",
   );
-  final user = context.knobs.object.dropdown(
-    label: "Signed in with",
-    options: const [ada, _usernameOnly, _subjectOnly],
-    labelBuilder: (user) => switch (user) {
-      _usernameOnly => "Only a username",
-      _subjectOnly => "Only an account number",
-      _ => "A name and an email address",
-    },
-  );
+  final user = menu == "Account"
+      ? context.knobs.object.dropdown(
+          label: "Signed in with",
+          options: const [ada, _usernameOnly, _subjectOnly],
+          labelBuilder: (user) => switch (user) {
+            _usernameOnly => "Only a username",
+            _subjectOnly => "Only an account number",
+            _ => "A name and an email address",
+          },
+        )
+      : ada;
   return realmStory(
     context,
     user: user,
     traits: [
       membershipService(
         roles: storyRoles,
-        joinRequests: storyJoinRequests(Generator(1), switch (requests) {
-          "A few" => 3,
-          "Many" => 120,
-          _ => 0,
-        }),
+        joinRequests: storyJoinRequests(
+          Generator(context.knobs.seed()),
+          switch (requests) {
+            "A few" => 3,
+            "Many" => 120,
+            _ => 0,
+          },
+        ),
       ),
     ],
     presses: (_) => switch (menu) {

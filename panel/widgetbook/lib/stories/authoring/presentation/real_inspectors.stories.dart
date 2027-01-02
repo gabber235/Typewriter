@@ -391,6 +391,7 @@ Widget changedBySomeoneElseUseCase(BuildContext context) {
   return _inspecting(
     context,
     options: {changed: named},
+    onItsOwnPage: changed == "The page",
     traits: [bothChange(resource, mine: to(mine), theirs: to(theirs))],
   );
 }
@@ -425,7 +426,10 @@ Widget severalSelectedUseCase(BuildContext context) {
     options: const {},
     several: selected.value,
     presses: [
-      if (selected.key.endsWith("for all")) Press.on("3 different values"),
+      // A narrow window keeps the fields in a sheet that a person pulls up first.
+      if (selected.key.endsWith("for all") &&
+          StoryWindow.of(context) == StoryWindow.desktop)
+        Press.on("3 different values"),
     ],
   );
 }
@@ -499,7 +503,8 @@ skir.ResourceId _named(AuthoringDocument document, String name) =>
 
 /// The whole panel with one of the [options] open, or [several] at once, the
 /// way a click on it shows it. The Realm holds [contentOf] what is opened, or
-/// the town with what [adding] says.
+/// the town with what [adding] says. What has a page of its own shows its
+/// inspector where it is listed, or [onItsOwnPage].
 Widget _inspecting(
   BuildContext context, {
   required Map<String, String> options,
@@ -510,6 +515,7 @@ Widget _inspecting(
   String? initial,
   ExampleContent? Function(String opened)? contentOf,
   AuthoringDocument? document,
+  bool onItsOwnPage = false,
 }) {
   final opened = several.isNotEmpty
       ? null
@@ -535,12 +541,11 @@ Widget _inspecting(
       ...traits,
     ],
     presses: presses,
-    // What has a page of its own shows its inspector where it is listed.
     at: PanelLocation.route(
       const RealmRouteTree().surface(showcaseScope, switch (shown.open(
         resources.first,
       )) {
-        final target when target.selected != null => target,
+        final target when onItsOwnPage || target.selected != null => target,
         _ => shown.open(
           shown.relations.parents[resources.first]?.singleOrNull ??
               resources.first,

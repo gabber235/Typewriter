@@ -41,15 +41,20 @@ void main() {
   const connecting = "signing-in/sign-in-and-connect/connecting-to-typewriter";
 
   /// Whether a person sees what belongs to each state the panel can go to while
-  /// it is there.
+  /// it is there. Who already reads that Typewriter can't be reached keeps that
+  /// page while it is lost, since it tries again either way.
   final help = find.byType(ConnectionHelp);
   final lost = find.byWidgetPredicate(
     (widget) => widget is ConnectionLost && widget.lost,
   );
   final shows = <String, bool Function()>{
-    "Connected": () => help.evaluate().isEmpty && lost.evaluate().isEmpty,
+    "Connected": () =>
+        find.byType(OrganizationSelector).evaluate().isNotEmpty &&
+        help.evaluate().isEmpty &&
+        lost.evaluate().isEmpty,
     "Connection lost": () =>
-        help.evaluate().isNotEmpty || lost.evaluate().isNotEmpty,
+        lost.evaluate().isNotEmpty ||
+        find.text("Typewriter can't be reached").evaluate().isNotEmpty,
     "Can't be reached": () =>
         find.text("Typewriter can't be reached").evaluate().isNotEmpty,
     "Sign in again": () => find.text("Sign in again").evaluate().isNotEmpty,

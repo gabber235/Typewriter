@@ -61,15 +61,17 @@ Widget authoredTypeArgumentEditorUseCase(BuildContext context) {
           initialValue: false,
         ),
         chosen: chosen || step == _Step.review,
-        outcome: context.knobs.object.dropdown(
-          label: "Realm preview",
-          options: _PreviewOutcome.values,
-          initialOption: _PreviewOutcome.ready,
-          labelBuilder: (outcome) => switch (outcome) {
-            _PreviewOutcome.ready => "Ready",
-            _PreviewOutcome.rejected => "Rejected",
-          },
-        ),
+        outcome: step == _Step.review
+            ? context.knobs.object.dropdown(
+                label: "Realm preview",
+                options: _PreviewOutcome.values,
+                initialOption: _PreviewOutcome.ready,
+                labelBuilder: (outcome) => switch (outcome) {
+                  _PreviewOutcome.ready => "Ready",
+                  _PreviewOutcome.rejected => "Rejected",
+                },
+              )
+            : _PreviewOutcome.ready,
         enabled: context.knobs.boolean(
           label: "Realm connected",
           initialValue: true,

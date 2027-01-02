@@ -51,7 +51,12 @@ Widget formulaWorkshopUseCase(BuildContext context) {
     const [],
     presses: [
       Press.on("Write in a larger editor"),
-      if (searching) ...[Press.on("Find"), Press.typing("base")],
+      if (searching) ...[
+        Press.on("Find"),
+        // On a phone the field does not have the keyboard yet.
+        Press.on("Find in the formula"),
+        Press.typing("base"),
+      ],
     ],
     at: PanelLocation.component(
       const SizedBox(width: 400, child: _Written(shown: _Shown.long)),

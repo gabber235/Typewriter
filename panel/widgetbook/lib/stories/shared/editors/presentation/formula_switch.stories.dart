@@ -3,6 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 Widget formulaSwitchUseCase(BuildContext context) => Story(
@@ -13,11 +14,48 @@ Widget formulaSwitchUseCase(BuildContext context) => Story(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: _FormulaSwitchEditor(
-          readOnly: context.knobs.boolean(label: "Read only"),
+          readOnly: context.knobs.boolean(label: "Formulas are read only"),
         ),
       ),
     ),
   ),
+);
+
+/// A list in which each row is a value or a formula, in the inspector of a
+/// place to go to, which turns the player around a few times.
+Widget formulaRowsUseCase(BuildContext context) => Story(
+  adaServing(_turning),
+  at: PanelLocation.component(
+    SizedBox(
+      width: 400,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RealmEditingScene(
+          builder: (context, workspace, commands) => AuthoredResourceInspection(
+            resource: _turning.entries.values.single.id,
+            workspace: workspace,
+            commands: commands,
+            commitPolicy: EditorCommitPolicy.applyResource,
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+final _turning = computedTeleport(
+  yaw: chainFormula(rewardAmountType, "chain * 90"),
+  turns: [
+    for (final (index, turn) in [
+      skir.DataValue.wrapFloat(90),
+      chainFormula(rewardAmountType, "if (chain > 3) { 180 } else { 45 }"),
+      chainFormula(rewardAmountType, "chain * chain / 2"),
+    ].indexed)
+      skir.ListItem(
+        id: skir.ItemId(value: "turn$index"),
+        value: turn,
+      ),
+  ],
 );
 
 class _FormulaSwitchEditor extends HookWidget {

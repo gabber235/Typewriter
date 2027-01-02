@@ -16,26 +16,35 @@ import "formula_switch.stories.dart";
   path: "Inspector/Fields",
 )
 Widget collectionPresentationUseCase(BuildContext context) {
-  final example = context.knobs.object.dropdown(
-    label: "Example",
-    options: [...CollectionEditorExample.values, null],
-    initialOption: CollectionEditorExample.textList,
-    labelBuilder: (value) => switch (value) {
-      null => "Values that can be a formula",
-      CollectionEditorExample.textList => "Text list",
-      CollectionEditorExample.textSet => "Text set",
-      CollectionEditorExample.scalarMap => "Scalar map",
-      CollectionEditorExample.authoredSteps => "Authored step headers",
-      CollectionEditorExample.fallbackSteps => "Generated step headers",
-      CollectionEditorExample.structuredMap => "Structured map values",
-      CollectionEditorExample.nestedLists => "Nested lists",
-      CollectionEditorExample.unfinishedSteps => "Unfinished steps",
-      CollectionEditorExample.directLinks => "Direct resource links",
-      CollectionEditorExample.removedLink =>
-        "Direct resource links, one removed",
-    },
-  );
-  if (example == null) return formulaSwitchUseCase(context);
+  const examples = {
+    "Text list": CollectionEditorExample.textList,
+    "Text set": CollectionEditorExample.textSet,
+    "Scalar map": CollectionEditorExample.scalarMap,
+    "Authored step headers": CollectionEditorExample.authoredSteps,
+    "Generated step headers": CollectionEditorExample.fallbackSteps,
+    "Structured map values": CollectionEditorExample.structuredMap,
+    "Nested lists": CollectionEditorExample.nestedLists,
+    "Unfinished steps": CollectionEditorExample.unfinishedSteps,
+    "Direct resource links": CollectionEditorExample.directLinks,
+    "Direct resource links, one removed": CollectionEditorExample.removedLink,
+  };
+  final example =
+      examples[context.knobs.object.dropdown(
+        label: "Example",
+        options: [...examples.keys, "Values that can be a formula"],
+        initialOption: examples.keys.first,
+      )];
+  if (example == null) {
+    const rows = "In the rows of a list";
+    final stand = context.knobs.object.segmented(
+      label: "They stand",
+      options: const ["In fields", rows],
+      initialOption: "In fields",
+    );
+    return stand == rows
+        ? formulaRowsUseCase(context)
+        : formulaSwitchUseCase(context);
+  }
   return Story(
     const [],
     at: PanelLocation.component(

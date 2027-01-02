@@ -25,7 +25,6 @@ Widget authoredPresentationInteractionUseCase(BuildContext context) {
     options: const ["Fields and actions", "Resources"],
     initialOption: "Fields and actions",
   );
-  final readOnly = context.knobs.boolean(label: "Read only");
   if (holds == "Resources") {
     return Story(
       [signedIn(ada, organization: acme), showcaseRealm()],
@@ -47,6 +46,7 @@ Widget authoredPresentationInteractionUseCase(BuildContext context) {
       ),
     );
   }
+  final readOnly = context.knobs.boolean(label: "Read only");
   return Story(
     [
       signedIn(ada, organization: acme),
@@ -58,7 +58,7 @@ Widget authoredPresentationInteractionUseCase(BuildContext context) {
         height: 860,
         child: RealmEditingScene(
           builder: (context, workspace, _) => SingleChildScrollView(
-            padding: EdgeInsets.all(context.spacing.space3),
+            padding: EdgeInsets.symmetric(vertical: context.spacing.space3),
             child: _InteractionGallery(
               workspace: workspace,
               readOnly: readOnly,
@@ -912,22 +912,20 @@ Widget headingsAndTextUseCase(BuildContext context) => Story(
 
 /// A resource heading as an inspector shows it for one selected resource.
 final class ResourceHeadingGallery extends HookWidget {
-  const ResourceHeadingGallery({
-    this.title = "A long book title that adapts to its inspector",
-    super.key,
-  });
-  final String title;
+  const ResourceHeadingGallery({super.key});
 
   @override
   Widget build(BuildContext context) {
     final operations = useMemoized(PortableOperationResults.new);
     useEffect(() => operations.dispose, [operations]);
     return PortablePresentationNodeRenderer(
-      node: title.portableExpression.resourceHeading(
-        id: "book.heading",
-        color: Colors.blue.portableExpression,
-        identifier: "book:019d1c2a8f7b7cc18c2a4a7b2fd1e281".portableExpression,
-      ),
+      node: "A long book title that adapts to its inspector".portableExpression
+          .resourceHeading(
+            id: "book.heading",
+            color: Colors.blue.portableExpression,
+            identifier:
+                "book:019d1c2a8f7b7cc18c2a4a7b2fd1e281".portableExpression,
+          ),
       scope: PortablePresentationScope(
         operations: operations,
         bindings: {

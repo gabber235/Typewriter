@@ -8,8 +8,9 @@ overrides.
 - Before adding a story, look for one that can show it too. A part that every real page shows needs no
   story of its own.
 - Show states people compare side by side with `StoryGroups`. Make the others knobs, named after what they
-  show. One knob turned alone must reach each of them, since the test that renders every story turns one at
-  a time.
+  show.
+- Offer a knob only while it changes something. The test that renders every story turns one knob at a time,
+  and then each knob that only this one brings.
 - Name a story in words a user of the panel knows, and set `path` to one of the `catalogFolders`.
   The tree shows that name, not the class of the widget.
 - Show what a user meets, such as loading, empty, failing and offline. Leave out debug text and

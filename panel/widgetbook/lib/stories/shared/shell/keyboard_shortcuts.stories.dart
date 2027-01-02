@@ -5,19 +5,15 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The part of the overview that holds the keys these stories change.
-final _items = Press.on("Items and lists");
-
+/// What a person does once they see the key that these change.
 final _doing = <String, List<Press>>{
   "Looking around": const [],
-  "Waiting for a key": [_items, Press.on("Replace N")],
+  "Waiting for a key": [Press.on("Replace N")],
   "Asking for a taken key": [
-    _items,
     Press.on("Replace N"),
     Press.key(LogicalKeyboardKey.keyD),
   ],
   "Refusing a key": [
-    _items,
     Press.on("Replace N"),
     Press.key(LogicalKeyboardKey.enter),
   ],
@@ -31,12 +27,24 @@ final _doing = <String, List<Press>>{
   type: KeyboardShortcutsDialog,
   path: "Around every page/Keyboard",
 )
-Widget keyboardShortcutsUseCase(BuildContext context) => Story(
-  const [],
-  presses:
+Widget keyboardShortcutsUseCase(BuildContext context) {
+  final doing =
       _doing[context.knobs.object.dropdown(
         label: "Doing",
         options: _doing.keys.toList(),
-      )]!,
-  at: const PanelLocation.component(KeyboardShortcutsDialog()),
-);
+      )]!;
+  return Story(
+    const [],
+    presses: [
+      if (doing.isNotEmpty)
+        // A phone has no groups beside the commands, only the search.
+        if (StoryWindow.of(context) == StoryWindow.phone) ...[
+          Press.on("Search shortcuts"),
+          Press.typing("Create item"),
+        ] else
+          Press.on("Items and lists"),
+      ...doing,
+    ],
+    at: const PanelLocation.component(KeyboardShortcutsDialog()),
+  );
+}

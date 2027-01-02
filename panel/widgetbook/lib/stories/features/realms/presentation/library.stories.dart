@@ -48,11 +48,6 @@ Widget libraryUseCase(BuildContext context) {
   path: "Library and pages/Realm",
 )
 Widget insideBookUseCase(BuildContext context) {
-  final size = context.knobs.object.dropdown(
-    label: "Book",
-    options: _books.keys.toList(),
-    initialOption: _books.keys.first,
-  );
   const inContent = "In the content of an extension";
   final place = context.knobs.object.segmented(
     label: "The tree",
@@ -60,8 +55,15 @@ Widget insideBookUseCase(BuildContext context) {
     initialOption: "Beside the page",
   );
   if (place == inContent) {
-    return _treeInContent(_books[size]!, empty: size == "No pages yet");
+    return _treeInContent(
+      hasPages: context.knobs.boolean(label: "Has pages", initialValue: true),
+    );
   }
+  final size = context.knobs.object.dropdown(
+    label: "Book",
+    options: _books.keys.toList(),
+    initialOption: _books.keys.first,
+  );
   final onBook = place == "Beside the book itself";
   final problems = context.knobs.boolean(label: "Problems");
   final doing = context.knobs.object.dropdown(
@@ -86,7 +88,8 @@ Widget insideBookUseCase(BuildContext context) {
         Press.key(LogicalKeyboardKey.f2),
       ]),
       "Looks for the page before" => [
-        ...pressesInSidebar(context, [Press.on("Market")]),
+        // The sheet with the pages stays over everything on a phone.
+        if (StoryWindow.of(context) != StoryWindow.phone) Press.on("Market"),
         Press.on("Opened last"),
       ],
       _ => const [],
@@ -110,8 +113,12 @@ Widget insideBookUseCase(BuildContext context) {
 
 /// The tree that an extension puts among its own content, such as the chapters
 /// of a book in an overview.
-Widget _treeInContent(Trait book, {required bool empty}) => Story(
-  [signedIn(ada, organization: acme), book, RealmIsOpen(showcaseScope)],
+Widget _treeInContent({required bool hasPages}) => Story(
+  [
+    signedIn(ada, organization: acme),
+    if (hasPages) everydayBook else emptyBook,
+    RealmIsOpen(showcaseScope),
+  ],
   at: PanelLocation.component(
     Center(
       child: SizedBox(
@@ -120,7 +127,7 @@ Widget _treeInContent(Trait book, {required bool empty}) => Story(
           child: AuthoredResourceNavigator(
             scope: showcaseScope,
             resource: openBook,
-            routedResource: empty ? null : openPage,
+            routedResource: hasPages ? openPage : null,
           ),
         ),
       ),

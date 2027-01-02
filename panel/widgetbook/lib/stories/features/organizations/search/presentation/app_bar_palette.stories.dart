@@ -43,7 +43,10 @@ Widget appBarPaletteUseCase(BuildContext context) {
         signedIn(
           ada,
           organization: acme,
-          others: storyOrganizations(Generator(1), 4).skip(1).toList(),
+          others: storyOrganizations(
+            Generator(context.knobs.seed()),
+            4,
+          ).skip(1).toList(),
         ),
         servicesService(
           services: scenario.services,
@@ -54,7 +57,7 @@ Widget appBarPaletteUseCase(BuildContext context) {
       at: PanelLocation.route(organizationPage(const ServicesRoute())),
     );
   }
-  final generator = Generator(1);
+  final generator = Generator(context.knobs.seed());
   List<Tag> tags(String kind, int count) => generator
       .list(count, (generator) => tag("${generator.title()} $kind"))
       .sortedBy((tag) => tag.name);

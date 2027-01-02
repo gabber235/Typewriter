@@ -51,7 +51,9 @@ Widget paletteUseCase(BuildContext context) {
           Press.typing("map !(type:Dialogue | "),
         ],
         "Filters that leave nothing" => [Press.typing("page:Market ferry")],
-        "Running an action" => [Press.on("Copy name")],
+        // A phone has no room for the actions of a result.
+        "Running an action" when StoryWindow.of(context) != StoryWindow.phone =>
+          [Press.on("Copy name")],
         _ => const [],
       },
     ],

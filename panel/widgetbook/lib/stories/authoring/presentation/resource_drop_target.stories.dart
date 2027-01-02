@@ -102,8 +102,7 @@ Widget dragStepsStory(BuildContext context) => Story(
           ],
         ),
         const StoryGroup(
-          "Point at the names: what is held goes beside one, or beside the "
-          "whole list",
+          "What is held leaves a name free to read, or the whole list",
           [
             SizedBox(width: 400, height: 220, child: _Names(whole: false)),
             SizedBox(width: 400, height: 220, child: _Names(whole: true)),

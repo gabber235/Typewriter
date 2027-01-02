@@ -2,6 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/data/features/topology.dart";
@@ -23,7 +24,7 @@ enum _ResultState { removed, missingTag, ambiguous, unavailable }
 )
 Widget searchResultsUseCase(BuildContext context) {
   final fixture = CompiledSearchFixture();
-  final organizations = storyOrganizations(Generator(1), 3);
+  final organizations = storyOrganizations(Generator(context.knobs.seed()), 3);
   return Story(
     [signedIn(ada, organization: acme), realmServing(fixture.document)],
     at: PanelLocation.component(

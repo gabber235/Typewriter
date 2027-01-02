@@ -7,8 +7,8 @@ import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/story_groups.dart";
 
 /// Text fields whose change waits for Apply or Discard: one that is changed,
-/// one with nothing to save, one among a named group of changes, and one whose
-/// answer never comes back. Press Apply on each.
+/// one with nothing to save and one among a named group of changes. The last two
+/// were applied, and wait for the Realm or never heard from it.
 @widgetbook.UseCase(
   name: "Apply and Discard",
   type: ApplyControls,
@@ -20,33 +20,47 @@ Widget applyControlsUseCase(BuildContext context) => Story(
     StoryGroups(
       width: 420,
       groups: [
-        for (final (told, changed, group, uncertain) in const [
-          ("Changed", true, false, false),
-          ("Nothing to save", false, false, false),
-          ("A named group of changes", true, true, false),
-          ("The answer to Apply gets lost", true, false, true),
-        ])
-          StoryGroup(told, [
-            _ApplyScenario(
-              uncertain: uncertain,
-              changed: changed,
-              group: group,
-            ),
-          ], stacked: true),
+        for (final state in _Change.values)
+          StoryGroup(state.label, [_ApplyScenario(state)], stacked: true),
       ],
     ),
   ),
 );
 
+enum _Change {
+  waits("Changed"),
+  nothing("Nothing to save"),
+  grouped("A named group of changes"),
+  saving("The Realm takes a while to answer"),
+  lost("The answer gets lost");
+
+  const _Change(this.label);
+
+  final String label;
+
+  Future<TypedMutationResult> answer(EditorCommit capture) => switch (this) {
+    saving => Completer<TypedMutationResult>().future,
+    lost => Future.value(
+      MutationUncertain(
+        message: "The external reply was lost",
+        cause: StateError("Scripted reply loss"),
+        stackTrace: StackTrace.current,
+      ),
+    ),
+    _ => Future.value(
+      MutationSuccess(
+        revision: capture.expectedRevision + 1,
+        value: capture.rootValue,
+      ),
+    ),
+  };
+}
+
 final class _ApplyScenario extends HookWidget {
-  const _ApplyScenario({
-    required this.uncertain,
-    required this.changed,
-    required this.group,
-  });
-  final bool uncertain;
-  final bool changed;
-  final bool group;
+  const _ApplyScenario(this.change);
+
+  final _Change change;
+
   @override
   Widget build(BuildContext context) {
     final owner = useMemoized(
@@ -59,27 +73,18 @@ final class _ApplyScenario extends HookWidget {
         ),
         commitPolicy: EditorCommitPolicy.applyResource,
         validation: (path, value) => EditorMutationResult.applied(value),
-        commit: (capture) async => uncertain
-            ? MutationUncertain(
-                message: "The external reply was lost",
-                cause: StateError("Scripted reply loss"),
-                stackTrace: StackTrace.current,
-              )
-            : MutationSuccess(
-                revision: capture.expectedRevision + 1,
-                value: capture.rootValue,
-              ),
+        commit: change.answer,
       ),
-      [uncertain],
+      [change],
     );
     final control = useMemoized(owner.bindControl, [owner]);
     useEffect(() {
-      if (changed) {
-        owner.update(
-          editorRootPath,
-          skir.DataValue.wrapStringValue("Changed value"),
-        );
-      }
+      if (change == _Change.nothing) return null;
+      owner.update(
+        editorRootPath,
+        skir.DataValue.wrapStringValue("Changed value"),
+      );
+      if (change case _Change.saving || _Change.lost) control.apply();
       return null;
     }, [owner]);
     useEffect(
@@ -113,7 +118,7 @@ final class _ApplyScenario extends HookWidget {
             skir.DataValue.wrapStringValue(text),
           ),
         ),
-        if (group)
+        if (change == _Change.grouped)
           EditingGroupPanel(workspace: owner.workspace, id: owner.groupId)
         else
           ApplyControls(control: control),

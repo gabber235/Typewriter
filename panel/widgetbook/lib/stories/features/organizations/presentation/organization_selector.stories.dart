@@ -23,22 +23,27 @@ Widget organizationAndRealmUseCase(BuildContext context) {
     options: const ["Realms", "Organizations", "Neither"],
     initialOption: "Realms",
   );
-  final others = context.knobs.object.dropdown(
-    label: "Other organizations",
-    options: const ["None", "Few", "Many"],
-    initialOption: "Few",
-  );
+  final others = open == "Organizations"
+      ? context.knobs.object.dropdown(
+          label: "Other organizations",
+          options: const ["None", "Few", "Many"],
+          initialOption: "Few",
+        )
+      : "Few";
   final scenario = completeTopologyScenario();
   return Story(
     [
       signedIn(
         ada,
         organization: acme,
-        others: storyOrganizations(Generator(1), switch (others) {
-          "Few" => 4,
-          "Many" => 30,
-          _ => 1,
-        }).skip(1).toList(),
+        others: storyOrganizations(
+          Generator(context.knobs.seed()),
+          switch (others) {
+            "Few" => 4,
+            "Many" => 30,
+            _ => 1,
+          },
+        ).skip(1).toList(),
       ),
       showcaseRealm(),
       everyRealmOpens,
