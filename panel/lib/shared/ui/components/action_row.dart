@@ -277,6 +277,7 @@ class _RenderActionRowLayout extends RenderBox
   });
 
   _Strength _strength;
+  _Strength get strength => _strength;
   set strength(_Strength value) {
     if (identical(_strength, value)) return;
     if (attached) {
