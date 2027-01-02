@@ -218,7 +218,8 @@ sealed interface KeyValueStore : AutoCloseable {
 
         /** Deletes every consumer of [bucket]'s stream, as a broker that lost the consumers of its watches does. */
         suspend fun dropConsumers(bucket: String) {
-            val stream = checkNotNull(connection.jetStream()) { "The store's connection is not connected" }.stream("KV_$bucket")
+            val client = checkNotNull(connection.connectedClient()) { "The store's connection is not connected" }
+            val stream = client.jetStream.stream("KV_$bucket")
             stream.getConsumerNames().forEach { stream.deleteConsumer(it) }
         }
 
