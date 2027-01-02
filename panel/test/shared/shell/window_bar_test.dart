@@ -81,14 +81,43 @@ void main() {
       expect(asked, isEmpty, reason: "two slow clicks are no double click");
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+    testWidgets("leaves two fingers on a trackpad to the page", (tester) async {
+      await show(tester);
+      var moved = Offset.zero;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: WindowBarRegion(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onScaleUpdate: (details) => moved += details.focalPointDelta,
+            ),
+          ),
+        ),
+      );
+
+      const at = Offset(200, 300);
+      final fingers = await tester.createGesture(
+        kind: PointerDeviceKind.trackpad,
+      );
+      await fingers.panZoomStart(at);
+      await fingers.panZoomUpdate(at, pan: const Offset(0, 4));
+      await fingers.panZoomUpdate(at, pan: const Offset(0, 8));
+      expect(moved.dy, greaterThan(0), reason: "from the first step on");
+
+      for (final pan in const [Offset(0, -20), Offset(0, 20), Offset(0, -20)]) {
+        await fingers.panZoomUpdate(at, pan: pan);
+      }
+      await fingers.panZoomEnd();
+      expect(moved.dy, closeTo(-20, 4));
+      expect(asked, isEmpty, reason: "nothing is held to move the window by");
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets("is known before anything is drawn", (tester) async {
       await show(tester);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          key: UniqueKey(),
-          child: const MaterialApp(home: Scaffold(body: PanelSample())),
-        ),
+      await tester.pumpPanel(
+        const [],
+        at: const PanelLocation.component(PanelSample()),
       );
       final name = tester.getRect(find.text("Riverside"));
       expect(name.left, greaterThan(78));
