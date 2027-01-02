@@ -28,7 +28,11 @@ void main() {
   testWidgets("a film opens, jumps, plays forward, pauses and steps", (
     tester,
   ) async {
-    await tester.pumpStory(theBigOneUseCase, window: const Size(1100, 760));
+    await tester.pumpStory(
+      talesUseCase,
+      knobs: {"Story": "The big one"},
+      window: const Size(1100, 760),
+    );
     final reel = tester.widget<FilmBar>(find.byType(FilmBar)).reel;
     await until(tester, () => !reel.seeks && reel.frame > 0);
     expect(reel.plays, isTrue);

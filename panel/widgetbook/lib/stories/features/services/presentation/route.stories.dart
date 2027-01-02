@@ -14,12 +14,9 @@ import "package:widgetbook_workspace/support/story.dart";
 /// engines, the guide that connects a server and the inspector of what is
 /// selected.
 ///
-/// Without services the page is the guide, and otherwise "Connect a server"
-/// opens it. Its last step takes any ten letters and numbers, such as
-/// `ABCDE12345`, and adds a service, slowly or with a failure. Every service,
-/// host, Realm and engine to select is listed by what it is and the state it is
-/// in. What happens to a server while a person watches is in the story
-/// "Services while they change".
+/// Every service, host, Realm and engine to select is listed by what it is and
+/// the state it is in. "Services while they change" has a small and a large
+/// network, and "Connect a server" has the guide that adds one.
 @widgetbook.UseCase(
   name: "Services page",
   type: ServicesPage,
@@ -29,48 +26,20 @@ Widget servicesPageUseCase(BuildContext context) {
   final scenario = completeTopologyScenario();
   final topology = scenario.topology;
   final singleHost = _singleHost(scenario);
-  final answers = context.knobs.object.dropdown(
-    label: "New service",
-    options: const ["Added at once", "Added slowly", "Refused"],
-    initialOption: "Added at once",
-  );
-  final refusal = answers == "Refused"
-      ? StateError("The registration token is unknown")
-      : null;
   final unreachable = StateError("The services backend is unreachable");
   return Story([
     signedIn(ada, organization: acme),
-    if (answers == "Added slowly") latency(const Duration(seconds: 3)),
     ...context.knobs.traits("Services", {
       "Complete": [
-        servicesService(
-          services: scenario.services,
-          topology: topology,
-          commandFailure: refusal,
-        ),
-      ],
-      "Small network": [
-        servicesService(
-          services: smallNetwork().services,
-          topology: smallNetwork().topology,
-          commandFailure: refusal,
-        ),
-      ],
-      "Large network": [
-        servicesService(
-          services: largeNetwork().services,
-          topology: largeNetwork().topology,
-          commandFailure: refusal,
-        ),
+        servicesService(services: scenario.services, topology: topology),
       ],
       "Single host": [
         servicesService(
           services: singleHost.services,
           topology: singleHost.topology,
-          commandFailure: refusal,
         ),
       ],
-      "No services": [servicesService(commandFailure: refusal)],
+      "No services": [servicesService()],
       "Services loading": [servicesService(services: null, topology: topology)],
       "Services failing": [
         servicesService(

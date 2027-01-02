@@ -38,23 +38,42 @@ void main() {
   bool chosen(WidgetTester tester, String name) =>
       tester.widget<ToggleChip>(state(name)).selected;
 
-  const loading =
-      "building-blocks/loading,-empty-and-error/loading,-page-and-failed";
+  const connecting = "signing-in/sign-in-and-connect/connecting-to-typewriter";
 
-  /// What a person reads in each state.
-  final shows = {
-    "Loading": find.byType(LoadingScreen),
-    "Page": find.text("Want to join"),
-    "Nobody waiting": find.text("Select someone to change their roles."),
-    "Failed": find.text("Typewriter can't be reached"),
+  /// Whether a person sees what belongs to each state the panel can go to while
+  /// it is there. Who already reads that Typewriter can't be reached keeps that
+  /// page while it is lost, since it tries again either way.
+  final help = find.byType(ConnectionHelp);
+  final lost = find.byWidgetPredicate(
+    (widget) => widget is ConnectionLost && widget.lost,
+  );
+  final shows = <String, bool Function()>{
+    "Connected": () =>
+        find.byType(OrganizationSelector).evaluate().isNotEmpty &&
+        help.evaluate().isEmpty &&
+        lost.evaluate().isEmpty,
+    "Connection lost": () =>
+        lost.evaluate().isNotEmpty ||
+        find.text("Typewriter can't be reached").evaluate().isNotEmpty,
+    "Can't be reached": () =>
+        find.text("Typewriter can't be reached").evaluate().isNotEmpty,
+    "Sign in again": () => find.text("Sign in again").evaluate().isNotEmpty,
   };
 
-  testWidgets("every state goes to every other one in the same world", (
-    tester,
-  ) async {
-    await openStory(tester, loading);
+  /// Gives every attempt the time it takes to fail or to work.
+  Future<void> settle(WidgetTester tester, String reason) async {
+    for (var frame = 0; frame < 320; frame++) {
+      await tester.pump(_frame);
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(find.byType(ErrorWidget), findsNothing, reason: reason);
+    }
+  }
+
+  testWidgets("a panel that is there goes from every state to every other one "
+      "in the same world", (tester) async {
+    await openStory(tester, connecting);
+    await settle(tester, "starting");
     final start = world(tester);
-    expect(chosen(tester, "Loading"), isTrue);
 
     final changes = [
       for (final from in shows.keys)
@@ -63,53 +82,36 @@ void main() {
     ];
     for (final (from, to) in Cases.now.of(changes, short: 5)) {
       await tester.tap(state(from));
-      await tester.runStory(duration: const Duration(milliseconds: 900));
+      await settle(tester, "$from to $to");
       await tester.tap(state(to));
-      for (var frame = 0; frame < 55; frame++) {
-        await tester.pump(_frame);
-        expect(tester.takeException(), isNull, reason: "$from to $to");
-        expect(find.byType(ErrorWidget), findsNothing, reason: "$from to $to");
-      }
+      await settle(tester, "$from to $to");
       expect(chosen(tester, to), isTrue, reason: "$from to $to");
-      expect(shows[to], findsWidgets, reason: "$from to $to");
+      expect(shows[to]!(), isTrue, reason: "$from to $to");
       expect(world(tester), same(start), reason: "$from to $to");
     }
   });
 
-  testWidgets("a failed panel stays failed until the story says otherwise", (
-    tester,
-  ) async {
-    await openStory(tester, loading);
-    await tester.tap(state("Failed"));
-    await tester.runStory(duration: const Duration(seconds: 2));
-
+  testWidgets("a panel without its server stays failed until the server is "
+      "back", (tester) async {
+    await openStory(tester, connecting);
+    await settle(tester, "starting");
+    await tester.tap(state("Can't be reached"));
     // It tried a few times by then.
-    await tester.runStory(duration: const Duration(seconds: 12));
-    expect(chosen(tester, "Failed"), isTrue);
-    expect(shows["Failed"], findsWidgets);
-  });
+    await tester.runStory(duration: const Duration(seconds: 15));
+    expect(chosen(tester, "Can't be reached"), isTrue);
+    expect(shows["Can't be reached"]!(), isTrue);
 
-  testWidgets("a panel that just tried again still goes back to loading", (
-    tester,
-  ) async {
-    await openStory(tester, loading);
-    await tester.tap(state("Failed"));
-    await tester.runStory(duration: const Duration(seconds: 2));
-
-    await tester.tap(state("Loading"));
+    await tester.tap(state("Connected"));
     // The attempt that was due in this very frame.
     unawaited(world(tester).container.read(natsProvider.notifier).retry());
-    for (var frame = 0; frame < 55; frame++) {
-      await tester.pump(_frame);
-    }
-    expect(chosen(tester, "Loading"), isTrue);
-    expect(shows["Loading"], findsWidgets);
+    await settle(tester, "the server is back");
+    expect(shows["Connected"]!(), isTrue);
   });
 
   testWidgets("the connecting story goes through all of its states", (
     tester,
   ) async {
-    await openStory(tester, "signing-in/connecting/connecting-to-typewriter");
+    await openStory(tester, connecting);
     final names = tester.widget<Switchboard>(find.byType(Switchboard)).states;
     for (final name in [...names, names.first]) {
       await tester.ensureVisible(state(name));

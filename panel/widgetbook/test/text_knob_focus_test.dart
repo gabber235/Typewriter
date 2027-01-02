@@ -51,7 +51,7 @@ void main() {
   }
 
   for (final (story, knob, knobs) in const [
-    ("around-every-page/sidebar/player-faces", "Name", <String, String>{}),
+    ("building-blocks/tooltips-and-menus/tooltip", "Words", <String, String>{}),
     // Opens a window that takes the keyboard.
     ("search/search-window/search-window", "Initial query", <String, String>{}),
     // Clicks in that window as well.

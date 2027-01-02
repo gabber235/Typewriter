@@ -13,7 +13,7 @@
 - When a widget answers a key, offer a command from `lib/shared/shortcuts/command_list.dart` through an
   `ActionShortcut`. When none means the same, add one to its group. A widget that reads raw key events
   asks a fixed command with `read`. Never name a key in a widget, its tooltip included.
-- Give every new component a Widgetbook story.
+- Show every new component in a Widgetbook story.
 - When a page has a heading, let the line below it tell a hidden action, a consequence or the state now,
   such as "2 of 3 servers are online". When title and controls explain the page, leave the line out.
 - When a text counts, write none, one and several apart. When data loads, failed or is not allowed, never

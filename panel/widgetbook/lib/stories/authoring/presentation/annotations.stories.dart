@@ -1,12 +1,13 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/annotated_page.dart";
 import "package:widgetbook_workspace/data/authoring/busy_page.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-const _path = "Library and pages/Page canvas";
+const _path = "Library and pages/Page";
 
 const _blue = Color(0xff2196f3);
 const _green = Color(0xff4caf50);
@@ -21,14 +22,24 @@ Widget _story(AuthoringDocument content) => Story(
   ),
 );
 
-/// Drag an area by its title and all that lies on it comes along. Press a note
-/// twice to write on it. Select cards and press A for an area around them.
+/// What people write and mark between the entries of a page. Drag an area by its
+/// title and all that lies on it comes along. Press a note twice to write on
+/// it. Select cards and press A for an area around them.
 @widgetbook.UseCase(name: "Notes and areas", type: Graph, path: _path)
 Widget notesAndAreasUseCase(BuildContext context) =>
-    _story(ExampleRealm.document);
-
-@widgetbook.UseCase(name: "Areas in areas", type: Graph, path: _path)
-Widget areasInAreasUseCase(BuildContext context) => _story(_nested);
+    _story(switch (context.knobs.object.segmented(
+      label: "Page",
+      options: const [
+        "Of an act",
+        "With areas in areas",
+        "With notes of every length",
+      ],
+      initialOption: "Of an act",
+    )) {
+      "With areas in areas" => _nested,
+      "With notes of every length" => _notes,
+      _ => ExampleRealm.document,
+    });
 
 final _nested = annotatedPage(const [
   Annotated.area("Everything before the storm", _blue, (-2, -3, 23, 12)),
@@ -41,9 +52,6 @@ final _nested = annotatedPage(const [
     7,
   )),
 ], entries: true);
-
-@widgetbook.UseCase(name: "Notes of every length", type: Graph, path: _path)
-Widget notesUseCase(BuildContext context) => _story(_notes);
 
 final _notes = annotatedPage(const [
   Annotated.note("Louder here?", _yellow, (0, 0, 5, 2)),

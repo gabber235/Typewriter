@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Duration field",
   type: DurationField,
-  path: "Building blocks/Text fields",
+  path: "Building blocks/Fields",
 )
 Widget durationFieldUseCase(BuildContext context) => Story(
   const [],

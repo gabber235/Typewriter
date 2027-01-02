@@ -14,7 +14,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Action row",
   type: ActionRow,
-  path: "Building blocks/Buttons",
+  path: "Building blocks/Buttons and choices",
 )
 Widget actionRowUseCase(BuildContext context) {
   final doing = context.knobs.object.dropdown(

@@ -15,12 +15,7 @@ Widget configuredScalarControlsUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
-      width: context.knobs.double.slider(
-        label: "Width",
-        initialValue: 580,
-        min: 340,
-        max: 900,
-      ),
+      width: 400,
       height: 700,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),

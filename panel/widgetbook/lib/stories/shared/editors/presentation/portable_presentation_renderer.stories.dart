@@ -5,6 +5,8 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
 
 import "formula_switch.stories.dart";
 
@@ -14,36 +16,40 @@ import "formula_switch.stories.dart";
   path: "Inspector/Fields",
 )
 Widget collectionPresentationUseCase(BuildContext context) {
-  if (context.knobs.boolean(label: "Formula switch")) {
-    return formulaSwitchUseCase(context);
+  const examples = {
+    "Text list": CollectionEditorExample.textList,
+    "Text set": CollectionEditorExample.textSet,
+    "Scalar map": CollectionEditorExample.scalarMap,
+    "Authored step headers": CollectionEditorExample.authoredSteps,
+    "Generated step headers": CollectionEditorExample.fallbackSteps,
+    "Structured map values": CollectionEditorExample.structuredMap,
+    "Nested lists": CollectionEditorExample.nestedLists,
+    "Unfinished steps": CollectionEditorExample.unfinishedSteps,
+    "Direct resource links": CollectionEditorExample.directLinks,
+    "Direct resource links, one removed": CollectionEditorExample.removedLink,
+  };
+  final example =
+      examples[context.knobs.object.dropdown(
+        label: "Example",
+        options: [...examples.keys, "Values that can be a formula"],
+        initialOption: examples.keys.first,
+      )];
+  if (example == null) {
+    const rows = "In the rows of a list";
+    final stand = context.knobs.object.segmented(
+      label: "They stand",
+      options: const ["In fields", rows],
+      initialOption: "In fields",
+    );
+    return stand == rows
+        ? formulaRowsUseCase(context)
+        : formulaSwitchUseCase(context);
   }
-  final example = context.knobs.object.dropdown(
-    label: "Example",
-    options: CollectionEditorExample.values,
-    labelBuilder: (value) => switch (value) {
-      CollectionEditorExample.textList => "Text list",
-      CollectionEditorExample.textSet => "Text set",
-      CollectionEditorExample.scalarMap => "Scalar map",
-      CollectionEditorExample.authoredSteps => "Authored step headers",
-      CollectionEditorExample.fallbackSteps => "Generated step headers",
-      CollectionEditorExample.structuredMap => "Structured map values",
-      CollectionEditorExample.nestedLists => "Nested lists",
-      CollectionEditorExample.unfinishedSteps => "Unfinished steps",
-      CollectionEditorExample.directLinks => "Direct resource links",
-      CollectionEditorExample.removedLink =>
-        "Direct resource links, one removed",
-    },
-  );
   return Story(
     const [],
     at: PanelLocation.component(
       _Scrolling(
-        width: context.knobs.double.slider(
-          label: "Width",
-          initialValue: 400,
-          min: 320,
-          max: 900,
-        ),
+        width: 400,
         child: _CollectionPresentation(
           example: example,
           longTitles: context.knobs.boolean(label: "Long titles"),
@@ -90,37 +96,58 @@ class _CollectionPresentation extends HookWidget {
   }
 }
 
+/// A field and a whole inspector that take their look from the type they are of,
+/// and what is left of it once they say something themselves.
 @widgetbook.UseCase(
-  name: "Field look inherited from a type",
+  name: "Looks inherited from a type",
   type: PortablePresentationRenderer,
-  path: "Inspector/Fields",
+  path: "Inspector/Layout and text",
 )
-Widget inheritedFieldPresentationUseCase(BuildContext context) {
-  final variant = context.knobs.object.dropdown(
-    label: "Name field",
-    options: InheritedFieldVariant.values,
-    labelBuilder: (value) => switch (value) {
-      InheritedFieldVariant.inherited => "Inherited trim",
-      InheritedFieldVariant.localLabel => "Local label with inherited trim",
-      InheritedFieldVariant.explicitControl => "Explicit control",
-      InheritedFieldVariant.disabled => "Disabled",
-    },
-  );
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      _Scrolling(
-        width: context.knobs.double.slider(
-          label: "Width",
-          initialValue: 640,
-          min: 320,
-          max: 900,
-        ),
-        child: _InheritedFieldPresentation(variant: variant),
-      ),
+Widget inheritedLooksUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    StoryGroups(
+      width: 540,
+      groups: [
+        for (final (told, variant) in const [
+          (
+            "The field of a name, as its type says",
+            InheritedFieldVariant.inherited,
+          ),
+          ("With a label of its own", InheritedFieldVariant.localLabel),
+          ("With a control of its own", InheritedFieldVariant.explicitControl),
+          ("Turned off", InheritedFieldVariant.disabled),
+        ])
+          StoryGroup(told, [
+            SizedBox(
+              width: 480,
+              child: _InheritedFieldPresentation(variant: variant),
+            ),
+          ]),
+        for (final (told, variant) in const [
+          (
+            "An inspector in the order its own type says",
+            InheritedInspectorLayoutVariant.childOrder,
+          ),
+          (
+            "Without the heading it inherits",
+            InheritedInspectorLayoutVariant.excludedHeading,
+          ),
+          (
+            "With other details",
+            InheritedInspectorLayoutVariant.replacedDetails,
+          ),
+        ])
+          StoryGroup(told, [
+            SizedBox(
+              width: 480,
+              child: _InheritedInspectorLayout(variant: variant),
+            ),
+          ]),
+      ],
     ),
-  );
-}
+  ),
+);
 
 class _InheritedFieldPresentation extends HookWidget {
   const _InheritedFieldPresentation({required this.variant});
@@ -146,37 +173,6 @@ class _InheritedFieldPresentation extends HookWidget {
   }
 }
 
-@widgetbook.UseCase(
-  name: "Inspector layout inherited from a type",
-  type: PortablePresentationRenderer,
-  path: "Inspector/Layout and text",
-)
-Widget inheritedInspectorLayoutUseCase(BuildContext context) {
-  final variant = context.knobs.object.dropdown(
-    label: "Inspector layout",
-    options: InheritedInspectorLayoutVariant.values,
-    labelBuilder: (value) => switch (value) {
-      InheritedInspectorLayoutVariant.childOrder => "Child controls order",
-      InheritedInspectorLayoutVariant.excludedHeading => "Excluded heading",
-      InheritedInspectorLayoutVariant.replacedDetails => "Replaced details",
-    },
-  );
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      _Scrolling(
-        width: context.knobs.double.slider(
-          label: "Width",
-          initialValue: 640,
-          min: 320,
-          max: 900,
-        ),
-        child: _InheritedInspectorLayout(variant: variant),
-      ),
-    ),
-  );
-}
-
 class _InheritedInspectorLayout extends HookWidget {
   const _InheritedInspectorLayout({required this.variant});
 
@@ -193,8 +189,9 @@ class _InheritedInspectorLayout extends HookWidget {
   }
 }
 
-/// A quest form whose title is too short, showing where the renderer places
-/// diagnostics for each severity, role and owner.
+/// A quest form whose title is too short, in every way the problem can show:
+/// how bad it is, where it belongs, and what hides its field. Write a longer
+/// title and it goes. A heading counts what was found below it.
 @widgetbook.UseCase(
   name: "Problems on a field",
   type: PortableDiagnosticFrame,
@@ -203,65 +200,94 @@ class _InheritedInspectorLayout extends HookWidget {
 Widget portableFieldValidationUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
-    SizedBox(
-      width: context.knobs.double.slider(
-        label: "Width",
-        initialValue: 480,
-        min: 320,
-        max: 900,
-      ),
-      height: 520,
-      child: _QuestFormDiagnostics(
-        severity: context.knobs.object.dropdown(
-          label: "Severity",
-          options: const [
-            skir.DiagnosticSeverity.information,
-            skir.DiagnosticSeverity.warning,
-            skir.DiagnosticSeverity.error,
-          ],
-          initialOption: skir.DiagnosticSeverity.error,
-          labelBuilder: (severity) => switch (severity) {
-            skir.DiagnosticSeverity.information => "Information",
-            skir.DiagnosticSeverity.warning => "Warning",
-            _ => "Error",
-          },
-        ),
-        role: context.knobs.object.dropdown(
-          label: "Shown as",
-          options: const [
-            skir.PresentationRole.inspector,
-            skir.PresentationRole.workspace,
-            skir.PresentationRole.resourceSearchResult,
-          ],
-          initialOption: skir.PresentationRole.inspector,
-          labelBuilder: (role) => switch (role) {
-            skir.PresentationRole.workspace => "Workspace",
-            skir.PresentationRole.resourceSearchResult => "Search result",
-            _ => "Inspector",
-          },
-        ),
-        owner: context.knobs.object.dropdown(
-          label: "Belongs to",
-          options: PortableDiagnosticFallback.values,
-          initialOption: PortableDiagnosticFallback.presentation,
-          labelBuilder: (owner) => owner.name,
-        ),
-        general: context.knobs.boolean(label: "General message"),
-        readOnly: context.knobs.boolean(label: "Read only"),
-        collapsed: context.knobs.boolean(label: "Collapsed header"),
-      ),
+    StoryGroups(
+      width: 1040,
+      groups: [
+        _questForms("An error, a warning, and something to know", const [
+          _QuestFormDiagnostics(),
+          _QuestFormDiagnostics(severity: skir.DiagnosticSeverity.warning),
+          _QuestFormDiagnostics(severity: skir.DiagnosticSeverity.information),
+        ]),
+        _questForms("While the quest is folded", const [
+          _QuestFormDiagnostics(collapsed: true),
+        ]),
+        _questForms("Read only", const [_QuestFormDiagnostics(readOnly: true)]),
+        _questForms("About the whole form", const [
+          _QuestFormDiagnostics(general: true),
+        ]),
+        _questForms("About what it is of, whose heading tells it", const [
+          _QuestFormDiagnostics(
+            general: true,
+            owner: PortableDiagnosticFallback.resource,
+          ),
+        ]),
+        _questForms("On a page, and as a search result", const [
+          _QuestFormDiagnostics(role: skir.PresentationRole.workspace),
+          _QuestFormDiagnostics(
+            role: skir.PresentationRole.resourceSearchResult,
+          ),
+        ]),
+        StoryGroup("How a heading counts them", [
+          Switched(
+            states: _counted.keys.toList(),
+            builder: (context, state) {
+              final MapEntry(key: name, value: severities) = _counted.entries
+                  .elementAt(state);
+              return ResourceIssueBadge(
+                issues: [for (final severity in severities) _issue(severity)],
+                checking: name == "Checking",
+                unavailable: name == "Unavailable",
+              );
+            },
+          ),
+        ]),
+      ],
     ),
   ),
 );
 
+/// What the badge of a heading counts, by the name of the state.
+final _counted = {
+  "One error": const [skir.DiagnosticSeverity.error],
+  "Warnings": List.filled(2, skir.DiagnosticSeverity.warning),
+  "Many": [
+    ...List.filled(6, skir.DiagnosticSeverity.error),
+    ...List.filled(6, skir.DiagnosticSeverity.warning),
+  ],
+  "Checking": const <skir.DiagnosticSeverity>[],
+  "Unavailable": const <skir.DiagnosticSeverity>[],
+};
+
+ResourceIssue _issue(skir.DiagnosticSeverity severity) => ResourceIssue(
+  current: true,
+  diagnostic: PortablePresentationDiagnostic(
+    code: "unfinished_value",
+    message: "A required value is unfinished.",
+    severity: severity,
+    targets: [
+      PortableDiagnosticTarget.value(
+        skir.ValueLocation(
+          resource: skir.ResourceId(value: "page:harbor"),
+          path: editorRootPath.field("name"),
+        ),
+      ),
+    ],
+  ),
+);
+
+/// Quest [forms] to compare, as wide as an inspector.
+StoryGroup _questForms(String title, List<Widget> forms) => StoryGroup(title, [
+  for (final form in forms) SizedBox(width: 320, child: form),
+]);
+
 class _QuestFormDiagnostics extends HookWidget {
   const _QuestFormDiagnostics({
-    required this.severity,
-    required this.role,
-    required this.owner,
-    required this.general,
-    required this.readOnly,
-    required this.collapsed,
+    this.severity = skir.DiagnosticSeverity.error,
+    this.role = skir.PresentationRole.inspector,
+    this.owner = PortableDiagnosticFallback.presentation,
+    this.general = false,
+    this.readOnly = false,
+    this.collapsed = false,
   });
 
   final skir.DiagnosticSeverity severity;

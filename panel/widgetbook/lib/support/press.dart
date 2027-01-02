@@ -30,24 +30,29 @@ List<Press> pressesInSidebar(BuildContext context, List<Press> presses) => [
 /// page, and then presses it.
 final class Press {
   /// Presses the control that reads [label], as its text, its title, its
-  /// tooltip or its spoken name.
-  Press.on(String label, {this.right = false})
-    : name = label,
-      _skipped = 0,
-      _typed = null,
-      _key = null,
-      _scroll = null,
-      _rest = null,
-      _holds = null,
-      _within = null,
-      _matches = ((widget) => switch (widget) {
-        Text(:final data) => data == label,
-        // The whole row takes the click, not the text in it.
-        SearchResultRow(:final title) => title == label,
-        Tooltip(:final message) => message == label,
-        Semantics(:final properties) => properties.label == label,
-        _ => false,
-      });
+  /// tooltip or its spoken name. It can also rest the mouse there, or keep it
+  /// down for what asks to be [held].
+  Press.on(
+    String label, {
+    this.right = false,
+    bool rests = false,
+    HoldWeight? held,
+  }) : name = label,
+       _skipped = 0,
+       _typed = null,
+       _key = null,
+       _scroll = null,
+       _rest = rests ? 4 : null,
+       _holds = held?.time,
+       _within = null,
+       _matches = ((widget) => switch (widget) {
+         Text(:final data) => data == label,
+         // The whole row takes the click, not the text in it.
+         SearchResultRow(:final title) => title == label,
+         Tooltip(:final message) => message == label,
+         Semantics(:final properties) => properties.label == label,
+         _ => false,
+       });
 
   /// Types [text], a letter at a time, over what the input that has the
   /// keyboard holds.

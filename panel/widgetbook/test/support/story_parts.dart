@@ -48,11 +48,13 @@ const phoneWindow = Size(390, 844);
 
 /// Renders every story of [part] with each option of its choice knobs
 /// (dropdowns, segments and switches) and each state of its switchboards in
-/// turn, its initial knobs, its loading state and its switchboards again in the
-/// window of a phone, and its initial knobs in the dark theme.
+/// turn. An option can bring knobs of its own, and then each of their options
+/// shows with it. All of that shows again in the window of a phone, and the
+/// initial knobs in the dark theme.
 ///
 /// A short run takes some of the options of a knob over data, such as every
-/// published type.
+/// published type. On a phone it only shows the initial knobs, the loading state
+/// and the switchboards.
 ///
 /// A story fails when it throws or overflows in any variant. A widget of the
 /// panel fails when no story of any part shows it, which the part that finishes
@@ -93,13 +95,11 @@ void renderStories(int part) {
       for (final (index, name) in switchboard().states.indexed) {
         if (index == switchboard().state) continue;
         switchboard().onChanged(index);
-        if (!full) {
-          // A state that mounts a new Story needs its mount frame and initial
-          // connections before watch jumps seconds ahead.
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 100));
-          await tester.pump(const Duration(milliseconds: 100));
-        }
+        // A state that mounts a new Story needs its mount frame and initial
+        // connections before watch jumps seconds ahead.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 100));
         await watch(tester, "$story, $name");
         if (full) {
           // What arrives in steps takes no more than a short one per frame.
@@ -135,24 +135,36 @@ void renderStories(int part) {
     testWidgets("$path renders every variant", (tester) async {
       await pump(tester, story.builder, path: path);
       await watch(tester, "$path (initial)");
-      final variants = storyVariants(tester.storyKnobs.values);
+      final options = storyOptions(tester.storyKnobs.values);
       await watchStates(tester, "$path (initial)");
 
-      for (final variant in variants) {
+      final variants = [
+        for (final (knob, option) in options) {knob: option},
+      ];
+      // It grows with the options that a variant brings.
+      for (var index = 0; index < variants.length; index++) {
+        final variant = variants[index];
         final name = variant.entries
             .map((knob) => "${knob.key}=${knob.value}")
             .join(",");
         await pump(tester, story.builder, path: path, knobs: variant);
         await watch(tester, "$path ($name)");
+        for (final (knob, option) in storyOptions(tester.storyKnobs.values)) {
+          if (options.add((knob, option))) {
+            variants.add({...variant, knob: option});
+          }
+        }
       }
 
       for (final knobs in [
         const <String, String>{},
         // What stands in for a list is made for the phone separately.
         ...variants.where(
-          (variant) => variant.values.any(
-            (value) => value.toLowerCase().contains("loading"),
-          ),
+          (variant) =>
+              full ||
+              variant.values.any(
+                (value) => value.toLowerCase().contains("loading"),
+              ),
         ),
       ]) {
         // Nothing of the window before carries over to the phone.

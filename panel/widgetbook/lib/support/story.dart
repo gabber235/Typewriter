@@ -55,6 +55,17 @@ class Story extends HookWidget {
   /// it shows. It has to keep the panel in the tree.
   final Widget Function(StoryRun run)? around;
 
+  /// A part by itself keeps off the edge of a phone, as it does in the panel.
+  static PanelLocation? _offTheEdge(PanelLocation? at) => switch (at) {
+    ComponentLocation(:final child) => PanelLocation.component(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: child,
+      ),
+    ),
+    _ => at,
+  };
+
   /// How often the running services of a story report in, well within the time
   /// the panel lets one be silent. A story may stay open for hours.
   static const _reportsEvery = Duration(seconds: 30);
@@ -123,7 +134,7 @@ class Story extends HookWidget {
     Widget panelOver(World world) => PressedAtStart(
       key: around == null ? ValueKey(identity) : pressing,
       presses: presses,
-      child: StoryKeyboard(child: PanelStage.world(world, at: at)),
+      child: StoryKeyboard(child: PanelStage.world(world, at: _offTheEdge(at))),
     );
     if (film case final film? when filmed) {
       return FilmStage(
@@ -226,31 +237,19 @@ extension StoryKnobs on KnobsBuilder {
   );
 }
 
-/// How a form field story shows its field: whether it is enabled or read
-/// only, and how wide it is.
+/// How a form field story shows its field: whether it is enabled or read only.
 final class FieldKnobs {
-  const FieldKnobs({
-    this.enabled = true,
-    this.readOnly = false,
-    this.width = 420,
-  });
+  const FieldKnobs({required this.enabled, required this.readOnly});
 
   final bool enabled;
   final bool readOnly;
-  final double width;
 }
 
 /// The knobs every form field story offers.
 extension FieldStoryKnobs on KnobsBuilder {
-  /// The Enabled, Read only and Field width knobs.
+  /// The Enabled and Read only knobs.
   FieldKnobs field() => FieldKnobs(
     enabled: boolean(label: "Enabled", initialValue: true),
     readOnly: boolean(label: "Read only", initialValue: false),
-    width: this.double.slider(
-      label: "Field width",
-      initialValue: 420,
-      min: 260,
-      max: 640,
-    ),
   );
 }

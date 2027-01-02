@@ -5,190 +5,107 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
+/// When the harvest festival starts, with the popup that picks a day and a
+/// time. Dates outside of what is allowed cannot be picked.
 @widgetbook.UseCase(
   name: "Date and time field",
   type: DateTimePickerField,
-  path: "Building blocks/Color and date",
+  path: "Building blocks/Fields",
 )
-Widget dateTimePickerFieldUseCase(BuildContext context) => Story(
-  const [],
-  at: PanelLocation.component(
-    DateTimePickerFieldStory(
-      includeDate: context.knobs.boolean(
-        label: "Include date",
-        initialValue: true,
-      ),
-      includeTime: context.knobs.boolean(
-        label: "Include time",
-        initialValue: true,
-      ),
-      showPicker: context.knobs.boolean(
-        label: "Show picker action",
-        initialValue: true,
-      ),
-      bounded: context.knobs.boolean(
-        label: "Limit to the event window",
-        initialValue: false,
-      ),
-      mixed: context.knobs.boolean(label: "Mixed selection"),
-      field: context.knobs.field(),
-    ),
-  ),
-);
-
-/// Binds a seasonal event start so typed drafts and picker choices report the
-/// timestamp they would write.
-class DateTimePickerFieldStory extends HookWidget {
-  const DateTimePickerFieldStory({
-    this.includeDate = true,
-    this.includeTime = true,
-    this.showPicker = true,
-    this.bounded = false,
-    this.mixed = false,
-    this.field = const FieldKnobs(),
-    super.key,
-  });
-
-  final bool includeDate;
-  final bool includeTime;
-  final bool showPicker;
-  final bool bounded;
-  final bool mixed;
-  final FieldKnobs field;
-
-  @override
-  Widget build(BuildContext context) {
-    final bound = useState<DateTime?>(DateTime.utc(2026, 10, 31, 18, 30));
-    final edited = useState(false);
-    final showsMixed = mixed && !edited.value;
-    final limits = bounded
-        ? DateTimeLimits(
-            earliest: DateTime.utc(2026, 10, 24),
-            latest: DateTime.utc(2026, 11, 7, 23, 59, 59),
-          )
-        : const DateTimeLimits();
-    final parts = !includeTime
-        ? DateTimeParts.date
-        : includeDate
-        ? DateTimeParts.both
-        : DateTimeParts.time;
-    void changed(DateTime next) {
-      edited.value = true;
-      bound.value = next;
-    }
-
-    void cleared() {
-      edited.value = true;
-      bound.value = null;
-    }
-
-    return SizedBox(
-      width: field.width,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          const Text("Harvest festival start"),
-          // A mixed selection shows no value until the user edits it; the
-          // display knobs shape the field once it holds a value.
-          if (showsMixed)
-            DateTimePickerField(
-              value: null,
-              mixed: true,
-              parts: parts,
-              enabled: field.enabled,
-              readOnly: field.readOnly,
-              onChanged: changed,
-              onCleared: cleared,
-            )
-          else
-            DateTimePickerField(
-              value: bound.value,
-              parts: parts,
-              showPicker: showPicker,
-              limits: limits,
-              enabled: field.enabled,
-              readOnly: field.readOnly,
-              onChanged: changed,
-              onCleared: cleared,
-            ),
-          Text(switch ((showsMixed, bound.value)) {
-            (true, _) => "Bound start: mixed",
-            (_, null) => "Bound start: empty",
-            (_, final value?) => "Bound start: ${value.toIso8601String()}",
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-@widgetbook.UseCase(
-  name: "Date and time popup",
-  type: DateTimePickerSurface,
-  path: "Building blocks/Color and date",
-)
-Widget dateTimePickerSurfaceUseCase(BuildContext context) {
-  final parts = context.knobs.object.dropdown(
-    label: "Parts",
+Widget dateTimePickerFieldUseCase(BuildContext context) {
+  final value = context.knobs.object.dropdown<String>(
+    label: "Value",
+    options: const ["A moment", "Nothing yet", _differs],
+    initialOption: "A moment",
+  );
+  final parts = context.knobs.object.segmented(
+    label: "Asks for",
     options: DateTimeParts.values,
     initialOption: DateTimeParts.both,
     labelBuilder: (parts) => parts.label.formatted,
   );
-  final bounded = context.knobs.boolean(label: "Limit to the event window");
   final choosing = context.knobs.object.segmented(
     label: "Choosing",
     options: const ["A day", "A month", "A year"],
     initialOption: "A day",
   );
+  final typed = context.knobs.boolean(label: "Can only be typed");
+  final field = context.knobs.field();
+  final opens = field.enabled && !field.readOnly && !typed;
   return Story(
     const [],
-    presses: [
-      if (parts.hasDate)
-        ...switch (choosing) {
-          "A month" => [Press.on("October")],
-          "A year" => [Press.on("2026")],
-          _ => const [],
-        },
-    ],
+    presses: opens
+        ? context.knobs.startsOpen([
+            Press.on("Open picker"),
+            if (parts.hasDate && value == "A moment")
+              ...switch (choosing) {
+                "A month" => [Press.on("October")],
+                "A year" => [Press.on("2026")],
+                _ => const [],
+              },
+          ])
+        : const [],
     at: PanelLocation.component(
-      DateTimePickerSurfaceStory(
+      _FestivalStart(
+        initial: value == "A moment"
+            ? DateTime.utc(2026, 10, 31, 18, 30)
+            : null,
+        mixed: value == _differs,
         parts: parts,
-        limits: bounded
+        showPicker: !typed,
+        limits: context.knobs.boolean(label: "Only around the festival")
             ? DateTimeLimits(
                 earliest: DateTime.utc(2026, 10, 24),
                 latest: DateTime.utc(2026, 11, 7, 23, 59, 59),
               )
             : const DateTimeLimits(),
+        field: field,
       ),
     ),
   );
 }
 
-/// The open date and time popup of a seasonal event start, keeping the
-/// moment it picks.
-class DateTimePickerSurfaceStory extends HookWidget {
-  const DateTimePickerSurfaceStory({
+/// Several events are selected, and they do not start together.
+const _differs = "Several that differ";
+
+class _FestivalStart extends HookWidget {
+  const _FestivalStart({
+    required this.initial,
+    required this.mixed,
     required this.parts,
+    required this.showPicker,
     required this.limits,
-    super.key,
+    required this.field,
   });
 
+  final DateTime? initial;
+  final bool mixed;
   final DateTimeParts parts;
+  final bool showPicker;
   final DateTimeLimits limits;
+  final FieldKnobs field;
 
   @override
   Widget build(BuildContext context) {
-    final value = useState(DateTime.utc(2026, 10, 31, 18, 30));
+    final value = useState(initial);
+    final differs = useState(mixed);
+    void become(DateTime? next) {
+      differs.value = false;
+      value.value = next;
+    }
+
     return SizedBox(
-      width: 360,
-      child: DateTimePickerSurface(
+      width: 420,
+      child: DateTimePickerField(
         value: value.value,
+        mixed: differs.value,
         parts: parts,
+        showPicker: showPicker,
         limits: limits,
-        enabled: true,
-        onChanged: (next) => value.value = next,
+        enabled: field.enabled,
+        readOnly: field.readOnly,
+        onChanged: become,
+        onCleared: () => become(null),
       ),
     );
   }

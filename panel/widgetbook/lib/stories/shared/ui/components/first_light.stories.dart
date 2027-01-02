@@ -18,7 +18,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "A page arrives",
   type: FirstLight,
-  path: "Building blocks/Motion",
+  path: "Building blocks/Loading and motion",
 )
 Widget firstLightUseCase(BuildContext context) {
   final page = context.knobs.object.dropdown(

@@ -4,51 +4,49 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/authoring/showcase.dart";
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
+import "package:widgetbook_workspace/stories/shared/editors/presentation/components/styled_texts.dart";
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
-/// The quest layouts the story shows, by knob label: the gallery nodes each
-/// one keeps below the quest's action header.
-const _layouts = <String, Set<String>>{
-  "Every layout": {
-    "status",
-    "enabled",
-    "conditional",
-    "tabs",
-    "list",
-    "add_item",
-    "map",
-    "add_row",
-    "reload",
-    "reward",
-    "route",
-  },
-  "Toggle": {"status", "enabled", "conditional"},
-  "Tabs": {"tabs"},
-  "List": {"list", "add_item"},
-  "Map": {"map", "add_row"},
-  "Realm action": {"reload"},
-  "Fields kept together": {"reward"},
-  "Connected cards": {"route"},
-};
-
+/// Everything an extension can lay out in an inspector: fields, a part that
+/// shows only sometimes, tabs, lists, actions, fields kept together and cards
+/// with lines between them. Resources can stand in it too, where a person opens
+/// them but cannot select or move them.
 @widgetbook.UseCase(
   name: "Layouts and actions",
   type: PortablePresentationNodeRenderer,
   path: "Inspector/Layout and text",
 )
 Widget authoredPresentationInteractionUseCase(BuildContext context) {
-  final layout = context.knobs.object.dropdown(
-    label: "Layout",
-    options: _layouts.keys.toList(),
+  final holds = context.knobs.object.segmented(
+    label: "It holds",
+    options: const ["Fields and actions", "Resources"],
+    initialOption: "Fields and actions",
   );
+  if (holds == "Resources") {
+    return Story(
+      [signedIn(ada, organization: acme), showcaseRealm()],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 640,
+          height: 860,
+          child: RealmEditingScene(
+            builder: (context, workspace, commands) =>
+                AuthoredResourceInspection(
+                  resource: libraryId,
+                  workspace: workspace,
+                  commands: commands,
+                  role: skir.PresentationRole.workspace,
+                  routedResource: libraryId,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
   final readOnly = context.knobs.boolean(label: "Read only");
-  final width = context.knobs.double.slider(
-    label: "Width",
-    initialValue: 640,
-    min: 320,
-    max: 980,
-  );
   return Story(
     [
       signedIn(ada, organization: acme),
@@ -56,14 +54,13 @@ Widget authoredPresentationInteractionUseCase(BuildContext context) {
     ],
     at: PanelLocation.component(
       SizedBox(
-        width: width,
+        width: 640,
         height: 860,
         child: RealmEditingScene(
           builder: (context, workspace, _) => SingleChildScrollView(
-            padding: EdgeInsets.all(context.spacing.space3),
+            padding: EdgeInsets.symmetric(vertical: context.spacing.space3),
             child: _InteractionGallery(
               workspace: workspace,
-              sections: _layouts[layout]!,
               readOnly: readOnly,
             ),
           ),
@@ -76,14 +73,9 @@ Widget authoredPresentationInteractionUseCase(BuildContext context) {
 /// The quest gallery over the panel's editing of the story Realm, with the
 /// outcome of its last action below it, as the panel announces it.
 final class _InteractionGallery extends HookWidget {
-  const _InteractionGallery({
-    required this.workspace,
-    required this.sections,
-    required this.readOnly,
-  });
+  const _InteractionGallery({required this.workspace, required this.readOnly});
 
   final RealmEditing workspace;
-  final Set<String> sections;
   final bool readOnly;
 
   @override
@@ -127,7 +119,7 @@ final class _InteractionGallery extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PortablePresentationNodeRenderer(
-          node: _interactionGallery(sections.contains),
+          node: _interactionGallery,
           scope: PortablePresentationScope(
             operations: operations,
             bindings: {
@@ -157,171 +149,160 @@ final class _InteractionGallery extends HookWidget {
   }
 }
 
-skir.PresentationNode _interactionGallery(
-  bool Function(String node) show,
-) => skir.PresentationNode(
+final _interactionGallery = skir.PresentationNode(
   nodeId: "authored.interaction.gallery",
   properties: skir.PresentationProperties.defaultInstance,
   element: skir.PresentationElement.wrapChildren(
     skir.ChildrenElement.createColumn(
       children: [
-        if (show("status"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.status",
-              skir.PresentationElement.createTextInput(
-                control: _controlRef(_fieldReference("status"), "Status"),
-                appearance: null,
-                content: null,
-                entry: null,
-                mappings: null,
-                options: skir.TextEditingOptions.defaultInstance,
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.status",
+            skir.PresentationElement.createTextInput(
+              control: _controlRef(_fieldReference("status"), "Status"),
+              appearance: null,
+              content: null,
+              entry: null,
+              mappings: null,
+              options: skir.TextEditingOptions.defaultInstance,
+            ),
+          ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.enabled",
+            skir.PresentationElement.wrapToggleInput(
+              (skir.ToggleControl.mutable()
+                    ..control = _controlRef(
+                      _fieldReference("enabled"),
+                      "Show details",
+                    ))
+                  .toFrozen(),
+            ),
+          ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.conditional",
+            skir.PresentationElement.createConditional(
+              condition: skir.ExpressionNode.createInput(
+                binding: _interactionRoot,
+                path: _fieldPath("enabled"),
+              ),
+              whenTrue: presentationText(
+                "conditional.visible",
+                textLiteral("Details are visible"),
+              ),
+              whenFalse: presentationText(
+                "conditional.hidden",
+                textLiteral("Details are hidden"),
               ),
             ),
           ),
-        if (show("enabled"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.enabled",
-              skir.PresentationElement.wrapToggleInput(
-                (skir.ToggleControl.mutable()
-                      ..control = _controlRef(
-                        _fieldReference("enabled"),
-                        "Show details",
-                      ))
-                    .toFrozen(),
-              ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.tabs",
+            skir.PresentationElement.createTabs(
+              tabs: [
+                _tab("general", "General", "General settings"),
+                _tab("advanced", "Advanced", "Advanced settings"),
+                _tab("history", "History", "Change history"),
+                _tab("preview", "Preview", "Preview content"),
+              ],
+              initiallySelectedTabId: "general",
+              appearance: null,
+              spacing: null,
+              contentSpacing: null,
             ),
           ),
-        if (show("conditional"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.conditional",
-              skir.PresentationElement.createConditional(
-                condition: skir.ExpressionNode.createInput(
-                  binding: _interactionRoot,
-                  path: _fieldPath("enabled"),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.list",
+            skir.PresentationElement.createListInput(
+              control: _controlRef(_fieldReference("items"), "Items"),
+              itemPresentation: _reorderableListItem,
+              allowAdd: true,
+              allowRemove: true,
+              allowReorder: true,
+              itemBinding: declareNamedBinding("list_item", textTemplate),
+              indexBinding: declareNamedBinding("list_index", int32Template),
+              appearance: null,
+              content: null,
+            ),
+          ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.add_item",
+            skir.PresentationElement.createButton(
+              label: textLiteral("Add item"),
+              action: skir.EditorAction.wrapLocal(
+                skir.LocalEditorAction.createAppendListItem(
+                  target: _fieldReference("items"),
+                  value: textLiteral("Item 4"),
                 ),
-                whenTrue: presentationText(
-                  "conditional.visible",
-                  textLiteral("Details are visible"),
+              ),
+              appearance: null,
+              icon: null,
+              secondary: const [],
+              consequence: null,
+            ),
+          ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.map",
+            skir.PresentationElement.createMapInput(
+              control: _controlRef(_fieldReference("metadata"), "Metadata"),
+              keyPresentation: null,
+              valuePresentation: null,
+              allowAdd: true,
+              allowRemove: true,
+              keyBinding: declareNamedBinding("map_key", textTemplate),
+              valueBinding: declareNamedBinding("map_value", textTemplate),
+              appearance: null,
+              content: null,
+            ),
+          ),
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.add_row",
+            skir.PresentationElement.createButton(
+              label: textLiteral("Add entry"),
+              action: skir.EditorAction.wrapLocal(
+                skir.LocalEditorAction.createInsertMapRow(
+                  target: _fieldReference("metadata"),
+                  key: textLiteral("chapter"),
+                  value: textLiteral("Arrival"),
                 ),
-                whenFalse: presentationText(
-                  "conditional.hidden",
-                  textLiteral("Details are hidden"),
-                ),
               ),
+              appearance: null,
+              icon: null,
+              secondary: const [],
+              consequence: null,
             ),
           ),
-        if (show("tabs"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.tabs",
-              skir.PresentationElement.createTabs(
-                tabs: [
-                  _tab("general", "General", "General settings"),
-                  _tab("advanced", "Advanced", "Advanced settings"),
-                  _tab("history", "History", "Change history"),
-                  _tab("preview", "Preview", "Preview content"),
-                ],
-                initiallySelectedTabId: "general",
-                appearance: null,
-                spacing: null,
-                contentSpacing: null,
+        ),
+        skir.AxisChild.wrapFixed(
+          presentationNode(
+            "authored.scalar.interaction.reload",
+            skir.PresentationElement.createButton(
+              label: textLiteral("Reload from Realm"),
+              action: skir.EditorAction.wrapRealm(
+                skir.RealmEditorAction.createReload(),
               ),
+              appearance: null,
+              icon: null,
+              secondary: const [],
+              consequence: null,
             ),
           ),
-        if (show("list"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.list",
-              skir.PresentationElement.createListInput(
-                control: _controlRef(_fieldReference("items"), "Items"),
-                itemPresentation: _reorderableListItem,
-                allowAdd: true,
-                allowRemove: true,
-                allowReorder: true,
-                itemBinding: declareNamedBinding("list_item", textTemplate),
-                indexBinding: declareNamedBinding("list_index", int32Template),
-                appearance: null,
-                content: null,
-              ),
-            ),
-          ),
-        if (show("add_item"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.add_item",
-              skir.PresentationElement.createButton(
-                label: textLiteral("Add item"),
-                action: skir.EditorAction.wrapLocal(
-                  skir.LocalEditorAction.createAppendListItem(
-                    target: _fieldReference("items"),
-                    value: textLiteral("Item 4"),
-                  ),
-                ),
-                appearance: null,
-                icon: null,
-                secondary: const [],
-                consequence: null,
-              ),
-            ),
-          ),
-        if (show("map"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.map",
-              skir.PresentationElement.createMapInput(
-                control: _controlRef(_fieldReference("metadata"), "Metadata"),
-                keyPresentation: null,
-                valuePresentation: null,
-                allowAdd: true,
-                allowRemove: true,
-                keyBinding: declareNamedBinding("map_key", textTemplate),
-                valueBinding: declareNamedBinding("map_value", textTemplate),
-                appearance: null,
-                content: null,
-              ),
-            ),
-          ),
-        if (show("add_row"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.add_row",
-              skir.PresentationElement.createButton(
-                label: textLiteral("Add entry"),
-                action: skir.EditorAction.wrapLocal(
-                  skir.LocalEditorAction.createInsertMapRow(
-                    target: _fieldReference("metadata"),
-                    key: textLiteral("chapter"),
-                    value: textLiteral("Arrival"),
-                  ),
-                ),
-                appearance: null,
-                icon: null,
-                secondary: const [],
-                consequence: null,
-              ),
-            ),
-          ),
-        if (show("reload"))
-          skir.AxisChild.wrapFixed(
-            presentationNode(
-              "authored.scalar.interaction.reload",
-              skir.PresentationElement.createButton(
-                label: textLiteral("Reload from Realm"),
-                action: skir.EditorAction.wrapRealm(
-                  skir.RealmEditorAction.createReload(),
-                ),
-                appearance: null,
-                icon: null,
-                secondary: const [],
-                consequence: null,
-              ),
-            ),
-          ),
-        if (show("reward")) skir.AxisChild.wrapFixed(_rewardFields()),
-        if (show("route")) skir.AxisChild.wrapFixed(_questRoute()),
+        ),
+        skir.AxisChild.wrapFixed(_rewardFields()),
+        skir.AxisChild.wrapFixed(_questRoute()),
       ],
       layout: skir.AxisChildrenLayout(
         clipOverflow: false,
@@ -892,74 +873,64 @@ final _interactionRoot = configuredValueBindingId;
 final _listItemBinding = skir.ExpressionBindingId(value: "list_item");
 final _interactionResource = skir.ResourceId(value: "interaction:widgetbook");
 
+/// The texts an inspector can hold: headings that give way to the room there is,
+/// text with a look of its own, and text only the Realm can work out, such as
+/// the preview of a chat message.
 @widgetbook.UseCase(
-  name: "Resource heading",
+  name: "Headings and styled text",
   type: PortablePresentationNodeRenderer,
   path: "Inspector/Layout and text",
 )
-Widget resourceHeadingUseCase(BuildContext context) {
-  return _headingStory(
-    context,
-    ResourceHeadingGallery(
-      title: context.knobs.string(
-        label: "Title",
-        initialValue: "A long book title adapts its inspector",
-      ),
-      multiple: context.knobs.boolean(label: "Multiple selection"),
-    ),
-  );
-}
-
-@widgetbook.UseCase(
-  name: "Fitted rich text",
-  type: PortablePresentationNodeRenderer,
-  path: "Inspector/Layout and text",
-)
-Widget fittedRichTextUseCase(BuildContext context) {
-  return _headingStory(context, const FittedRichText());
-}
-
-Widget _headingStory(BuildContext context, Widget child) => Story(
+Widget headingsAndTextUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
-    SizedBox(
-      width: context.knobs.double.slider(
-        label: "Width",
-        initialValue: 320,
-        min: 80,
-        max: 800,
-      ),
-      child: child,
+    StoryGroups(
+      groups: [
+        for (final (told, width) in const [
+          ("A heading with room", 400.0),
+          ("With little room", 160.0),
+        ])
+          StoryGroup(told, [
+            SizedBox(width: width, child: const ResourceHeadingGallery()),
+          ]),
+        for (final (told, width) in const [
+          ("Text that grows with its room", 480.0),
+          ("And shrinks", 200.0),
+        ])
+          StoryGroup(told, [
+            SizedBox(width: width, child: const FittedRichText()),
+          ]),
+        const StoryGroup("Every style a message can have", [StyledMessage()]),
+        const StoryGroup("Worked out by the Realm, and refused", [
+          SizedBox(width: 260, child: ComputedPreview(answers: true)),
+          SizedBox(width: 260, child: ComputedPreview(answers: false)),
+        ]),
+      ],
     ),
   ),
 );
 
-/// A resource heading as an inspector shows it for one selected resource or
-/// several.
+/// A resource heading as an inspector shows it for one selected resource.
 final class ResourceHeadingGallery extends HookWidget {
-  const ResourceHeadingGallery({
-    this.title = "A long book title that adapts to its inspector",
-    this.multiple = false,
-    super.key,
-  });
-  final String title;
-  final bool multiple;
+  const ResourceHeadingGallery({super.key});
 
   @override
   Widget build(BuildContext context) {
     final operations = useMemoized(PortableOperationResults.new);
     useEffect(() => operations.dispose, [operations]);
     return PortablePresentationNodeRenderer(
-      node: title.portableExpression.resourceHeading(
-        id: "book.heading",
-        color: Colors.blue.portableExpression,
-        identifier: "book:019d1c2a8f7b7cc18c2a4a7b2fd1e281".portableExpression,
-      ),
+      node: "A long book title that adapts to its inspector".portableExpression
+          .resourceHeading(
+            id: "book.heading",
+            color: Colors.blue.portableExpression,
+            identifier:
+                "book:019d1c2a8f7b7cc18c2a4a7b2fd1e281".portableExpression,
+          ),
       scope: PortablePresentationScope(
         operations: operations,
         bindings: {
           panelSelectionCountInput.binding.id: PortableExpressionBinding(
-            value: skir.DataValue.wrapInteger(multiple ? "2" : "1"),
+            value: skir.DataValue.wrapInteger("1"),
           ),
         },
         budget: skir.EvaluationBudget(maxSteps: 1000, maxCollectionItems: 100),
