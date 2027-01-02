@@ -40,11 +40,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794482786,
-        "narHash": "sha256-GfPfIVj3bHkCIrNw69OA2trKy4i0AuoQBJ7VMdWW1Qw=",
+        "lastModified": 1798747274,
+        "narHash": "sha256-zb3HgLYtGSsrSs1f4a50Wzbej9uVoTxIL9zoe+NvqPI=",
         "owner": "gabber235",
         "repo": "flutter-overlay",
-        "rev": "39a5d031120da7cc0eb9a26fd5a133514113214a",
+        "rev": "20c84c24d2c554294217fe6398beedec534890aa",
         "type": "github"
       },
       "original": {
