@@ -195,6 +195,7 @@ void main() {
       var answer = Completer<skir.EmitEventResponse>();
       final events = EngineEvents(
         tab: "tab-1",
+        lost: () => false,
         request: (request) async {
           if (request is skir.EmitEventRequest_checkWrapper) {
             return answer.future;

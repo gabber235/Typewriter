@@ -20,7 +20,17 @@ Raw<RetryWait> connectionRetry(Ref ref) {
     ),
     onlineAgain: networkReturns(),
   );
-  ref.onDispose(wait.dispose);
+  // A refused sign in may have used up its attempts while nobody looked.
+  final window = AppLifecycleListener(
+    onShow: () {
+      final cause = _failureOf(ref.read(natsLifecycleProvider));
+      if (cause != null && _canEndDifferently(cause)) wait.startOver();
+    },
+  );
+  ref.onDispose(() {
+    window.dispose();
+    wait.dispose();
+  });
 
   // A new connection can fail the same way as the one before it.
   (NatsClient?, NatsConnectionState)? last;
@@ -29,15 +39,18 @@ Raw<RetryWait> connectionRetry(Ref ref) {
     final current = (ref.read(natsProvider).value, state);
     if (current == last) return;
     last = current;
-    switch (state) {
-      case NatsConnected():
-        wait.succeeded();
-      case NatsConnecting() || NatsReconnecting():
-        break;
-      case NatsFailed(:final failure):
-        _planAfter(ConnectionProblem.ofConnection(failure).cause, wait);
-      case NatsClosed():
-        _planAfter(ConnectionProblem.ofConnection(null).cause, wait);
+    final cause = _failureOf(state);
+    if (cause == null) {
+      if (state is NatsConnected) wait.succeeded();
+    } else if (_canEndDifferently(cause)) {
+      wait.failed(
+        pauses: cause == ConnectionCause.signInRefused
+            ? refusedSignInPauses
+            : null,
+      );
+    } else {
+      // A definitive refusal also ends any earlier scheduled retry.
+      wait.succeeded();
     }
   }
 
@@ -48,16 +61,15 @@ Raw<RetryWait> connectionRetry(Ref ref) {
   return wait;
 }
 
-void _planAfter(ConnectionCause cause, RetryWait wait) {
-  if (cause == ConnectionCause.signInRefused) {
-    wait.failed(pauses: refusedSignInPauses);
-  } else if (cause.remedy.triesAgain) {
-    wait.failed();
-  } else {
-    // A definitive refusal also ends any earlier scheduled retry.
-    wait.succeeded();
-  }
-}
+/// Why the connection in [state] is over, or null while it is not.
+ConnectionCause? _failureOf(NatsConnectionState state) => switch (state) {
+  NatsFailed(:final failure) => ConnectionProblem.ofConnection(failure).cause,
+  NatsClosed() => ConnectionProblem.ofConnection(null).cause,
+  NatsConnected() || NatsConnecting() || NatsReconnecting() => null,
+};
+
+bool _canEndDifferently(ConnectionCause cause) =>
+    cause == ConnectionCause.signInRefused || cause.remedy.triesAgain;
 
 /// The pauses after a refused sign in. A refusal can mean the service checking
 /// sign ins is still starting.

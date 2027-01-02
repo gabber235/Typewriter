@@ -203,6 +203,26 @@ void main() {
     expect(nats.connections, hasLength(tries + 2));
   });
 
+  testWidgets("returning to the window tries again after refused retries "
+      "ran out unseen", (tester) async {
+    final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
+    final nats = panel.world.nats;
+    final tries = nats.connections.length;
+    tester.hideWindow();
+    nats.disconnect(failure: _failure(NatsFailureKind.authentication));
+    for (final seconds in [5, 15, 45, 120, 240, 600]) {
+      await tester.pump(Duration(seconds: seconds));
+      await tester.pump();
+    }
+    expect(nats.connections, hasLength(tries + 5));
+
+    nats.openIn(const NatsConnected());
+    tester.showWindow();
+    await panel.settle();
+    expect(nats.connections, hasLength(tries + 6));
+    expect(panel.field("Note").exists, isTrue);
+  });
+
   testWidgets("five refused retries leave signing in up to the user", (
     tester,
   ) async {
