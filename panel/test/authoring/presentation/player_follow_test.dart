@@ -250,6 +250,76 @@ void main() {
     await panel.settle();
   });
 
+  testWidgets("an open view asks nothing of a connection that is gone", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester);
+    final engines = panel.world.requireEngines;
+    final nats = panel.world.nats;
+    Iterable<FakeNatsRequest> asked() => nats.connections
+        .expand((connection) => connection.requests)
+        .where((request) => request.subject.contains(".view.watch."));
+    await choose(panel, "Steve");
+    final open = engines.openViews;
+    expect(open, isPositive);
+    final before = asked().length;
+    await tester.pump(const Duration(seconds: 10));
+    expect(asked(), hasLength(before + open), reason: "each view renews");
+
+    nats.move(
+      const NatsReconnecting(
+        NatsClientException(kind: NatsFailureKind.unavailable, message: ""),
+      ),
+    );
+    final lost = asked().length;
+    await tester.pump(const Duration(seconds: 25));
+    expect(asked(), hasLength(lost));
+
+    nats.reconnect();
+    await panel.settle();
+    final back = asked().length;
+    await tester.pump(const Duration(seconds: 10));
+    expect(asked().length, greaterThan(back));
+    expect(on, findsOneWidget);
+  });
+
+  testWidgets("an action is not checked over a connection that is gone", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester);
+    final nats = panel.world.nats;
+    Iterable<FakeNatsRequest> asked() => nats.connections
+        .expand((connection) => connection.requests)
+        .where((request) => request.subject.contains(".event.emit"));
+    final events = panel.container.listen(
+      engineEventsProvider(panel.world.requireRealm.scope),
+      (_, _) {},
+    );
+    final told = <ActionAvailability>[];
+    final watching = events
+        .read()
+        .watch(skir.DataValue.wrapStringValue("wave"))
+        .listen(told.add);
+    await tester.pump(const Duration(seconds: 6));
+    expect(asked(), isNotEmpty);
+
+    nats.disconnect();
+    final lost = asked().length;
+    await tester.pump(const Duration(seconds: 12));
+    expect(asked(), hasLength(lost));
+    expect(
+      told.last,
+      const ActionAvailability.unavailable("No game server can be reached"),
+    );
+
+    nats.reconnect();
+    await tester.pump(const Duration(seconds: 1));
+    expect(asked().length, greaterThan(lost));
+    unawaited(watching.cancel());
+    events.close();
+    await panel.settle();
+  });
+
   testWidgets("a player nothing can be heard of says why", (tester) async {
     final panel = await openRealm(tester);
     await choose(panel, "Steve");
