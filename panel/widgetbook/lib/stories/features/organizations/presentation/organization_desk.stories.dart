@@ -7,9 +7,9 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The numbers of an organization, from its first day up to many thousands.
 @widgetbook.UseCase(
-  name: "The desk",
+  name: "The desk on an organization page",
   type: OrganizationDesk,
-  path: "Organization/Settings",
+  path: "Organization/Organizations",
 )
 Widget organizationDeskUseCase(BuildContext context) {
   final size = context.knobs.object.dropdown(
@@ -17,12 +17,6 @@ Widget organizationDeskUseCase(BuildContext context) {
     options: _Size.values,
     labelBuilder: (size) => size.label,
     initialOption: _Size.hundred,
-  );
-  final width = context.knobs.double.slider(
-    label: "Width",
-    initialValue: 520,
-    min: 300,
-    max: 664,
   );
   return Story(
     const [],
@@ -33,8 +27,8 @@ Widget organizationDeskUseCase(BuildContext context) {
           child: Center(
             child: SingleChildScrollView(
               padding: EdgeInsets.all(context.spacing.space6),
-              child: SizedBox(
-                width: width,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: size.desk(Generator(context.knobs.seed())),
               ),
             ),
