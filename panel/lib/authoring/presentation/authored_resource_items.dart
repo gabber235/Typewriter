@@ -779,7 +779,6 @@ class AuthoredGraphItem extends HookConsumerWidget {
       ref.read(writingInPlaceProvider(scope).notifier).start(resource);
     }
 
-    // What is inside starts over when the item is selected.
     return PressedTwice(
       onPressedTwice: written && !writing ? write : null,
       child: Selector(
