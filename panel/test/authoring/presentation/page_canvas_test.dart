@@ -82,6 +82,48 @@ void main() {
     await panel.settle();
   }
 
+  testWidgets("the page stays as it is built while the inspector slides open", (
+    tester,
+  ) async {
+    final panel = await openPage(
+      tester,
+      size: const Size(1600, 900),
+      motion: true,
+    );
+    double width() => tester.getSize(find.byType(Graph)).width;
+    final built = <Type>{};
+    debugOnRebuildDirtyWidget = (element, _) =>
+        built.add(element.widget.runtimeType);
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    panel.container
+        .read(selectionProvider.notifier)
+        .select(
+          AuthoringResourceIdentifier.inScope(_scope, _named("calm_sea")),
+        );
+    // What is selected looks different and offers other actions at once.
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    built.clear();
+    final start = width();
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    debugOnRebuildDirtyWidget = null;
+
+    expect(width(), lessThan(start - 100));
+    expect(
+      built.intersection({
+        Selector,
+        PortablePresentationNodeRenderer,
+        GraphToolbar,
+        ActionRow,
+      }),
+      isEmpty,
+    );
+  });
+
   testWidgets("a card tells what its entry is about: words, a formula as it "
       "is written, a count, or the event it waits for", (tester) async {
     // The font of tests is so wide that a name would take the second line.

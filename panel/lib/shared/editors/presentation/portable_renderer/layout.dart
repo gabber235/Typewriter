@@ -211,10 +211,10 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     }
 
     if (!vertical || element.children.length != 1) return buildAxis(null);
-    return LayoutBuilder(
-      builder: (context, constraints) => buildAxis(
-        constraints.hasBoundedHeight ? constraints.maxHeight : null,
-      ),
+    return RoomBuilder(
+      of: (constraints) =>
+          constraints.hasBoundedHeight ? constraints.maxHeight : null,
+      builder: (context, height) => buildAxis(height),
     );
   }
 

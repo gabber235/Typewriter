@@ -9,6 +9,7 @@ import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import com.typewritermc.services.libs.communicator.nats.NatsConnectionConfiguration
 import com.typewritermc.services.libs.communicator.nats.NatsMessageTransport
 import com.typewritermc.services.libs.communicator.transfer.TransportLimits
+import io.natskt.jetstream.api.kv.KeyValueBucket
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +112,8 @@ class MemoryNatsBroker(
         override val connectivity = MutableStateFlow(NatsClientConnectivity.Connected)
         override val jetStream: io.natskt.jetstream.api.JetStreamClient
             get() = throw UnsupportedOperationException("The memory broker has no JetStream; use NatsTestServer.startWithJetStream")
+
+        override fun shared(opened: KeyValueBucket): KeyValueBucket = opened
 
         override suspend fun connect(): Result<Unit> = Result.success(Unit)
 

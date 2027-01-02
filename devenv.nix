@@ -178,4 +178,16 @@ in
         always_run = true;
       };
     };
+
+  # WORKAROUND: in a linked worktree, prek 0.6 installs hooks for that worktree alone by default, and refuses
+  # because the main checkout already has them. devenv means every worktree to share the hooks. Remove this
+  # once devenv's own install passes `--scope repo`.
+  git-hooks.package =
+    pkgs.writeShellScriptBin "prek" ''
+      if [[ "''${1-}" == install ]]; then set -- "$@" --scope repo; fi
+      exec ${pkgs.prek}/bin/prek "$@"
+    ''
+    // {
+      inherit (pkgs.prek) pname version;
+    };
 }

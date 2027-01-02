@@ -92,6 +92,7 @@ class _MenuAnchorState extends State<_MenuAnchor>
   }
 
   void _openRequested(Offset? position, VoidCallback show) {
+    if (widget.items.isEmpty) return;
     if (!_focus.hasFocus) {
       _previousFocus = widget.returnFocus ?? FocusManager.instance.primaryFocus;
     }
