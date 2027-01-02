@@ -102,6 +102,8 @@ final class WindowBar {
   /// Does what the user chose for a double click on a title bar.
   private func click() {
     guard clicks > 0, clicks.isMultiple(of: 2) else { return }
+    // A busy app tells of both clicks after the second one, and they make one double click.
+    clicks = 0
     switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
     case "None": break
     case "Minimize": window?.performMiniaturize(nil)

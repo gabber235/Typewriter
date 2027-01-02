@@ -152,6 +152,14 @@ static void act(WindowBar* self, const gchar* click) {
   }
 }
 
+static void click(WindowBar* self) {
+  if (self->clicks == 0 || self->clicks % 2 != 0) return;
+  // A busy app tells of both clicks after the second one, and they make one
+  // double click.
+  self->clicks = 0;
+  act(self, "gtk-titlebar-double-click");
+}
+
 static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
                            gpointer user_data) {
   WindowBar* self = WINDOW_BAR(user_data);
@@ -162,7 +170,7 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
   } else if (g_str_equal(method, "drag")) {
     drag(self);
   } else if (g_str_equal(method, "click")) {
-    if (self->clicks % 2 == 0) act(self, "gtk-titlebar-double-click");
+    click(self);
   } else if (g_str_equal(method, "menu")) {
     act(self, "gtk-titlebar-right-click");
   } else if (g_str_equal(method, "minimize")) {
