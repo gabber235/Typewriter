@@ -93,8 +93,7 @@ class NatsTestServer private constructor(
                     "$port",
                     "--http_port",
                     "$RANDOM_PORT",
-                )
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                ).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start()
             val ready = CompletableFuture<Addresses>()
             thread(isDaemon = true, name = "nats-test-server-log") { process.errorStream.bufferedReader().announceReady(ready) }

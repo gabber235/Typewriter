@@ -59,7 +59,11 @@ val NatsSubscriptionReleaseTest by testSuite(testConfig = TestConfig.testScope(i
             coroutineScope {
                 repeat(REQUESTS) { number ->
                     launch {
-                        buckets.bucket("answered").create("key.$number", byteArrayOf(1), 5.minutes).shouldBeInstanceOf<KeyValueWrite.Written>()
+                        buckets
+                            .bucket(
+                                "answered",
+                            ).create("key.$number", byteArrayOf(1), 5.minutes)
+                            .shouldBeInstanceOf<KeyValueWrite.Written>()
                         buckets.bucket("answered").get("key.$number").shouldBeInstanceOf<KeyValueRead.Found>()
                     }
                 }
