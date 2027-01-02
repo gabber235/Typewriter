@@ -30,28 +30,7 @@ class StepButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     // Nobody may change it, so there is nothing to press.
     if (onLess == null && onMore == null) return const SizedBox.shrink();
-    if (_StepRoom.isNarrow(context)) {
-      // Too small for a finger. A person types there, or drags what stands
-      // before the value.
-      if (usesTouch) return const SizedBox.shrink();
-      return Revealed.makingRoom(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _SmallStep(
-              label: more,
-              icon: Icons.keyboard_arrow_up_rounded,
-              onPressed: onMore,
-            ),
-            _SmallStep(
-              label: less,
-              icon: Icons.keyboard_arrow_down_rounded,
-              onPressed: onLess,
-            ),
-          ],
-        ),
-      );
-    }
+    if (_StepRoom.isNarrow(context)) return const SizedBox.shrink();
     return Revealed.makingRoom(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -74,8 +53,9 @@ class StepButtons extends StatelessWidget {
   }
 }
 
-/// A field whose value has [StepButtons]. Where it is too narrow for both beside
-/// each other, such as one of three coordinates, they stand above each other.
+/// A field whose value has [StepButtons]. Where it is too narrow for them, such
+/// as one of four numbers in a row, it leaves them out: the number always shows.
+/// A person types there, uses the arrows, or drags what stands before the value.
 class SteppedField extends StatelessWidget {
   const SteppedField({required this.child, super.key});
 
@@ -103,43 +83,4 @@ class _StepRoom extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_StepRoom old) => narrow != old.narrow;
-}
-
-class _SmallStep extends StatelessWidget {
-  const _SmallStep({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    enabled: onPressed != null,
-    label: label,
-    onTap: onPressed,
-    child: ControlDetector(
-      // The keyboard types the value, so it has nothing to do here.
-      highlighted: false,
-      onPressed: onPressed,
-      builder: (context, touch) => SizedBox(
-        width: 22,
-        height: context.spacing.space4,
-        child: Icon(
-          icon,
-          size: 16,
-          color: Color.lerp(
-            context.colors.contentSecondary,
-            context.colors.contentPrimary,
-            touch.reach.clamp(0, 1),
-          ),
-        ),
-      ),
-    ),
-  );
 }

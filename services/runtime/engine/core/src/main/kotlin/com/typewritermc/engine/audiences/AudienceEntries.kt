@@ -67,7 +67,7 @@ interface AudienceEntry : AudienceChild {
 @TypewriterType(id = "01b2c4a1-6e10-7c35-9a41-5d0f4be27a01")
 @TypewriterDisplay(
     name = "Formula Audience",
-    description = "Holds the players a formula is true for.",
+    description = "Includes players who meet the condition in your formula.",
     icon = "mdi:account-filter",
     color = "#4CAF50",
 )
@@ -87,7 +87,7 @@ data class FormulaAudienceEntry(
 @TypewriterType(id = "01b2c4a1-6e10-7c35-9a41-5d0f4be27a02")
 @TypewriterDisplay(
     name = "Trigger Audience",
-    description = "Starts its links when a player enters or leaves the audience above it.",
+    description = "Follows links when a player joins or leaves the audience above this entry.",
     icon = "mdi:account-arrow-right",
     color = "#4CAF50",
 )

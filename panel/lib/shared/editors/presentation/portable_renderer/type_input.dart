@@ -19,31 +19,24 @@ extension _PortableTypeInputRendering on PortablePresentationNodeRenderer {
     return _controlFrame(
       input.control,
       childScope,
-      ChoiceWell(
-        key: ValueKey("${node.nodeId}.type"),
-        icon: const Icon(Icons.category_outlined),
-        label: "Type",
-        value: chosen == null
-            ? null
-            : catalog?.typeUseName(chosen, nameOf: creatorTypes?.nameOf) ??
-                  "Unknown type",
-        placeholder: "Choose a type",
-        onPressed: catalog == null || !childScope.enabled || childScope.readOnly
-            ? null
-            : () async {
-                final type = await showTypeUsePicker(
-                  context,
-                  title: "Choose a type",
-                  catalog: catalog,
-                  creatorTypes: creatorTypes,
-                );
-                if (type == null || !context.mounted) return;
-                childScope.writePayload(
-                  input.control.binding,
-                  skir.DataValue.wrapTypeUse(type),
-                );
-              },
-      ),
+      catalog == null
+          ? _diagnostic("The types of this server are not there yet.")
+          : TypeUseField(
+              key: ValueKey("${node.nodeId}.type"),
+              label:
+                  childScope.associationFor(input.control).semanticLabel ??
+                  "Type",
+              selected: chosen,
+              placeholder: "Choose a type",
+              catalog: catalog,
+              creatorTypes: creatorTypes,
+              onChosen: !childScope.enabled || childScope.readOnly
+                  ? null
+                  : (type) => childScope.writePayload(
+                      input.control.binding,
+                      skir.DataValue.wrapTypeUse(type),
+                    ),
+            ),
     );
   }
 

@@ -69,8 +69,8 @@ void main() {
     expect(panel.shows("3 of 10 objectives"), isTrue);
     expect(panel.shows("Find the lost lantern before nightfall"), isTrue);
 
-    await panel.tabTo("Details", limit: 20);
-    await panel.press(LogicalKeyboardKey.enter);
+    await panel.tabTo("Summary", limit: 20);
+    await panel.press(LogicalKeyboardKey.arrowRight);
     expect(panel.shows("Starts at the village gate"), isTrue);
     expect(panel.shows("Find the lost lantern before nightfall"), isFalse);
 

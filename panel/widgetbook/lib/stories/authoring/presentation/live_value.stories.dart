@@ -7,9 +7,9 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The mood of the chosen player, which the inspector of a message reads from
-/// the running game. The button below follows that player, and opens what they
-/// select there.
+/// The inspector of a message that shows how the player chosen at the left feels
+/// right now, read from the running game. Its button follows that player, and
+/// opens what they select there.
 @widgetbook.UseCase(
   name: "Value from the game",
   type: EngineLiveViews,
@@ -21,7 +21,11 @@ Widget liveValueUseCase(BuildContext context) {
     [
       signedIn(ada, organization: acme),
       realmServing(message.draft.toDocument()),
+      RealmIsOpen(storyRealmScope),
       playersOnline(const ["Steve"]),
+      selected([
+        AuthoringResourceIdentifier.inScope(storyRealmScope, message.resource),
+      ]),
       ...context.knobs.traits("The game", {
         "Knows the value": [
           remembersPlayer("Steve"),
@@ -43,19 +47,15 @@ Widget liveValueUseCase(BuildContext context) {
     ],
     at: PanelLocation.component(
       SizedBox(
-        width: 420,
-        child: RealmEditingScene(
-          builder: (context, workspace, _) => Column(
-            spacing: context.spacing.space4,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              XRayCard(scope: storyRealmScope),
-              _LiveMessage(
-                resource: message.resource,
-                document: workspace.document,
-              ),
-            ],
+        width: 960,
+        height: 560,
+        child: InspectorScaffold(
+          child: Align(
+            alignment: AlignmentDirectional.bottomStart,
+            child: SizedBox(
+              width: 320,
+              child: XRayCard(scope: storyRealmScope),
+            ),
           ),
         ),
       ),
@@ -63,46 +63,25 @@ Widget liveValueUseCase(BuildContext context) {
   );
 }
 
-/// The inspector of [resource], which reads the game of the story Realm for
-/// the player chosen in it.
-class _LiveMessage extends HookConsumerWidget {
-  const _LiveMessage({required this.resource, required this.document});
-
-  final skir.ResourceId resource;
-  final AuthoringDocument document;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final target = ref.watch(chosenTargetProvider(storyRealmScope));
-    final host = useMemoized(() {
-      final selected = document.catalog.selectPresentation(
-        document.resource(resource)!.configuration,
-        skir.PresentationRole.inspector,
-      ) as SelectedEditorPresentation;
-      return AuthoredPresentationHost(
-        resource: resource,
-        source: document,
-        material: selected.material,
-        role: selected.resolvedRole,
-        budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
-        capabilities: PortablePresentationCapabilities(
-          live: EngineLiveViews(storyRealmScope),
-        ),
-      );
-    });
-    useEffect(() => host.dispose, [host]);
-    return PortablePresentationRenderer(
-      host: host,
-      hostContext: HostContext(
-        targetProtagonist: target?.session.protagonist,
-        targetName: target?.name,
-      ),
-    );
-  }
-}
-
 final _mood = testTypeId("Mood");
 final _steve = skir.PrincipalId(kind: "minecraft", id: "steve");
+
+skir.PresentationNode _titled(
+  String title,
+  String id,
+  skir.PresentationElement element,
+) =>
+    (presentationNode(id, element).toMutable()
+          ..header = skir.PresentationHeader(
+            binding: null,
+            title: skir.PresentationHeaderTitle.wrapText(textLiteral(title)),
+            description: null,
+            initiallyExpanded: null,
+            items: const [],
+            headerPadding: null,
+            contentPadding: null,
+          ))
+        .toFrozen();
 
 /// A message whose inspector shows the mood of the chosen player and leaves
 /// what it shows meanwhile to the panel.
@@ -119,8 +98,8 @@ AuthoredDraft _message() {
     inspectorLayout: presentationColumn(
       "mood",
       [
-        presentationText("mood.label", textLiteral("Mood of the player")),
-        presentationNode(
+        _titled(
+          "How the player feels",
           "mood.value",
           skir.PresentationElement.createLive(
             type: _mood,
@@ -148,8 +127,8 @@ AuthoredDraft _message() {
             unavailable: null,
           ),
         ),
-        presentationText("picks.label", textLiteral("Opens what they select")),
-        presentationNode(
+        _titled(
+          "Open what they select",
           "picks",
           skir.PresentationElement.createPicks(
             handlers: [
@@ -174,7 +153,7 @@ AuthoredDraft _message() {
       layout: skir.AxisChildrenLayout(
         joined: false,
         clipOverflow: false,
-        spacing: 4,
+        spacing: 16,
         mainAxisAlignment: skir.MainAxisAlignment.start,
         crossAxisAlignment: skir.CrossAxisAlignment.start,
       ),

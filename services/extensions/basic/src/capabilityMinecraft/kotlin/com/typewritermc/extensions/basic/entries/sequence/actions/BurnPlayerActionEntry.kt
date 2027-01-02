@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 @TypewriterType(id = "5d4c382b7a60466b9cffdf7b3796ff6e")
 @TypewriterDisplay(
     name = "Burn Player Action",
-    description = "Sets the player on fire for a while. No time at all puts the fire out.",
+    description = "Sets the player on fire. Set the time to zero to put the fire out.",
     icon = "mdi:fire",
     color = Color.Hex.RED,
 )

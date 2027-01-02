@@ -39,7 +39,7 @@ sealed interface InventorySlot {
     /** Slot [index] of the hotbar, 0 to 8, or of the three rows above it, 9 to 35. */
     @TypewriterDisplay(
         name = "Numbered slot",
-        description = "A numbered slot: 0 to 8 is the hotbar, 9 to 35 the rows above it.",
+        description = "Use 0 to 8 for the hotbar and 9 to 35 for the rows above it.",
         icon = "mdi:grid",
     )
     data class Storage(
@@ -58,19 +58,19 @@ sealed interface InventorySlot {
     @TypewriterDisplay(description = "The hotbar slot the player has selected.", icon = "mdi:hand-front-right-outline")
     data object MainHand : InventorySlot
 
-    @TypewriterDisplay(description = "The slot for the other hand, such as for a shield.", icon = "mdi:hand-back-left-outline")
+    @TypewriterDisplay(description = "The player can hold a second item here, such as a shield.", icon = "mdi:hand-back-left-outline")
     data object OffHand : InventorySlot
 
-    @TypewriterDisplay(description = "What the player wears on their head.", icon = "mdi:hard-hat")
+    @TypewriterDisplay(icon = "mdi:hard-hat")
     data object Helmet : InventorySlot
 
-    @TypewriterDisplay(description = "What the player wears on their chest.", icon = "mdi:tshirt-crew-outline")
+    @TypewriterDisplay(icon = "mdi:tshirt-crew-outline")
     data object Chestplate : InventorySlot
 
-    @TypewriterDisplay(description = "What the player wears on their legs.", icon = "mdi:human-male")
+    @TypewriterDisplay(icon = "mdi:human-male")
     data object Leggings : InventorySlot
 
-    @TypewriterDisplay(description = "What the player wears on their feet.", icon = "mdi:shoe-sneaker")
+    @TypewriterDisplay(icon = "mdi:shoe-sneaker")
     data object Boots : InventorySlot
 }
 

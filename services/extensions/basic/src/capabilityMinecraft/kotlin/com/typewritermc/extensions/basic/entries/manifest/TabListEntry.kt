@@ -28,7 +28,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "2f0e87ecd6f04d73a85b48c6156cd9bf")
 @TypewriterDisplay(
     name = "Tab List",
-    description = "Shows a text above and below the list of players.",
+    description = "Shows text above and below the player list.",
     icon = "mdi:format-list-text",
     color = Color.Hex.BLUE,
 )

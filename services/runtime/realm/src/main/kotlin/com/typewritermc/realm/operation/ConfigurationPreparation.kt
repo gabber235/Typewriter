@@ -15,6 +15,7 @@ import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.ConfigurationScopeDefinition
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationSets
+import com.typewritermc.configurations.ConfigurationTargets
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.configurations.ManagedConfigurationTargets
 import com.typewritermc.formula.graph.GraphKey
@@ -53,6 +54,7 @@ import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -75,6 +77,7 @@ internal class ConfigurationPreparation(
     suspend fun prepare(action: ConfigurationChange) {
         if (action is ConfigurationChange.NewSetWrapper) return createShared(action.value)
         val slot = eligibleSlot()
+        if (action == ConfigurationChange.REMOVE) return remove()
         validatePath(action)
         val direct = view.resources[subject]?.configuration?.definition == ConfigurationSetDefinition.id
         if (direct && action is ConfigurationChange.PinWrapper) reject("configuration_pin_unavailable")
@@ -135,6 +138,34 @@ internal class ConfigurationPreparation(
             }
         if (matches.size > 1) reject("duplicate_managed_configuration")
         return matches.singleOrNull()
+    }
+
+    /**
+     * The subject has nothing of this style on itself any more. A set for several targets goes on without it, and one
+     * that is left without any target applies nowhere, so it goes too.
+     */
+    private fun remove() {
+        if (field.segments.isNotEmpty()) reject("configuration_field_invalid")
+        val relation = ConfigurationTargets.id
+        reads.observeInput(InputIdentity.Incoming(subject, relation, TraversalDirection.REVERSE))
+        val shared =
+            view.facts.links(subject, relation, TraversalDirection.REVERSE).filter { link ->
+                RelationReads(reads).observeForm(link.first)
+                view.resources[link.first]?.configuration == TypeSelection.of(ConfigurationSetDefinition.id, mapOf(0 to style.use))
+            }
+        val (alone, others) =
+            shared.partition { link ->
+                reads.observeInput(InputIdentity.Incoming(link.first, relation, TraversalDirection.FORWARD))
+                view.facts.links(link.first, relation, TraversalDirection.FORWARD).all { it.second == subject }
+            }
+        val unused = listOfNotNull(localSet()) + alone.map { it.first }
+        for (link in others) {
+            val path = requireNotNull(link.firstLocation) { "A configuration holds its targets itself." }
+            val item = path.segments.last() as PathSegment.ItemWrapper
+            val list = ValueLocation.of(link.first, ValuePath(segments = path.segments.dropLast(1)))
+            edit.session.append(EditIntent.createRemove(at = list, item = item.value.id))
+        }
+        if (unused.isNotEmpty()) edit.deleteAll(unused.distinct())
     }
 
     /** A new shared set goes last, so it never takes precedence over an existing one. */

@@ -41,7 +41,8 @@ data class OwnWalkSpeed(
 
 /** The weather a player sees. */
 @TypewriterType(id = "6099339514904b2386d9c784329a93d5")
-@TypewriterDisplay(name = "Weather", description = "The weather a player sees.", icon = "mdi:weather-pouring", color = "#1E88E5")
+@TypewriterDisplay(name = "Weather", description = "Shows clear skies or rain to " +
+    "this player alone.", icon = "mdi:weather-pouring", color = "#1E88E5")
 data class PlayerWeather(
     override val name: String = "weather",
     override val keys: List<Parameter> = FOR_A_PLAYER,
@@ -52,7 +53,7 @@ data class PlayerWeather(
 @TypewriterType(id = "5ba3325e39d44caa848d44627934eaa7")
 @TypewriterDisplay(
     name = "Time",
-    description = "The time of day a player sees, in ticks. 0 is the morning, 6000 is noon and 18000 is midnight.",
+    description = "Sets the time this player sees in ticks. 0 is morning, 6000 is noon and 18000 is midnight.",
     icon = "mdi:clock-outline",
     color = "#F9A825",
 )
@@ -66,7 +67,7 @@ data class PlayerTime(
 @TypewriterType(id = "c7348306267d42e99f6f9a24f8890e8d")
 @TypewriterDisplay(
     name = "Walk Speed",
-    description = "How fast a player walks, before sprinting and potions change it. Normal is 0.1.",
+    description = "Sets the player's speed before sprinting or potion effects. Normal walking speed is 0.1.",
     icon = "mdi:walk",
     color = "#43A047",
 )

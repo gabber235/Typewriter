@@ -35,8 +35,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterDisplay(
     name = "Switch Server Action",
     description =
-        "Asks to send the player to another server of the network, and goes on at once, before they arrive. What comes " +
-            "after it stops when the player leaves this server.",
+        "Requests a transfer to another server. The next steps run here right away and stop when the player leaves.",
     icon = "fluent:server-link-16-filled",
     color = Color.Hex.RED,
 )

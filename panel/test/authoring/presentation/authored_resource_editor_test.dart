@@ -928,8 +928,7 @@ void main() {
     await panel.field("Start").submit("Empty");
 
     await panel.tapOn(find.text("Text"));
-    await TypeChooserDriver(tester).search("Yes or no");
-    await panel.search.result("Yes or no").tap();
+    await OpenChoicesDriver(tester).choose("Yes or no");
     expect(chosen(), skir.TypeUse.wrapScalar(skir.ScalarKind.boolean));
     expect(field("kind")?.authoredField("label"), textValue("Bank"));
     expect(field("kind")?.authoredField("start"), isNot(textValue("Empty")));

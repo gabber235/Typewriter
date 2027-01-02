@@ -110,36 +110,27 @@ void main() {
       const [],
       at: PanelLocation.component(
         Builder(
-          builder: (context) => Button(
-            label: "Choose payload",
-            strength: ButtonStrength.solid,
-            onPressed: () async {
-              selected = await showTypeUsePicker(
-                context,
-                title: "Choose payload type",
-                catalog: catalog,
-              );
-            },
+          builder: (context) => TypeUseField(
+            label: "Payload",
+            selected: selected,
+            catalog: catalog,
+            onChosen: (type) => selected = type,
           ),
         ),
       ),
     );
 
-    await tester.tap(find.text("Choose payload"));
+    await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
-    final chooser = TypeChooserDriver(tester);
-    await chooser.search("List");
-    await tester.tap(find.text("List<not chosen>"));
-    await tester.pumpAndSettle();
+    final choices = OpenChoicesDriver(tester);
+    await choices.choose("List<not chosen>");
 
-    expect(find.text("Choose payload type"), findsOneWidget);
-    await tester.tap(find.text("Kind of value: Choose"));
+    expect(find.text("Kind of value"), findsOneWidget);
+    await tester.tap(find.text("Choose").first);
     await tester.pumpAndSettle();
-    await chooser.search("Text");
-    expect(chooser.result("Text"), findsOneWidget);
-    expect(chooser.result("Text or empty"), findsOneWidget);
-    await tester.tap(chooser.result("Text"));
-    await tester.pumpAndSettle();
+    await choices.search("Text");
+    expect(choices.choice("Text or empty"), findsOneWidget);
+    await choices.choose("Text");
 
     await tester.tap(find.text("May be left empty"));
     await tester.pumpAndSettle();
@@ -201,7 +192,7 @@ void main() {
     await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
 
-    await TypeChooserDriver(tester).choose("CoinReward");
+    await OpenChoicesDriver(tester).choose("CoinReward");
 
     await tester.tap(find.widgetWithText(Button, "See what changes"));
     await tester.pumpAndSettle();
@@ -254,7 +245,7 @@ void main() {
 
     await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
-    await TypeChooserDriver(tester).choose("CoinReward");
+    await OpenChoicesDriver(tester).choose("CoinReward");
     await tester.tap(find.widgetWithText(Button, "See what changes"));
     await tester.pumpAndSettle();
 
@@ -339,27 +330,22 @@ void main() {
       await tester.pumpPanel(
         const [],
         at: PanelLocation.component(
-          Builder(
-            builder: (context) => Button(
-              label: "Choose payload",
-              strength: ButtonStrength.solid,
-              onPressed: () => showTypeUsePicker(
-                context,
-                title: "Choose payload type",
-                catalog: catalog,
-              ),
-            ),
+          TypeUseField(
+            label: "Payload",
+            selected: null,
+            catalog: catalog,
+            onChosen: (_) {},
           ),
         ),
       );
-      await tester.tap(find.text("Choose payload"));
+      await tester.tap(find.text("Choose"));
       await tester.pumpAndSettle();
-      final chooser = TypeChooserDriver(tester);
+      final choices = OpenChoicesDriver(tester);
 
-      await chooser.search("Keyed");
-      expect(chooser.result("Keyed<not chosen>"), findsNothing);
-      await chooser.search("List");
-      expect(chooser.result("List<not chosen>"), findsOneWidget);
+      await choices.search("Keyed");
+      expect(choices.choice("Keyed<not chosen>"), findsNothing);
+      await choices.search("List");
+      expect(choices.choice("List<not chosen>"), findsOneWidget);
     },
   );
 }

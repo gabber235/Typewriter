@@ -108,6 +108,12 @@ The realm workspace lists all sets and makes realm scope and precedence visible.
 
 A creator adds a shared set from the workspace by choosing a style, a name and whether it applies to the entire realm. It starts empty and goes last, so it never overrides an existing set by appearing. A set for selected places applies nowhere until it gets a target. The set's own inspector edits its values and scope for every use. Clearing the last value keeps a shared set.
 
+Many styles are found by searching for their name, their fields or the sets that give a value. Styles that nothing sets are listed shortly, after the ones in use.
+
+A creator can take a whole style away from a resource. That deletes its managed set and takes it out of the targets of every shared set of that style. A shared set without another target goes too, since it would apply nowhere. The button says all of that before it is held. What comes from an owner or the realm stays, and is removed where it is set.
+
+A copied resource keeps how it behaves. Its managed sets are copied with it, and it joins the targets of every shared set its original was chosen for. Such a set imports a copied book the way it imports the original.
+
 Browsing and cancelling write nothing. The first override creates one managed set for the target and applied style ahead of reusable matches at that target. The set and leaf are one atomic edit. Check uniqueness at commit. A stale concurrent edit must refresh and prepare again. Guard the entire local patch before deleting its last field and guard observed inputs when pinning a displayed value.
 
 Keep the row visible after reset and name the next source. Preserve focus and pending input across refreshes. Ordinary discard handles working changes. Committed undo belongs to general history.

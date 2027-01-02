@@ -18,10 +18,6 @@ bool get _touchTargets => switch (defaultTargetPlatform) {
   _ => false,
 };
 
-/// Whether text is enlarged so far that it needs more than one line.
-bool _enlargedText(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(10) > 13;
-
 extension on AnimationController {
   /// Moves to open or closed from wherever the picker is now, so turning
   /// around halfway never jumps.

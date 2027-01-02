@@ -203,7 +203,7 @@ void main() {
       expect(cards[1].top - cards[0].bottom, closeTo(14, 0.01));
       final remove = find.tooltip("Remove coordinate").first;
       expect(tester.getSemantics(remove).isEnabled, isTrue);
-      await tester.tap(remove);
+      await tester.hold(remove, weight: HoldWeight.light);
       await tester.pumpAndSettle();
       expect(fixture.document.workspace.state.groups, isNotEmpty);
       final submitted = await fixture.document.submit(tester);
@@ -1314,7 +1314,7 @@ void main() {
     );
     await tester.showRenderer(host);
 
-    final description = tester.getRect(find.text("Document description"));
+    final description = tester.getRect(find.tooltip("Document description"));
     final control = visibleTextFields().single.screenRect;
     expect(control.top - description.bottom, greaterThanOrEqualTo(8));
     final label = tester.getRect(find.text("Count"));
@@ -1373,6 +1373,7 @@ void main() {
 
     final moved = find.tooltip("Action 5").hitTestable();
     expect(moved, findsNothing);
+    expect(find.text("Document with actions").hitTestable(), findsOneWidget);
     await panel.tapOn(find.tooltip("More actions"));
     await panel.tapOn(moved);
 
@@ -2048,7 +2049,7 @@ void main() {
     );
     await tester.showComponent(list.widget);
     expect(find.text("Pages"), findsOneWidget);
-    expect(find.text("Pages in this book"), findsOneWidget);
+    expect(find.tooltip("Pages in this book"), findsOneWidget);
     expect(find.tooltip("Add item"), findsOneWidget);
 
     final map = authoredMapInput(label: "Translations");
@@ -2473,7 +2474,7 @@ void main() {
       );
 
       expect(find.text("Icon form"), findsOneWidget);
-      if (count == 2) {
+      if (count <= 2) {
         expect(find.text("Iconify"), findsOneWidget);
         expect(find.text("Choose a type"), findsNothing);
       } else {
@@ -2481,11 +2482,8 @@ void main() {
         await tester.tap(find.text("Choose a type"));
         await tester.pumpAndSettle();
       }
-      // One form leaves nothing to choose, so asking for it is enough.
-      if (count > 1) {
-        await tester.tap(find.text("Iconify").last);
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.text("Iconify").last);
+      await tester.pumpAndSettle();
 
       expect(request?.recordSelection, selectionOfUse(_iconifyType));
       expect(
@@ -2674,7 +2672,6 @@ final _polymorphicNode = presentationNode(
     content: null,
     inputAppearance: null,
     inputContent: null,
-    searchHint: null,
   ),
 );
 final _polymorphicCatalog = CheckedEditorCatalog(

@@ -34,7 +34,7 @@ import com.typewritermc.types.use
 @TypewriterType(id = "6f0c1d52a7e84b3f9c25d1e0b48a7613")
 @TypewriterDisplay(
     name = "Game",
-    description = "What the game itself has a value for, such as the weather",
+    description = "Use values from Minecraft, like the weather a player sees, in any book.",
     icon = "material-symbols:sports-esports",
     color = "#43A047",
 )

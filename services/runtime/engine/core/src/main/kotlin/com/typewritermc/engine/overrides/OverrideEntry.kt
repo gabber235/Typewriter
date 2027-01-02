@@ -42,7 +42,7 @@ import kotlin.time.Duration
 @TypewriterType(id = "2172fef332ee4826b389d748aff00c39")
 @TypewriterDisplay(
     name = "Override",
-    description = "Makes a variable read as something else for a while. What is saved stays as it is.",
+    description = "Temporarily changes the value formulas see. The saved value stays the same.",
     icon = "mdi:layers",
     color = "#00897B",
 )

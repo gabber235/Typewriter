@@ -26,7 +26,8 @@ import com.typewritermc.types.TypewriterType
  * true, and quitting is no change.
  */
 @TypewriterType(id = "2b97cf4f629340bc8cb1b60e6f6f4896")
-@TypewriterDisplay(name = "Formula Event", description = "Starts its links when a formula becomes true.", icon = "mdi:function-variant")
+@TypewriterDisplay(name = "Formula Event", description = "Runs when a formula becomes true for a " +
+    "player. It won't run at login if the formula is already true.", icon = "mdi:function-variant")
 data class FormulaEventEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,

@@ -29,7 +29,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "9fd3f20eac9c449f8a3185cee4a54423")
 @TypewriterDisplay(
     name = "Teleport Action",
-    description = "Moves the player to a place, and turns them when the place has a facing.",
+    description = "Moves the player to a new spot. Choose a direction to turn them as well.",
     icon = "teenyicons:google-streetview-solid",
     color = Color.Hex.RED,
 )

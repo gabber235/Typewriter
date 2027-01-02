@@ -30,7 +30,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "11b66b51827b4643a2ce8cbb04b17268")
 @TypewriterDisplay(
     name = "Add Potion Effect Action",
-    description = "Gives the player a potion effect.",
+    description = "Gives the player a potion effect. A stronger effect of the same kind blocks it.",
     icon = "fa6-solid:flask-vial",
     color = Color.Hex.RED,
 )

@@ -32,6 +32,9 @@ final class _InspectorSections extends HookWidget {
     final revision = seen.value;
     final retry = useState(0);
     final opened = useState(<skir.InspectorSectionId>{});
+    final search = useTextEditingController();
+    final asked = useValueListenable(search).text.trim();
+    final everyUnused = useState(false);
     // A reset can remove the last source. Keep its section open at the
     // inspector root, regardless of how deeply the edited field is nested.
     final reveal =
@@ -59,11 +62,21 @@ final class _InspectorSections extends HookWidget {
         latest: latest.value,
         opened: opened.value,
         reveal: reveal,
+        conceal: (id) => opened.value = {...opened.value}..remove(id),
+        search: search,
+        asked: asked,
+        everyUnused: everyUnused,
         error: done ? response.error : null,
         done: done,
         retry: () => retry.value++,
       ),
-      [if (visible) Object() else response, opened.value, context.theme],
+      [
+        if (visible) Object() else response,
+        opened.value,
+        asked,
+        everyUnused.value,
+        context.theme,
+      ],
     );
   }
 
@@ -73,6 +86,10 @@ final class _InspectorSections extends HookWidget {
     required List<skir.InspectorSection>? latest,
     required Set<skir.InspectorSectionId> opened,
     required ValueChanged<skir.InspectorSectionId> reveal,
+    required ValueChanged<skir.InspectorSectionId> conceal,
+    required TextEditingController search,
+    required String asked,
+    required ValueNotifier<bool> everyUnused,
     required Object? error,
     required bool done,
     required VoidCallback retry,
@@ -91,7 +108,7 @@ final class _InspectorSections extends HookWidget {
               )
               .toList();
     if (error == null && sections.isEmpty && styles.isEmpty) {
-      return done && latest != null && !creationOnly && expand == null
+      return latest != null && !creationOnly && expand == null
           ? Block(
               child: SizedBox(
                 width: double.infinity,
@@ -105,7 +122,16 @@ final class _InspectorSections extends HookWidget {
           : const SizedBox.shrink();
     }
     final ready = done && error == null;
-    final unused = sections
+    _Style look(skir.InspectorSectionId id) => _Style.of(binding.document, id);
+    // Few are read at a glance, many are looked up.
+    final many = expand == null && sections.length > ChoiceMenu.glance;
+    final found = many && asked.isNotEmpty
+        ? [
+            for (final section in sections)
+              if (_says(section, look(section.id), asked)) section,
+          ]
+        : sections;
+    final unused = found
         .where(
           (section) =>
               section.writer == skir.InspectorWriter.configuration &&
@@ -113,7 +139,10 @@ final class _InspectorSections extends HookWidget {
               !opened.contains(section.id),
         )
         .toList();
-    _Style look(skir.InspectorSectionId id) => _Style.of(binding.document, id);
+    final folded = unused.length > ChoiceMenu.glance && asked.isEmpty;
+    final offered = folded && !everyUnused.value
+        ? unused.take(_offeredAtFirst).toList()
+        : unused;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space3,
@@ -137,7 +166,23 @@ final class _InspectorSections extends HookWidget {
               ),
             ],
           ),
-        for (final section in sections)
+        if (many)
+          EditorTextField(
+            controller: search,
+            semanticLabel: "Find a configuration",
+            look: const FieldLook(
+              hint: "Find a configuration",
+              leading: Icon(Icons.search_rounded),
+            ),
+          ),
+        if (many && found.isEmpty)
+          Block(
+            child: Text(
+              "No configuration here has “$asked” in it.",
+              style: helperTextStyleOf(context).resolve({}),
+            ),
+          ),
+        for (final section in found)
           if (expand != null || !unused.contains(section))
             _SectionGround(
               key: ValueKey(section.id),
@@ -146,7 +191,16 @@ final class _InspectorSections extends HookWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: context.spacing.space3,
                 children: [
-                  if (expand == null) _StyleTitle(look(section.id)),
+                  if (expand == null)
+                    _StyleTitle(
+                      look(section.id),
+                      end: _endOf(
+                        section,
+                        look(section.id),
+                        ready: ready && !binding.blocked,
+                        conceal: () => conceal(section.id),
+                      ),
+                    ),
                   for (final field in section.fields)
                     if (field.expandable)
                       _FoldedFields(
@@ -192,11 +246,17 @@ final class _InspectorSections extends HookWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final section in unused)
+                for (final section in offered)
                   _UnusedStyle(
                     key: ValueKey(section.id),
                     style: look(section.id),
                     onPressed: ready ? () => reveal(section.id) : null,
+                  ),
+                if (folded)
+                  _MoreUnused(
+                    hidden: unused.length - _offeredAtFirst,
+                    open: everyUnused.value,
+                    onPressed: () => everyUnused.value = !everyUnused.value,
                   ),
               ],
             ),
@@ -217,6 +277,65 @@ final class _InspectorSections extends HookWidget {
             ),
           ),
       ],
+    );
+  }
+
+  static const _offeredAtFirst = 5;
+
+  /// Whether [section] has every word of [asked] in what a person knows it by:
+  /// its kind, its values, and where they come from.
+  bool _says(skir.InspectorSection section, _Style style, String asked) {
+    final document = binding.document;
+    final words = [
+      style.name,
+      style.about,
+      for (final field in section.fields) field.label,
+      for (final source in section.sources) document.nameOf(source),
+    ].join(" ").toLowerCase();
+    return asked.toLowerCase().split(RegExp(r"\s+")).every(words.contains);
+  }
+
+  /// The way out of [section]: taking away what is set here, or closing it while
+  /// nothing is. What comes from elsewhere is not for this place to take away.
+  Widget? _endOf(
+    skir.InspectorSection section,
+    _Style style, {
+    required bool ready,
+    required VoidCallback conceal,
+  }) {
+    if (section.writer != skir.InspectorWriter.configuration) return null;
+    final use = ConfigurationUse.of(
+      binding.document,
+      subject: binding.resource,
+      section: section,
+    );
+    if (!use.isEmpty) {
+      return _RemoveStyle(
+        style: style,
+        use: use,
+        onRemove: ready
+            ? () async {
+                final result = await binding.changeConfiguration(
+                  commands,
+                  section.id,
+                  editorRootPath,
+                  skir.ConfigurationChange.remove,
+                );
+                if (result case EditStageRejected(:final message)) {
+                  binding.reportStatus(message);
+                } else {
+                  conceal();
+                }
+              }
+            : null,
+      );
+    }
+    if (section.sources.isNotEmpty || section.local != null) return null;
+    return Button.icon(
+      size: ButtonSize.small,
+      label: "Close ${style.name}",
+      icon: const Icon(Icons.close_rounded),
+      onPressed: conceal,
     );
   }
 }
@@ -245,9 +364,10 @@ final class _Style {
 }
 
 class _StyleTitle extends StatelessWidget {
-  const _StyleTitle(this.style);
+  const _StyleTitle(this.style, {required this.end});
 
   final _Style style;
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -260,8 +380,50 @@ class _StyleTitle extends StatelessWidget {
           child: Text(style.name, style: context.theme.textTheme.labelLarge),
         ),
       ),
+      ?end,
     ],
   );
+}
+
+/// Takes everything of one kind that is set here away at once. It tells first
+/// what that deletes and what stays.
+class _RemoveStyle extends HookWidget {
+  const _RemoveStyle({
+    required this.style,
+    required this.use,
+    required this.onRemove,
+  });
+
+  final _Style style;
+  final ConfigurationUse use;
+  final Future<void> Function()? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = useState(false);
+    final focus = useFocusNode();
+    final onRemove = this.onRemove;
+    return Button.icon(
+      size: ButtonSize.small,
+      focusNode: focus,
+      color: context.colors.danger,
+      hold: ButtonHold.light(use.outcome),
+      label: "Remove ${style.name} here",
+      icon: const Icon(Icons.delete_outline),
+      onPressed: onRemove == null || busy.value
+          ? null
+          : () async {
+              // This goes away with what it removes.
+              if (focus.hasFocus) focus.previousFocus();
+              busy.value = true;
+              try {
+                await onRemove();
+              } finally {
+                if (context.mounted) busy.value = false;
+              }
+            },
+    );
+  }
 }
 
 /// A kind of configuration nothing sets yet. Pressing it opens its values.
@@ -296,6 +458,47 @@ class _UnusedStyle extends StatelessWidget {
           ),
           const Icon(Icons.add_rounded, size: 18),
         ],
+      ),
+    ),
+  );
+}
+
+/// Opens the rest of a long list of kinds, or closes it again.
+class _MoreUnused extends StatelessWidget {
+  const _MoreUnused({
+    required this.hidden,
+    required this.open,
+    required this.onPressed,
+  });
+
+  final int hidden;
+  final bool open;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    expanded: open,
+    child: Pressable(
+      onPressed: onPressed,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: controlHeight),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  open ? "Show fewer" : "Show $hidden more",
+                  style: context.theme.textTheme.labelMedium,
+                ),
+              ),
+              Icon(
+                open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );

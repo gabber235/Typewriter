@@ -400,8 +400,12 @@ class CollectionSequence extends StatelessWidget {
     required this.items,
     required this.allowReorder,
     required this.entryBuilder,
+    required this.spacing,
     super.key,
   });
+
+  /// What an entry keeps free below it, unless it is the last one.
+  final double spacing;
   final PortablePresentationScope scope;
   final skir.BindingRef collection;
   final List<skir.ListItem> items;
@@ -442,18 +446,12 @@ class CollectionSequence extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       itemCount: items.length,
       itemBuilder: (_, index) => _entry(index),
-      proxyDecorator: (child, _, animation) => _collectionDragScopes(
+      proxyDecorator: (child, index, animation) => _collectionDragScopes(
         context,
-        AnimatedBuilder(
-          animation: animation,
+        _LiftedEntry(
+          lift: animation,
+          below: index == items.length - 1 ? 0 : spacing,
           child: child,
-          builder: (context, child) => Material(
-            color: context.colors.surfaceRaised,
-            borderRadius: context.shapes.mediumBorderRadius,
-            shadowColor: context.colors.shadow,
-            elevation: 6 * Curves.easeInOut.transform(animation.value),
-            child: child,
-          ),
         ),
       ),
       onReorderStart: (_) =>
@@ -485,6 +483,50 @@ class CollectionSequence extends StatelessWidget {
       _move(context, items[index].id, index + 1);
     },
   );
+}
+
+/// An entry held over the others, on a card with the same room on every side.
+class _LiftedEntry extends StatelessWidget {
+  const _LiftedEntry({
+    required this.lift,
+    required this.below,
+    required this.child,
+  });
+
+  final Animation<double> lift;
+
+  /// What [child] keeps free below it, which is not part of the card.
+  final double below;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = context.spacing.space1;
+    return MouseRegion(
+      cursor: SystemMouseCursors.grabbing,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: -room,
+            top: -room,
+            right: -room,
+            bottom: below - room,
+            child: AnimatedBuilder(
+              animation: lift,
+              builder: (context, _) => Material(
+                color: context.colors.surfaceRaised,
+                borderRadius: context.shapes.mediumBorderRadius,
+                shadowColor: context.colors.shadow,
+                elevation: 6 * Curves.easeInOut.transform(lift.value),
+              ),
+            ),
+          ),
+          Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+    );
+  }
 }
 
 // Flutter transports themes for a drag proxy, but portable scopes are not
@@ -523,9 +565,10 @@ Widget _collectionDragScopes(BuildContext source, Widget child) {
             child: child,
           ),
         );
-      case _PortableHeaderTitle(:final title):
+      case _PortableHeaderTitle(:final title, :final about):
         wrappers.add(
-          (child) => _PortableHeaderTitle(title: title, child: child),
+          (child) =>
+              _PortableHeaderTitle(title: title, about: about, child: child),
         );
       case BlockDepth(:final depth):
         wrappers.add((child) => BlockDepth(depth: depth, child: child));
@@ -674,6 +717,8 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
       (size) => Button.icon(
         size: size,
         focusNode: row.recoveryFocus,
+        color: context.colors.danger,
+        hold: const ButtonHold.light("You can undo this."),
         label: _operationText(
           scope,
           content?.operationTooltip ?? content?.removeLabel,

@@ -193,6 +193,7 @@ const commandGroups = [
         FieldCommands.fixFormula,
         FieldCommands.switchFormula,
         FieldCommands.openFormula,
+        FieldCommands.explainField,
         FieldCommands.findInFormula,
         FieldCommands.commentFormula,
         FieldCommands.widenSelection,
@@ -1154,6 +1155,14 @@ abstract final class FieldCommands {
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.keyE, primary: true, shift: true),
     ]),
+    repeats: false,
+  );
+  static const explainField = ItemCommand(
+    place: CommandPlace.field,
+    id: "field_explain",
+    label: "What is this for",
+    description: "Read what the field you are in does.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.f1)]),
     repeats: false,
   );
   static const findInFormula = ItemCommand(

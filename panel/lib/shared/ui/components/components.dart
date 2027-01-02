@@ -32,6 +32,7 @@ export "elastic_message_switcher.dart";
 export "elastic_message_transition.dart";
 export "elastic_switcher.dart";
 export "exclude_interaction.dart";
+export "explained.dart";
 export "fading_edges.dart";
 export "focus_highlight.dart";
 export "fold_row.dart";

@@ -19,12 +19,17 @@ abstract class EditorDiagnostic with _$EditorDiagnostic {
 
 extension EditorValuePathOperations on skir.ValuePath {
   /// The fields a person passes on the way there, such as "Message, Color".
-  /// Empty for the whole value.
-  String get inWords => [
-    for (final segment in segments)
-      if (segment case skir.PathSegment_fieldWrapper(:final value))
-        value.name.sentenceCase(),
-  ].join(", ");
+  /// Empty for the whole value. What a field holds as its `value` is called
+  /// after that field.
+  String get inWords {
+    final names = [
+      for (final segment in segments)
+        if (segment case skir.PathSegment_fieldWrapper(:final value))
+          value.name,
+    ];
+    if (names.length > 1 && names.last == "value") names.removeLast();
+    return names.map((name) => name.sentenceCase()).join(", ");
+  }
 
   /// Renders a stable path for diagnostic reports without protocol serialization.
   String get diagnosticLabel =>

@@ -96,10 +96,10 @@ class _CollectionPresentation extends HookWidget {
   }
 }
 
-/// A field and a whole inspector that take their look from the type they are of,
-/// and what is left of it once they say something themselves.
+/// A kind of entry says once how its fields look, and every kind based on it
+/// takes that over. Each example changes one thing and keeps the rest.
 @widgetbook.UseCase(
-  name: "Looks inherited from a type",
+  name: "What a kind takes over from another",
   type: PortablePresentationRenderer,
   path: "Inspector/Layout and text",
 )
@@ -107,47 +107,81 @@ Widget inheritedLooksUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     StoryGroups(
-      width: 540,
+      width: 1040,
       groups: [
-        for (final (told, variant) in const [
-          (
-            "The field of a name, as its type says",
-            InheritedFieldVariant.inherited,
-          ),
-          ("With a label of its own", InheritedFieldVariant.localLabel),
-          ("With a control of its own", InheritedFieldVariant.explicitControl),
-          ("Turned off", InheritedFieldVariant.disabled),
-        ])
-          StoryGroup(told, [
-            SizedBox(
-              width: 480,
-              child: _InheritedFieldPresentation(variant: variant),
-            ),
-          ]),
-        for (final (told, variant) in const [
-          (
-            "An inspector in the order its own type says",
-            InheritedInspectorLayoutVariant.childOrder,
-          ),
-          (
-            "Without the heading it inherits",
-            InheritedInspectorLayoutVariant.excludedHeading,
-          ),
-          (
-            "With other details",
-            InheritedInspectorLayoutVariant.replacedDetails,
-          ),
-        ])
-          StoryGroup(told, [
-            SizedBox(
-              width: 480,
-              child: _InheritedInspectorLayout(variant: variant),
-            ),
-          ]),
+        StoryGroup(
+          "Every entry has a name, and says once how its field looks. A quest "
+          "action is an entry with a message, so it gets that field for free.",
+          [
+            _WaysToTakeOver([
+              for (final (told, variant) in const [
+                ("It changes nothing", InheritedFieldVariant.inherited),
+                ("It renames the field", InheritedFieldVariant.localLabel),
+                ("It brings its own", InheritedFieldVariant.explicitControl),
+                ("It turns all off", InheritedFieldVariant.disabled),
+              ])
+                (told, _InheritedFieldPresentation(variant: variant)),
+            ]),
+          ],
+          stacked: true,
+        ),
+        StoryGroup(
+          "A whole inspector works the same way: an entry has a heading and "
+          "details, and a message decides what it does with them.",
+          [
+            _WaysToTakeOver([
+              for (final (told, variant) in const [
+                (
+                  "It puts them in its own order",
+                  InheritedInspectorLayoutVariant.childOrder,
+                ),
+                (
+                  "It leaves out the heading",
+                  InheritedInspectorLayoutVariant.excludedHeading,
+                ),
+                (
+                  "It replaces the details",
+                  InheritedInspectorLayoutVariant.replacedDetails,
+                ),
+              ])
+                (told, _InheritedInspectorLayout(variant: variant)),
+            ]),
+          ],
+          stacked: true,
+        ),
       ],
     ),
   ),
 );
+
+/// Ways to take a look over, side by side below what each does.
+class _WaysToTakeOver extends StatelessWidget {
+  const _WaysToTakeOver(this.ways);
+
+  final List<(String, Widget)> ways;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: context.spacing.space3,
+    children: [
+      for (final (told, shown) in ways)
+        Expanded(
+          child: Block(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.space4,
+              children: [
+                SectionTitle(title: told),
+                shown,
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+}
 
 class _InheritedFieldPresentation extends HookWidget {
   const _InheritedFieldPresentation({required this.variant});
@@ -161,15 +195,7 @@ class _InheritedFieldPresentation extends HookWidget {
       [variant],
     );
     useEffect(() => scenario.dispose, [scenario]);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        const Text("Quest action"),
-        PortablePresentationRenderer(host: scenario.host),
-      ],
-    );
+    return PortablePresentationRenderer(host: scenario.host);
   }
 }
 

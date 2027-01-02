@@ -20,7 +20,6 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "5f1c7a0e9d3b4c62a8f04be17d92c6a5")
 @TypewriterDisplay(
     name = "Searches",
-    description = "Every saved search of the realm",
     icon = "material-symbols:manage-search",
     color = "#607D8B",
 )
@@ -36,7 +35,7 @@ data class SavedSearches(
 @TypewriterType(id = "c24e8b6fd1a7493e95b30c7fa6e81d49")
 @TypewriterDisplay(
     name = "Saved search",
-    description = "Finds whatever matches its filter, now and later",
+    description = "Shows all matches, including new ones as you add content.",
     icon = "material-symbols:manage-search",
     color = "#607D8B",
 )

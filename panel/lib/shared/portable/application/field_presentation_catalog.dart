@@ -193,6 +193,31 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
     return MissingEditorPresentation(requested);
   }
 
+  /// What the tags in a text of [type] do, as the one field of its inspector
+  /// says. Null for a text without tags and for everything else.
+  skir.TextMarkup? markupOf(skir.TypeUse type) {
+    if (type.withoutNullableWrappers case skir.TypeUse_namedWrapper(
+      :final value,
+    )) {
+      final selected = selectPresentation(
+        selectionOfUse(value),
+        skir.PresentationRole.inspector,
+      );
+      if (selected case SelectedEditorPresentation(
+        material: skir.PresentationMaterial(
+          layout: skir.PresentationNode(
+            element: skir.PresentationElement_textInputWrapper(
+              value: final input,
+            ),
+          ),
+        ),
+      )) {
+        return input.options.markup;
+      }
+    }
+    return null;
+  }
+
   /// Materials were checked when Realm built them, for every application of
   /// their subject, so selection only matches identity and target.
   skir.PresentationMaterial? presentationMaterial(

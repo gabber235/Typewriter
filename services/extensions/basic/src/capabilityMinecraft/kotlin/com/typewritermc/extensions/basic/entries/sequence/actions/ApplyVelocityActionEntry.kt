@@ -26,7 +26,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "aadb3b9fcbcc442593dbab65422f34ed")
 @TypewriterDisplay(
     name = "Apply Velocity Action",
-    description = "Pushes the player, on top of how they already move.",
+    description = "Adds a push to the player's current motion.",
     icon = "fa-solid:wind",
     color = Color.Hex.RED,
 )

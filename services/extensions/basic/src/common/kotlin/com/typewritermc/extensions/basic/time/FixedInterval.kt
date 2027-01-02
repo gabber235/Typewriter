@@ -11,7 +11,8 @@ import kotlin.time.Instant
 
 /** Runs once [every] so often, first one whole interval after it was published. */
 @TypewriterType(id = "30c1dff25fbd46218895e77615b55079")
-@TypewriterDisplay(name = "Fixed interval", description = "Comes back after the same time, over and over.", icon = "mdi:timer-sync-outline")
+@TypewriterDisplay(name = "Fixed interval", description = "Runs at regular intervals, such as every " +
+    "10 minutes.", icon = "mdi:timer-sync-outline")
 data class FixedInterval(
     val every: Duration,
 ) : Recurrence {

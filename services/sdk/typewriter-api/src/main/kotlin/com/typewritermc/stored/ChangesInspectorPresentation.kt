@@ -16,7 +16,7 @@ object ChangesInspectorPresentation : Authoring {
     val changesView =
         ChangesDefinition.presentation {
             text(
-                value = literal("Nothing changes. Try the formula coins += 10."),
+                value = literal("Nothing changes yet. If you have a variable called coins, `coins += 10` adds 10 to it."),
                 style = TextStyle(sizing = TextSizing.Exact(literal(12.0)), weight = FontWeight(400), lineHeight = 1.3),
                 paragraph = textParagraph(softWrap = true, tone = PresentationTextTone.SECONDARY),
             )

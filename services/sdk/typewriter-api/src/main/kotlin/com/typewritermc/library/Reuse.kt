@@ -42,7 +42,7 @@ sealed interface Reuse {
     /** The book itself runs, once, and shows everything it has to the books that import it. */
     @TypewriterDisplay(
         name = "Runs once",
-        description = "The book itself runs, and books that import it see everything in it.",
+        description = "This book runs on its own. Books that import it share the same entries.",
         icon = "mdi:play-circle-outline",
     )
     data object Once : Reuse
@@ -55,7 +55,7 @@ sealed interface Reuse {
 @TypewriterType(id = "a4c81e7f52b34690bd1f6e9073c5a8d2")
 @TypewriterDisplay(
     name = "Reusable",
-    description = "The book runs only where other books use it, once for each use.",
+    description = "This book runs only when another book uses it. Each use gets its own copy.",
     icon = "mdi:book-sync-outline",
 )
 data class Reusable(

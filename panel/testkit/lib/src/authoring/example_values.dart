@@ -102,7 +102,7 @@ void _putOn(AuthoringEdit edit, skir.ResourceId resource, String page) {
   );
 }
 
-extension on CheckedEditorCatalog {
+extension ExampleValues on CheckedEditorCatalog {
   List<skir.FieldValue> _exampleFields(
     skir.TypeSelection selection,
     Map<String, Object?> given,

@@ -96,6 +96,7 @@ final class RealmEditingBinding extends ChangeNotifier {
     return prepare(
       label: switch (change) {
         skir.ConfigurationChange.unset => "Reset override",
+        skir.ConfigurationChange.remove => "Remove configuration",
         skir.ConfigurationChange_newSetWrapper() => "New configuration",
         _ => "Set override",
       },

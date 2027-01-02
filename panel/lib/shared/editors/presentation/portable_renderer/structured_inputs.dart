@@ -1,8 +1,5 @@
 part of "../portable_presentation_renderer.dart";
 
-/// How many kinds stand side by side. More of them are searched.
-const _sideBySideAtMost = 3;
-
 extension _PortableStructuredInputRendering
     on PortablePresentationNodeRenderer {
   Widget _renderTypedField(
@@ -94,22 +91,28 @@ extension _PortableStructuredInputRendering
     final arguments = switch ((selected?.concreteType, childScope.catalog)) {
       (skir.TypeUse_namedWrapper(:final value), final catalog?)
           when value.arguments.isNotEmpty && control.concreteTypes.isEmpty =>
-        ChoiceWell(
-          key: ValueKey("${node.nodeId}.argument"),
-          icon: const Icon(Icons.category_outlined),
-          label: "Type",
-          value: value.arguments
-              .map(
-                (type) =>
-                    catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
-              )
-              .join(", "),
-          onPressed:
-              childScope.enabled &&
-                  !childScope.readOnly &&
-                  childScope.canExecuteAction
-              ? () => chooseArguments(value.definition)
-              : null,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.space2,
+          children: [
+            for (final (index, argument) in value.arguments.indexed)
+              TypeUseField(
+                key: ValueKey("${node.nodeId}.argument.$index"),
+                label: "Type",
+                selected: argument,
+                catalog: catalog,
+                creatorTypes: creatorTypes,
+                onChosen:
+                    childScope.enabled &&
+                        !childScope.readOnly &&
+                        childScope.canExecuteAction
+                    ? (type) {
+                        final next = catalog.withArgument(value, index, type);
+                        if (next != null) unawaited(chooseType(next));
+                      }
+                    : null,
+              ),
+          ],
         ),
       _ => null,
     };
@@ -139,16 +142,19 @@ extension _PortableStructuredInputRendering
         childScope.enabled &&
         !childScope.readOnly &&
         childScope.canExecuteAction;
-    final sideBySide = [
+    final kinds = [
       for (final (index, candidate) in choices.indexed)
         Choice(
           value: index,
           label: choiceLabel(candidate),
           note: aboutOf(candidate),
+          icon: ResourceIcon(
+            icon: displayOf(candidate)?.icon,
+            standIn: const Icon(Icons.category_outlined),
+          ),
         ),
     ];
     final spacing = _collectionSpacing(context, control.appearance);
-    final about = selected == null ? null : aboutOf(selected);
     final fields = [
       ?arguments,
       if (nested != null)
@@ -158,6 +164,10 @@ extension _PortableStructuredInputRendering
           control.appearance,
         ),
     ];
+    // The fields of a kind show what it is. Without any, its words have to.
+    final about = selected == null || fields.isNotEmpty
+        ? null
+        : aboutOf(selected);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -166,67 +176,12 @@ extension _PortableStructuredInputRendering
           control.inputAppearance == null
               ? childScope
               : childScope.withAppearance(control.inputAppearance!),
-          _actionAppearance(
-            childScope,
-            skir.ActionAppearance(
-              appearance: control.inputAppearance,
-              variant: null,
-              tooltip: control.content?.operationTooltip,
-            ),
-            (context, look) {
+          Builder(
+            builder: (context) {
               final style = _controlStyle(
                 context,
                 childScope,
                 control.inputAppearance,
-              );
-              Widget search() => Button(
-                key: ValueKey("${node.nodeId}.type"),
-                label: selected == null
-                    ? _entryPlaceholder(control.inputContent, childScope) ??
-                          _operationText(
-                            childScope,
-                            control.content?.chooseLabel,
-                            "Choose a type",
-                          )
-                    : choiceLabel(selected),
-                tooltip: look.tooltip,
-                icon: _operationGlyph(
-                  control.content?.chooseIcon,
-                  childScope,
-                  selected == null
-                      ? const Icon(Icons.category_outlined)
-                      : ResourceIcon(
-                          icon: displayOf(selected)?.icon,
-                          standIn: const Icon(Icons.category_outlined),
-                        ),
-                ),
-                trailing: const Icon(Icons.arrow_drop_down),
-                size: _operationSize(control.content) ?? look.size,
-                states: look.states,
-                onPressed: enabled
-                    ? () async {
-                        if (choices.length == 1) {
-                          return choose(choices.single);
-                        }
-                        final chosen = await showTypeSearch(
-                          context,
-                          searchHint: _operationText(
-                            childScope,
-                            control.searchHint,
-                            "Search value types",
-                          ),
-                          candidates: choices,
-                          entry: (candidate) => TypeSearchEntry(
-                            id: choices.indexOf(candidate).toString(),
-                            label: choiceLabel(candidate),
-                            display: displayOf(candidate),
-                            chosen: candidate == selected,
-                          ),
-                        );
-                        if (chosen == null || !context.mounted) return;
-                        await choose(chosen);
-                      }
-                    : null,
               );
               return _entryComposition(
                 leading: _entryLeading(
@@ -238,28 +193,31 @@ extension _PortableStructuredInputRendering
                   null,
                 ),
                 trailing: _entrySuffix(control.inputContent, childScope),
-                child: choices.length < 2 || choices.length > _sideBySideAtMost
-                    ? search()
-                    : LayoutBuilder(
-                        builder: (context, constraints) =>
-                            ChoiceBar.widthFor(context, sideBySide) >
-                                constraints.maxWidth
-                            ? search()
-                            : _controlSurface(
-                                style,
-                                ChoiceBar<int>(
-                                  key: ValueKey("${node.nodeId}.type"),
-                                  selected: selectedIndex < 0
-                                      ? null
-                                      : selectedIndex,
-                                  enabled: enabled,
-                                  padding: style.padding,
-                                  fill: style.look.shape.fill,
-                                  choices: sideBySide,
-                                  onSelected: (index) => choose(choices[index]),
-                                ),
-                              ),
-                      ),
+                child: ChoiceControl<int>(
+                  key: ValueKey("${node.nodeId}.type"),
+                  choices: kinds,
+                  // Even the only kind shows what the value is.
+                  hidesDecided: false,
+                  selected: selectedIndex < 0 ? null : selectedIndex,
+                  enabled: enabled,
+                  // A kind brings fields, so a person always says which.
+                  initialization: SelectionInitializationPolicy.explicit,
+                  semanticLabel: _inputSemanticLabel(
+                    context,
+                    control.control,
+                    childScope,
+                  ),
+                  look: style.look.copyWith(
+                    hint:
+                        _entryPlaceholder(control.inputContent, childScope) ??
+                        _operationText(
+                          childScope,
+                          control.content?.chooseLabel,
+                          "Choose a type",
+                        ),
+                  ),
+                  onSelected: (index) => choose(choices[index]),
+                ),
               );
             },
           ),
@@ -283,10 +241,7 @@ extension _PortableStructuredInputRendering
                 ),
               for (final part in fields)
                 Padding(
-                  // What is said about the kind belongs to the choice above it.
-                  padding: EdgeInsets.only(
-                    top: about == null ? spacing : context.spacing.space4,
-                  ),
+                  padding: EdgeInsets.only(top: spacing),
                   child: part,
                 ),
             ],
@@ -329,7 +284,7 @@ extension _PortableStructuredInputRendering
         catalog.typeUseName(skir.TypeUse.wrapNamed(use));
     final offered = catalog.kindsOf(declared.value, holding: actual);
     // A few are read at a glance, many are looked up by name.
-    final kinds = offered.length > _sideBySideAtMost
+    final kinds = offered.length > ChoiceMenu.glance
         ? offered.sortedBy(nameOf)
         : offered;
     return [

@@ -155,7 +155,7 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
                 child: Container(
                   height: 6,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: context.shapes.smallBorderRadius,
                     color: stopped
                         ? secondary
                         : i < attempt

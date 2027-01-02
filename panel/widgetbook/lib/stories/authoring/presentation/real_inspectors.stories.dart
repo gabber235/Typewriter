@@ -267,6 +267,33 @@ Widget importsUseCase(BuildContext context) => _inspecting(
   ],
 );
 
+/// A book that others use, with what each use fills in, from the book itself.
+@widgetbook.UseCase(
+  name: "Uses of a book",
+  type: UsesTable,
+  path: "Inspector/Links and uses",
+)
+Widget usesOfABookUseCase(BuildContext context) => _inspecting(
+  context,
+  options: {"A book two others use": "Book: Toll gate"},
+  // A narrow window keeps the fields in a sheet that a person pulls up first.
+  presses: [
+    if (StoryWindow.of(context) == StoryWindow.desktop) Press.on("Reuse"),
+  ],
+);
+
+/// Changing what a variable reads as for a while: which variable, for whom, and
+/// what it reads as instead.
+@widgetbook.UseCase(
+  name: "What an override changes",
+  type: OverrideTargetEditor,
+  path: "Inspector/Links and uses",
+)
+Widget overrideUseCase(BuildContext context) => _inspecting(
+  context,
+  options: {"For guests of the fair": "Override: guests_of_the_fair"},
+);
+
 /// Fields whose type follows from something else, such as the variable an event
 /// is about or the book that is used: once that is known, before it is, while
 /// the Realm looks, and where it cannot tell. While it looks, a shape stands
@@ -281,7 +308,6 @@ Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
   options: {
     "A use with a value of its own": "Use Book: north_gate",
     "An event about a number": "Variable Event: visits_changed",
-    "A book and its uses": "Book: Toll gate",
     "A use that leaves it to the book": "Use Book: south_gate",
   },
   traits: context.knobs.traits("The Realm", {
@@ -491,12 +517,12 @@ final _links =
       ),
       "The page of an element": (
         on: "Simple Message Action: welcome",
-        openers: ["Link something else"],
+        openers: ["Configuration", "Link something else"],
         document: () => ExampleRealm.document,
       ),
       "The page of an element, with two of one name": (
         on: "Simple Message Action: welcome",
-        openers: ["Link something else"],
+        openers: ["Configuration", "Link something else"],
         document: _twoPagesOfOneName,
       ),
       "A link with nothing to choose": (

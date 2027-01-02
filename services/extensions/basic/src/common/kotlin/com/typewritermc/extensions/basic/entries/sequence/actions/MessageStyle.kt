@@ -11,7 +11,8 @@ import com.typewritermc.types.TypewriterType
 import kotlinx.serialization.Contextual
 
 @TypewriterType(id = "08378f14dfbf4d5ba5121ccd462deea0")
-@TypewriterDisplay(name = "Message style", description = "How simple messages appear in chat.", icon = "flowbite:message-dots-solid")
+@TypewriterDisplay(name = "Message style", description = "Sets the prefix and format for simple " +
+    "chat messages.", icon = "flowbite:message-dots-solid")
 data class MessageStyle(
     val prefix: Var<String, PlayerContext>,
     @Contextual val format: (prefix: String, message: String) -> String,

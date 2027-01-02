@@ -140,8 +140,9 @@ class Dropdown<T extends Object> extends StatelessWidget {
             input ??
             DefaultTextStyle.merge(
               textAlign: look.shape.align,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              // Enlarged, it takes the lines it needs instead of being cut.
+              maxLines: hasEnlargedText(context) ? null : 1,
+              overflow: hasEnlargedText(context) ? null : TextOverflow.ellipsis,
               style: current == null
                   ? Theme.of(context).textTheme.bodyMedium!
                         .copyWith(color: context.colors.contentSecondary)

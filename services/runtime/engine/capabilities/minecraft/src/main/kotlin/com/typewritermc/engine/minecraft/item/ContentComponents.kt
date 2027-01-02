@@ -10,7 +10,7 @@ import com.typewritermc.types.TypewriterType
 /** The items in a chest, a shulker box or another container, each by its slot. A slot left out is empty. */
 @TypewriterType(id = CONTAINER_TYPE_ID)
 @TypewriterDisplay(
-    description = "The items in a chest, a shulker box or another container, each by its slot. A slot left out is empty.",
+    description = "Choose what goes in each slot of a chest or shulker box. Slots you leave out stay empty.",
     icon = "mdi:treasure-chest-outline",
 )
 data class Container(
@@ -30,7 +30,7 @@ data class Container(
 
 /** The items in a bundle, the one on top first. */
 @TypewriterType(id = BUNDLE_CONTENTS_TYPE_ID)
-@TypewriterDisplay(description = "The items in a bundle, the one on top first.", icon = "mdi:sack")
+@TypewriterDisplay(description = "The first item sits on top of the bundle.", icon = "mdi:sack")
 data class BundleContents(
     val items: List<Item>,
 ) : ItemComponent {
@@ -59,7 +59,7 @@ data class ChargedProjectiles(
 /** What is left in the hand when the item is used up, such as the bowl of a stew. */
 @TypewriterType(id = USE_REMAINDER_TYPE_ID)
 @TypewriterDisplay(
-    description = "What is left in the hand when the item is used up, such as the bowl of a stew.",
+    description = "Choose what the player keeps after use, like the bowl after eating stew.",
     icon = "mdi:bowl-outline",
 )
 data class UseRemainder(
@@ -74,7 +74,7 @@ data class UseRemainder(
 
 /** Everything plugins and datapacks keep on the item, whole, so copying another plugin's item loses nothing. */
 @TypewriterType(id = CUSTOM_DATA_TYPE_ID)
-@TypewriterDisplay(description = "Everything plugins and datapacks keep on the item.", icon = "mdi:code-braces")
+@TypewriterDisplay(description = "Stores extra details about this item for plugins and data packs.", icon = "mdi:code-braces")
 data class CustomData(
     val tags: Nbt.Compound,
 ) : ItemComponent {
@@ -94,7 +94,7 @@ data class CustomData(
 
 /** Which map a filled map shows. */
 @TypewriterType(id = MAP_ID_TYPE_ID)
-@TypewriterDisplay(description = "Which map a filled map shows.", icon = "mdi:map-outline")
+@TypewriterDisplay(description = "Choose which map to show by its number.", icon = "mdi:map-outline")
 data class MapId(
     val number: Int,
 ) : ItemComponent {
@@ -105,7 +105,7 @@ data class MapId(
 
 /** The song a jukebox plays for the item. */
 @TypewriterType(id = JUKEBOX_PLAYABLE_TYPE_ID)
-@TypewriterDisplay(description = "The song a jukebox plays for the item.", icon = "mdi:music-circle-outline")
+@TypewriterDisplay(description = "Choose the song that plays when a player puts this item in a jukebox.", icon = "mdi:music-circle-outline")
 data class JukeboxPlayable(
     val song: JukeboxSong,
 ) : ItemComponent {
@@ -116,7 +116,7 @@ data class JukeboxPlayable(
 
 /** The sound a note block makes with this head on top. */
 @TypewriterType(id = NOTE_BLOCK_SOUND_TYPE_ID)
-@TypewriterDisplay(description = "The sound a note block makes with this head on top.", icon = "mdi:music-note")
+@TypewriterDisplay(description = "Place this head on a note block to make it play this sound.", icon = "mdi:music-note")
 data class NoteBlockSound(
     val sound: SoundEvent,
 ) : ItemComponent {
@@ -127,7 +127,7 @@ data class NoteBlockSound(
 
 /** How much longer or shorter the effects of a potion last. */
 @TypewriterType(id = POTION_DURATION_SCALE_TYPE_ID)
-@TypewriterDisplay(description = "How much longer or shorter the effects of a potion last.", icon = "mdi:timer-outline")
+@TypewriterDisplay(description = "Use 2 to make potion effects last twice as long, or 0.5 for half as long.", icon = "mdi:timer-outline")
 data class PotionDurationScale(
     val scale: Float,
 ) : ItemComponent {
@@ -147,7 +147,7 @@ data class PotionDurationScale(
 
 /** How strong the bad omen of an ominous bottle is, from 0 to 4. */
 @TypewriterType(id = OMINOUS_BOTTLE_AMPLIFIER_TYPE_ID)
-@TypewriterDisplay(description = "How strong the bad omen of an ominous bottle is, from 0 to 4.", icon = "mdi:bottle-tonic-skull-outline")
+@TypewriterDisplay(description = "Choose the strength of Bad Omen, from 0 to 4.", icon = "mdi:bottle-tonic-skull-outline")
 data class OminousBottleAmplifier(
     val amplifier: Int,
 ) : ItemComponent {

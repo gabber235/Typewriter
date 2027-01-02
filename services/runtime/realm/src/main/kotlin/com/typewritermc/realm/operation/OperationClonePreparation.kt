@@ -1,5 +1,9 @@
+@file:OptIn(GeneratedSdkApi::class)
+
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.edit.inverseAt
 import com.typewritermc.authoring.edit.oppositeOf
 import com.typewritermc.authoring.edit.projectionKey
@@ -14,6 +18,13 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.configurations.ConfigurationTargets
+import com.typewritermc.configurations.ManagedConfigurationTargets
+import com.typewritermc.library.BookImport
+import com.typewritermc.library.BookImportDefinition
+import com.typewritermc.library.BookImports
+import com.typewritermc.library.Importer
+import com.typewritermc.library.Imports
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
 import com.typewritermc.realm.catalog.ownershipRelationIds
@@ -37,12 +48,14 @@ import skirout.editor.v1.authoring.ConnectIntent
 import skirout.editor.v1.authoring.CounterpartChoice
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
+import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -55,6 +68,15 @@ internal class OperationClonePreparation(
 ) {
     private val catalog get() = reads.catalog
     private val capturedReads get() = reads.reads
+
+    private fun incoming(
+        resource: ResourceId,
+        relation: RelationId,
+    ): List<LinkProjection> {
+        if (catalog.relations.none { it.id == relation }) return emptyList()
+        capturedReads.observeInput(InputIdentity.Incoming(resource, relation, TraversalDirection.REVERSE))
+        return reads.linksAt(resource, relation, TraversalDirection.REVERSE).sortedByKeyOnce(::projectionKey)
+    }
 
     /** Copies the ownership closures of [roots] under their current owners and returns the copied roots in order. */
     context(operation: OperationPreparation)
@@ -76,6 +98,8 @@ internal class OperationClonePreparation(
             capturedReads.observeInput(InputIdentity.Value(ValueLocation.of(resource)))
             owners[resource] = reads.owners(resource)
             pending += reads.owned(resource)
+            // What is set for it alone is part of it, though the configurations section owns that.
+            pending += incoming(resource, ManagedConfigurationTargets.id).map { it.first }
         }
         val copies = closure.associateWith { operation.identities.resource("clone:${it.value.length}:${it.value}").toSkir() }
         require(copies.values.none { it in resources }) { "A copy identity already exists. Start a new operation." }
@@ -223,6 +247,8 @@ internal class OperationClonePreparation(
         val heldFromOutside =
             closure
                 .flatMap { owned -> owning.flatMap { reads.linksAt(owned, it, TraversalDirection.REVERSE) } }
+                // A configuration chosen for the original counts for the copy too.
+                .plus(closure.flatMap { incoming(it, ConfigurationTargets.id) })
                 .filter { it.first !in closure }
                 .distinct()
                 .sortedByKeyOnce(::projectionKey)
@@ -254,6 +280,12 @@ internal class OperationClonePreparation(
             )
         }
 
+        heldFromOutside
+            .filter { it.contract == ConfigurationTargets.id }
+            .map { it.first }
+            .distinct()
+            .forEach { importCopies(it, closure, copies) }
+
         // Copied roots join their originals' owners, whose layout places them. Only the realm root has no owner, and it
         // is never duplicated, so a root without one has no layout to join.
         val outerRoots = closure.filter { resource -> owners.getValue(resource).none { it in closure } }
@@ -263,6 +295,25 @@ internal class OperationClonePreparation(
                 if (owner != null) with(layouts) { originals.map(copies::getValue).placeIn(owner, null) }
             }
         return roots.map(copies::getValue)
+    }
+
+    /** A configuration can only be for a book it imports, so [set] imports the copy of each book it imports by name. */
+    context(operation: OperationPreparation)
+    private suspend fun importCopies(
+        set: ResourceId,
+        originals: Set<ResourceId>,
+        copies: Map<ResourceId, ResourceId>,
+    ) {
+        val lines = ValueLocation.of(set).field(Importer::imports.name).field(Imports::books.name)
+        originals.filter { book -> incoming(book, BookImports.id).any { it.first == set } }.forEach { book ->
+            val copy = LinkTarget(resource = copies.getValue(book), opposite = null, inlet = null)
+            val line =
+                DataValue.record(
+                    BookImport::book.name to DataValue.createLink(endpoint = BookImports.contract.first.id, target = copy),
+                    BookImport::shortName.name to DataValue.StringValueWrapper(""),
+                )
+            operation.insert(boundCollectionPath(lines), null, DataValue.named(BookImportDefinition.use, line))
+        }
     }
 }
 

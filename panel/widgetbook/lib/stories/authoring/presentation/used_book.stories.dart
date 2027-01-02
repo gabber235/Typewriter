@@ -8,15 +8,15 @@ import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/story_groups.dart";
 
-/// A book that others use: what each use fills in, which of them a page is seen
-/// as, and what a change that makes the width required asks of the uses without
-/// one. Every other use leaves its width open.
+/// Which use of a book a page is seen as, and what a change that makes the
+/// width required asks of the uses without one. Every other use leaves its width
+/// open.
 @widgetbook.UseCase(
-  name: "Uses of a book",
-  type: UsesTable,
+  name: "Uses a change touches",
+  type: UsesToLookAt,
   path: "Inspector/Links and uses",
 )
-Widget usesOfABookUseCase(BuildContext context) {
+Widget usesToLookAtUseCase(BuildContext context) {
   final uses = context.knobs.int.slider(
     label: "Uses",
     initialValue: 3,
@@ -39,9 +39,6 @@ Widget usesOfABookUseCase(BuildContext context) {
             StoryGroup("Choosing the use a page is seen as", [
               ViewAsChoice(document: workspace.document, page: gate.page),
             ]),
-            StoryGroup("What every use fills in", [
-              _Uses(gate.book, workspace, commands),
-            ], stacked: true),
             StoryGroup("Once the width is required", [
               UsesToLookAt(
                 before: gate.document,
@@ -54,24 +51,4 @@ Widget usesOfABookUseCase(BuildContext context) {
       ),
     ),
   );
-}
-
-class _Uses extends HookWidget {
-  const _Uses(this.book, this.workspace, this.commands);
-
-  final skir.ResourceId book;
-  final RealmEditing workspace;
-  final AuthoredResourceCommands commands;
-
-  @override
-  Widget build(BuildContext context) {
-    final binding = useMemoized(() => workspace.attach(book), [workspace]);
-    useEffect(() => binding.detach, [binding]);
-    useListenable(binding);
-    return UsesTable(
-      binding: binding,
-      commands: commands,
-      openResource: (_) {},
-    );
-  }
 }

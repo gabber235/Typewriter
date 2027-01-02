@@ -227,17 +227,7 @@ internal class RuntimePolymorphicInputScope<V>(
     InputContentScope by content,
     CollectionAppearanceScope by collection,
     CollectionOperationAppearanceScope by RuntimeCollectionOperationAppearance(state, operations),
-    ChooseContentScope by RuntimeChooseContent(state, operations) {
-    var searchHint: skirout.editor.v1.expression.ExpressionNode? = null
-
-    override fun searchHint(value: String) {
-        searchHint = state.lower(literal(value), TEXT_SLOT)
-    }
-
-    override fun searchHint(value: Expr<String, Handled>) {
-        searchHint = state.lower(value, TEXT_SLOT)
-    }
-}
+    ChooseContentScope by RuntimeChooseContent(state, operations)
 
 internal class RuntimeLinkInputScope(
     appearance: InputAppearanceScope,

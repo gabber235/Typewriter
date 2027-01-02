@@ -94,7 +94,11 @@ class _PresentationSurface extends StatelessWidget {
                   scope,
                   appearance: local,
                 ),
-                borderRadius: _radius(context, style.radius, scope),
+                // A line at one side only cannot have a radius, not even zero.
+                borderRadius: switch (_radius(context, style.radius, scope)) {
+                  BorderRadius.zero => null,
+                  final radius => radius,
+                },
                 boxShadow: shadows,
               )
             : ShapeDecoration(

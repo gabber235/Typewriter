@@ -153,46 +153,45 @@ final class _AuthoredTypeArgumentEditorState
     required skir.TypeUse? argument,
   }) {
     final available = !_working && widget.enabled;
-    String name(skir.TypeUse type) =>
-        widget.catalog.typeUseName(type, nameOf: widget.creatorTypes?.nameOf);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space1,
       children: [
         Text(label, style: context.theme.textTheme.labelMedium),
-        ChoiceWell(
-          label: label,
-          value: argument == null ? null : name(argument),
-          onPressed: available ? () => _choose(index, label) : null,
-          trailing: argument == null
-              ? null
-              : Button.icon(
-                  label: "Empty $label",
-                  size: ButtonSize.small,
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: available
-                      ? () => setState(() {
-                          _selection = widget.catalog.clearArgument(
-                            _selection,
-                            index,
-                          );
-                          _error = null;
-                        })
-                      : null,
-                ),
+        Row(
+          spacing: context.spacing.space1,
+          children: [
+            Expanded(
+              child: TypeUseField(
+                label: label,
+                selected: argument,
+                catalog: widget.catalog,
+                creatorTypes: widget.creatorTypes,
+                onChosen: available ? (type) => _choose(index, type) : null,
+              ),
+            ),
+            if (argument != null)
+              Button.icon(
+                label: "Empty $label",
+                size: ButtonSize.small,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: available
+                    ? () => setState(() {
+                        _selection = widget.catalog.clearArgument(
+                          _selection,
+                          index,
+                        );
+                        _error = null;
+                      })
+                    : null,
+              ),
+          ],
         ),
       ],
     );
   }
 
-  Future<void> _choose(int index, String name) async {
-    final chosen = await showTypeUsePicker(
-      context,
-      title: "Search ${name.toLowerCase()}",
-      catalog: widget.catalog,
-      creatorTypes: widget.creatorTypes,
-    );
-    if (chosen == null || !mounted) return;
+  void _choose(int index, skir.TypeUse chosen) {
     switch (widget.catalog.chooseArgument(_selection, index, chosen)) {
       case TypeArgumentAccepted(:final selection):
         setState(() {

@@ -9,6 +9,7 @@ import "package:typewriter_testkit/src/drivers/graph/graph_driver.dart";
 import "package:typewriter_testkit/src/drivers/inspector_driver.dart";
 import "package:typewriter_testkit/src/drivers/semantics.dart";
 import "package:typewriter_testkit/src/drivers/shared/field_driver.dart";
+import "package:typewriter_testkit/src/drivers/shared/holding.dart";
 import "package:typewriter_testkit/src/drivers/shared/selectable_driver.dart";
 
 /// The whole panel as its user sees it, over the [world] it runs against.
@@ -102,12 +103,20 @@ final class PanelDriver extends ComponentDriver {
   /// Presses Tab until the control [target] shows holds the keyboard focus,
   /// then presses Enter on it. Each key pumps a single frame, so work the
   /// activation starts stays pending for the test to observe.
-  Future<void> activateWithKeyboard(Finder target, {int limit = 30}) async {
+  /// A control that wants to be held gets the key for as long as [hold] takes.
+  Future<void> activateWithKeyboard(
+    Finder target, {
+    int limit = 30,
+    HoldWeight? hold,
+  }) async {
     for (var step = 0; step < limit && !holdsFocus(target); step++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
     }
     expect(holdsFocus(target), isTrue);
+    if (hold != null) {
+      return tester.holdKey(LogicalKeyboardKey.enter, weight: hold);
+    }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
   }

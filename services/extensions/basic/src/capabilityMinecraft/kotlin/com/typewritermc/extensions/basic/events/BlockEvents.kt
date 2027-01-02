@@ -20,7 +20,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = BLOCK_BREAK_TYPE_ID)
 @TypewriterDisplay(
     name = "On block break",
-    description = "A player breaks a block.",
+    description = "A player breaks a block. You can check what they hold in each hand.",
     icon = "mingcute:pickax-fill",
     color = Color.Hex.YELLOW,
 )
@@ -38,7 +38,7 @@ data class BlockBreak(
 @TypewriterType(id = BLOCK_PLACE_TYPE_ID)
 @TypewriterDisplay(
     name = "On block place",
-    description = "A player places a block.",
+    description = "A player places a block where they can build.",
     icon = "fluent:cube-add-20-filled",
     color = Color.Hex.YELLOW,
 )
@@ -72,7 +72,7 @@ data class ClickedBlock(
 @TypewriterType(id = INTERACT_TYPE_ID)
 @TypewriterDisplay(
     name = "On interact",
-    description = "A player clicks, in the air or on a block.",
+    description = "A player clicks in the air, clicks a block or steps on a pressure plate.",
     icon = "hugeicons:touch-interaction-02",
     color = Color.Hex.YELLOW,
 )

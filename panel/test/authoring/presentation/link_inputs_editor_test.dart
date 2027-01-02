@@ -90,8 +90,8 @@ void main() {
 
     await panel.item("Pay").select();
     await panel.tapOn(find.text("amount").first);
-    await panel.tapOn(find.widgetWithText(ChoiceWell, "Number"));
-    await TypeChooserDriver(tester).choose("Text");
+    await panel.tapOn(find.widgetWithText(TypeUseField, "Number"));
+    await OpenChoicesDriver(tester).choose("Text");
 
     expect(
       panel.working.inputsOf(chain.entry("Pay")).first.type,
@@ -120,11 +120,11 @@ void main() {
     );
     skir.TypeUse? chosen(PanelDriver panel) =>
         panel.working.inputsOf(parties.entry("Pay")).single.type;
-    Finder type(String name) => find.widgetWithText(ChoiceWell, name);
+    Finder type(String name) => find.widgetWithText(TypeUseField, name);
 
     /// The open choice of the type of the input of Pay, where the Realm offers
     /// types as [answer] does.
-    Future<(PanelDriver, TypeChooserDriver)> choosing(
+    Future<(PanelDriver, OpenChoicesDriver)> choosing(
       WidgetTester tester,
       Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest) answer,
     ) async {
@@ -134,7 +134,7 @@ void main() {
       await panel.item("Pay").select();
       await panel.tapOn(find.text("amount").first);
       await panel.tapOn(type("Number"));
-      return (panel, TypeChooserDriver(tester));
+      return (panel, OpenChoicesDriver(tester));
     }
 
     testWidgets("is chosen by the name of that variable, and follows it", (
@@ -168,7 +168,7 @@ void main() {
         (_) async => skir.OfferTypesResponse.createOffered(types: [party]),
       );
       await chooser.choose("List<not chosen>");
-      await panel.tapOn(find.textContaining(": Choose"));
+      await panel.tapOn(find.text("Choose").first);
       await chooser.choose("Party");
       await panel.tapOn(find.widgetWithText(Button, "Choose"));
 

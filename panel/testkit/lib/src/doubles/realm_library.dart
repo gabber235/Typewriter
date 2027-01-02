@@ -1063,13 +1063,13 @@ final _frameworkDefinitions = {
 final _sectionDisplays = {
   "library": skir.TypeDisplay(
     name: "Library",
-    description: "Every book of the realm",
+    description: "Browse all your books in one place.",
     icon: skir.Icon.wrapIconify("material-symbols:local-library"),
     color: skir.Color(argb: 0xFF3F51B5),
   ),
   "taxonomy": skir.TypeDisplay(
     name: "Tags",
-    description: "Every tag of the realm",
+    description: "Organise tags and choose which tags sit under others.",
     icon: skir.Icon.wrapIconify("material-symbols:label"),
     color: skir.Color(argb: 0xFF795548),
   ),

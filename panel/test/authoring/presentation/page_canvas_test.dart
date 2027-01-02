@@ -423,11 +423,17 @@ void main() {
       isNot(InspectionName.styleOf(tester.element(hint))!.color),
       reason: "it does not look like a name",
     );
-    expect(find.text("With a name, formulas can use it."), findsOne);
+    expect(
+      find.text("Give this entry a name to use it in formulas."),
+      findsOne,
+    );
 
     await panel.field("Name").type("Glow");
     await panel.press(LogicalKeyboardKey.tab);
-    expect(find.text("With a name, formulas can use it."), findsNothing);
+    expect(
+      find.text("Give this entry a name to use it in formulas."),
+      findsNothing,
+    );
   });
 
   testWidgets("one undo takes back a new element while its name is untouched", (

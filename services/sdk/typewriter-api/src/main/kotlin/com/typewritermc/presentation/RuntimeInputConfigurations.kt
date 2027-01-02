@@ -7,8 +7,11 @@ import com.typewritermc.types.canonicalText
 import com.typewritermc.types.integer
 import com.typewritermc.types.template
 import skirout.editor.v1.presentation.DateTimePickerPresentation
+import skirout.editor.v1.presentation.MarkupLook
+import skirout.editor.v1.presentation.MarkupTag
 import skirout.editor.v1.presentation.NumericSteppers
 import skirout.editor.v1.presentation.TextCapitalization
+import skirout.editor.v1.presentation.TextMarkup
 import skirout.editor.v1.presentation.TextPurpose
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeTemplate
@@ -191,6 +194,10 @@ internal class RuntimeTextEditing(
                 }
             }
         target.characterFilters = target.characterFilters + filter
+    }
+
+    override fun markup(tags: Map<String, MarkupLook>) {
+        target.markup = TextMarkup(tags = tags.map { (name, look) -> MarkupTag(name = name, look = look) })
     }
 }
 

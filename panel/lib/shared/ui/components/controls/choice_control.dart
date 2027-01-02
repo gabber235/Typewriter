@@ -5,8 +5,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// * One choice that is already picked shows nothing, because there is nothing
 ///   to decide.
-/// * Two or three that fit next to each other are a [ChoiceBar], so every
-///   choice is in view.
+/// * Up to three that fit next to each other are a [ChoiceBar], so every
+///   choice is in view and one press takes it.
 /// * Anything else is a [Dropdown].
 ///
 /// The caller owns the value. [SelectionInitialization] picks the first one.
@@ -20,6 +20,7 @@ class ChoiceControl<T extends Object> extends StatelessWidget {
     this.initialization = SelectionInitializationPolicy.automatic,
     this.semanticLabel,
     this.look = const FieldLook(),
+    this.hidesDecided = true,
     super.key,
   });
 
@@ -36,11 +37,15 @@ class ChoiceControl<T extends Object> extends StatelessWidget {
   /// The look of the dropdown.
   final FieldLook look;
 
+  /// Whether the only choice shows nothing once it is picked.
+  final bool hidesDecided;
+
   static const _mostInBar = 3;
 
   @override
   Widget build(BuildContext context) {
     final decided =
+        hidesDecided &&
         choices.length == 1 &&
         (choices.single.value == selected ||
             selected == null &&
@@ -61,7 +66,7 @@ class ChoiceControl<T extends Object> extends StatelessWidget {
       },
       child: decided
           ? const SizedBox.shrink()
-          : choices.length < 2 || choices.length > _mostInBar
+          : choices.isEmpty || choices.length > _mostInBar
           ? _dropdown()
           : LayoutBuilder(
               builder: (context, constraints) =>

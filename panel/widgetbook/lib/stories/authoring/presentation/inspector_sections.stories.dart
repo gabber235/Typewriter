@@ -20,6 +20,7 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
       "Uses a configuration",
       "Uses one for a part of it",
       "Uses none",
+      "Many kinds to find one in",
       "What a value reads as",
       "Section of configurations",
       "Creating a configuration",
@@ -37,6 +38,7 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
         forPart,
     nested: forPart,
     layered: shown == "What a value reads as",
+    unused: shown == "Many kinds to find one in" ? _kinds : const [],
   );
   return Story(
     [signedIn(ada, organization: acme), fixture],
@@ -65,3 +67,18 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
     ),
   );
 }
+
+const _kinds = [
+  "Action bar",
+  "Advancements",
+  "Boss bar",
+  "Cinematics",
+  "Compass",
+  "Damage numbers",
+  "Join message",
+  "Name tags",
+  "Player list",
+  "Scoreboard",
+  "Sounds",
+  "Titles",
+];

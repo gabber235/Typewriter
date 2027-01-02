@@ -83,6 +83,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     final folds = PageStorage.maybeOf(context);
     final place = _placeIn(context);
     final ends = _useLabelEnds(boxed ? null : _plainTitle());
+    final told = useState<String?>(null);
     useEffect(() {
       final remembered = place == null
           ? null
@@ -151,10 +152,26 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                         skir.HeaderActionPlacement_kind.unknown,
               )
               .toList();
-          final title = _title(context);
           final description = header.description == null
               ? null
               : _string(scope, header.description!);
+          // Words that never change explain what it is for. Any other words
+          // tell something about this one, so they stay in sight.
+          final about = switch ((header.description, description)) {
+            (
+              skir.ExpressionNode_literalWrapper(),
+              _ResolvedValue(:final value),
+            ) =>
+              value.nullIfEmpty,
+            _ => told.value,
+          };
+          final name = _title(context);
+          final title = about == null
+              ? name
+              : Semantics(
+                  hint: about.withoutCodeMarks,
+                  child: Explained(about: about, name: name),
+                );
           final collapsible = header.initiallyExpanded != null;
           // Nothing to fold away, and nothing hidden once something is there.
           final empty = collectionControls.any((it) => it.saysEmpty);
@@ -243,7 +260,6 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                                 ),
                         ),
                         after: [
-                          for (final item in after) item.widget,
                           for (final item in supplied)
                             if (!item.leads && item.command is! _ReorderCommand)
                               if (boxed && item.command != null)
@@ -253,9 +269,15 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                           if (!boxed) ...ends,
                           if (boxed) ?fold,
                         ],
-                        end: [for (final item in end) item.widget],
+                        // The ones beside the title are the last to move into
+                        // the menu.
+                        end: [
+                          for (final item in after.followedBy(end)) item.widget,
+                        ],
                       ),
-                      if (description != null)
+                      if (description != null &&
+                          header.description
+                              is! skir.ExpressionNode_literalWrapper)
                         Padding(
                           padding: EdgeInsets.only(top: context.spacing.space1),
                           child: switch (description) {
@@ -289,7 +311,11 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
               label: plainTitle,
               child: plainTitle == null
                   ? body
-                  : _PortableHeaderTitle(title: plainTitle, child: body),
+                  : _PortableHeaderTitle(
+                      title: plainTitle,
+                      about: told,
+                      child: body,
+                    ),
             ),
           );
           final headerContent = Column(
@@ -332,7 +358,10 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [headerContent, bodyWidget],
                 );
-          final whole = Semantics(container: true, child: content);
+          final whole = Semantics(
+            container: true,
+            child: ExplainsByKey(explains: about != null, child: content),
+          );
           return boxed ? RevealScope(child: whole) : whole;
         },
       ),
@@ -925,16 +954,49 @@ _ReadFirst? _readFirst(String label, ActionConsequence? consequence) =>
     : (label: label, consequence: consequence!);
 
 final class _PortableHeaderTitle extends InheritedWidget {
-  const _PortableHeaderTitle({required this.title, required super.child});
+  const _PortableHeaderTitle({
+    required this.title,
+    required this.about,
+    required super.child,
+  });
 
   final String title;
+
+  /// Where a field that leaves its name to this title says what it is for.
+  final ValueNotifier<String?> about;
 
   static String? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_PortableHeaderTitle>()?.title;
 
+  /// Has the title around this tell what it is [about]. Answers whether there
+  /// is one to do that.
+  static bool _useAbout(String? about) {
+    final context = useContext();
+    final told = context
+        .dependOnInheritedWidgetOfExactType<_PortableHeaderTitle>()
+        ?.about;
+    final title = context
+        .getElementForInheritedWidgetOfExactType<_PortableHeaderTitle>();
+    useEffect(() {
+      if (told == null || about == null) return null;
+      var here = true;
+      // The title is built by now, so it tells from the next frame on.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (here) told.value = about;
+      });
+      return () {
+        here = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (title!.mounted && told.value == about) told.value = null;
+        });
+      };
+    }, [told, about]);
+    return told != null;
+  }
+
   @override
   bool updateShouldNotify(covariant _PortableHeaderTitle oldWidget) =>
-      title != oldWidget.title;
+      title != oldWidget.title || about != oldWidget.about;
 }
 
 final class _AuthoredHeaderItem {

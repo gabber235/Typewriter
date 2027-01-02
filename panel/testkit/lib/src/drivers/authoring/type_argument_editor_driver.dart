@@ -5,7 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/presentation/type_choosers.dart";
 import "package:typewriter_testkit/src/core/pump_panel.dart";
 import "package:typewriter_testkit/src/core/stage.dart";
-import "package:typewriter_testkit/src/drivers/authoring/type_chooser_driver.dart";
+import "package:typewriter_testkit/src/drivers/shared/open_choices_driver.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";
 
 /// A type argument editor shown on its own, whose Realm preview of a type
@@ -48,7 +48,7 @@ final class TypeArgumentEditorDriver extends ComponentDriver {
   Future<void> chooseNext(String name) async {
     await tester.tap(find.text("Choose").first);
     await tester.pumpAndSettle();
-    await TypeChooserDriver(tester).choose(name);
+    await OpenChoicesDriver(tester).choose(name);
   }
 
   /// Asks the Realm to preview the changed arguments.

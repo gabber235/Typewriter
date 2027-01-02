@@ -32,7 +32,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a2ae2fe41f7c50b86b33e633aa159b")
 @TypewriterDisplay(
     name = "Remove Item From Slot Action",
-    description = "Takes the item in one slot when a formula recognises it. Without an amount it takes the whole stack.",
+    description = "Takes items from one slot if they match your formula. If there are too few, it takes none.",
     icon = "icomoon-free:user-minus",
     color = Color.Hex.RED,
 )
@@ -66,7 +66,7 @@ object RemoveItemFromSlotActionEntryAuthoring : Authoring {
                 matches { label("Matches") }
                 amount {
                     label("Amount")
-                    description(literal("Without an amount, it takes the whole stack."))
+                    description(literal("Leave this empty to take the whole stack."))
                 }
             }
         }

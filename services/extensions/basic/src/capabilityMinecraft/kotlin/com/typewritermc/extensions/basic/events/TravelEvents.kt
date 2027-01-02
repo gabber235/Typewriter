@@ -20,7 +20,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = PLAYER_MOVE_TYPE_ID)
 @TypewriterDisplay(
     name = "On player move",
-    description = "A player walks, falls or rides.",
+    description = "A player changes position. Turning in place does not count.",
     icon = "material-symbols:directions-walk",
     color = Color.Hex.YELLOW,
 )
@@ -54,7 +54,7 @@ enum class TeleportCause {
 @TypewriterType(id = TELEPORT_TYPE_ID)
 @TypewriterDisplay(
     name = "On teleport",
-    description = "A player teleports.",
+    description = "A player teleports, for example through a portal or with an ender pearl.",
     icon = "mdi:map-marker-right",
     color = Color.Hex.YELLOW,
 )
@@ -72,7 +72,7 @@ data class Teleport(
 @TypewriterType(id = CHANGE_WORLD_TYPE_ID)
 @TypewriterDisplay(
     name = "On world change",
-    description = "A player goes to another world.",
+    description = "A player teleports or respawns in another world.",
     icon = "mdi:earth-arrow-right",
     color = Color.Hex.YELLOW,
 )
@@ -94,7 +94,7 @@ enum class RespawnPlace { Bed, Anchor, WorldSpawn }
 @TypewriterType(id = PLAYER_RESPAWN_TYPE_ID)
 @TypewriterDisplay(
     name = "On respawn",
-    description = "A player respawns.",
+    description = "A player respawns. You can check where they appear and why.",
     icon = "material-symbols:refresh-rounded",
     color = Color.Hex.YELLOW,
 )

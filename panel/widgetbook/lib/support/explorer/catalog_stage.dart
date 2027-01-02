@@ -25,7 +25,7 @@ enum PartContent {
 /// A part after the panel went to its place.
 @immutable
 final class OpenedPart {
-  const OpenedPart(this.part, {this.at, this.within, this.where});
+  const OpenedPart(this.part, {this.at, this.within, this.outline, this.where});
 
   final PublishedPart part;
 
@@ -34,6 +34,9 @@ final class OpenedPart {
 
   /// The list or form it scrolls in, which hides what is past its edges.
   final RenderBox? within;
+
+  /// Its own shape, for something that is no plain block.
+  final ShapeBorder? outline;
 
   /// The content it shows with, such as "Section of Who is where".
   final String? where;
@@ -179,10 +182,15 @@ final class CatalogStage {
     }
     final seen = await _seen(part, location, current);
     if (!current()) return true;
+    final card = _cardIn(seen);
     _opened.value = OpenedPart(
       part,
-      at: _boxOf(seen),
+      at: _boxOf(card ?? seen),
       within: _listAround(seen),
+      outline: switch (card?.widget) {
+        ResourceCardFrame(:final outline) => outline,
+        _ => null,
+      },
       where: _whereIs(location),
     );
     // Who made something goes on with it.
@@ -252,6 +260,24 @@ final class CatalogStage {
       final RenderBox box => box,
       _ => null,
     };
+  }
+
+  /// The card that [element] is, when it is one.
+  static Element? _cardIn(Element? element) {
+    if (element == null || !element.mounted) return null;
+    final size = element.size;
+    Element? found;
+    void look(Element at) {
+      if (found != null) return;
+      if (at.widget is ResourceCardFrame) {
+        if (at.size == size) found = at;
+        return;
+      }
+      at.visitChildren(look);
+    }
+
+    look(element);
+    return found;
   }
 
   static RenderBox? _listAround(Element? element) {

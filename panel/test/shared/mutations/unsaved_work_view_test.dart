@@ -201,7 +201,7 @@ void main() {
             identity: destination,
           ),
           label: "Host",
-          phase: "Changes await applying",
+          phase: "Not applied yet",
           hasWork: true,
           canSave: true,
           destination: destination,

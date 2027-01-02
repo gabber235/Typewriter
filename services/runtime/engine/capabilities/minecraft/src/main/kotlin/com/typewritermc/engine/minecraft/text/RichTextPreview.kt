@@ -32,10 +32,10 @@ internal fun RichText.preview(servers: List<ServerSaid<TextFormatFacts>>?): Styl
     val parts = looks.map { (look, names) -> listOf(remark("On ${names.joinToString()}:")) + look.runs }
     val why =
         when {
-            servers == null -> "Typewriter is still reading what the servers can show."
-            servers.isEmpty() -> "This realm has no game servers yet."
+            servers == null -> "Checking how each server shows this message."
+            servers.isEmpty() -> "No servers yet. Here are two ways the message could look."
             silent.isEmpty() -> null
-            else -> "No word from ${silent.joinToString { it.server }} about what it can show."
+            else -> "Waiting for ${silent.joinToString { it.server }}. Either preview could apply."
         }
     val either =
         why?.let {
@@ -139,5 +139,4 @@ private fun TextNode.length(): Int =
 private fun TextStyle.run(text: String) =
     StyledTextRun(text, brush?.let { Color(OPAQUE or it.colour().toUInt()) }, bold, italic, underlined, strikethrough, obfuscated)
 
-private const val OPAQUE = 0xFF000000u
 private val REMARK_COLOUR = Color(0xFFAAAAAAu)

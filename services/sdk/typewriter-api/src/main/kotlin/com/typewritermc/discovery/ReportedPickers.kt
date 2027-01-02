@@ -72,11 +72,11 @@ private class ServerChoice(
     /** Whether a value is nothing more than what is chosen, so it has no fields of its own to show. */
     val isWhole: Boolean,
     val placeholder: String = "Choose from the servers",
-    val empty: String = "No server lists such a value",
+    val empty: String = "No matches on any server.",
 ) {
     companion object {
         /** A server itself. */
-        val SERVER = ServerChoice(EngineDefinition.id, isWhole = true, "Choose a server", "This realm has no such server")
+        val SERVER = ServerChoice(EngineDefinition.id, isWhole = true, "Choose a server", "No matching server.")
     }
 }
 

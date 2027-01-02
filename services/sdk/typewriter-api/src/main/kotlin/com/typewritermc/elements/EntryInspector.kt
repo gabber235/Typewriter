@@ -32,9 +32,6 @@ import skirout.editor.v1.catalog.PresentationRole
 
 /** The steps a creator reads in the inspector of an entry, from what comes in to what goes out. */
 object EntrySteps {
-    /** Where it stands on its page. */
-    val place = presentationPart<Entry>("entry.place")
-
     /** What has to be given to it. */
     val inputs = presentationPart<Entry>("entry.inputs")
 
@@ -49,6 +46,9 @@ object EntrySteps {
 
     /** Where it goes on. */
     val next = presentationPart<Entry>("entry.next")
+
+    /** Where it stands on its page. It comes last, because a creator drags the card instead. */
+    val place = presentationPart<Entry>("entry.place")
 }
 
 /**
@@ -116,10 +116,9 @@ object EntryInspectorPresentation : Authoring {
                         section {
                             name {
                                 label("Name")
-                                description(literal("With a name, formulas can use it."))
+                                description(literal("Give this entry a name to use it in formulas."))
                                 textInput { onComplete { value.trim() } }
                             }
-                            EntrySteps.place()
                         }
                         section { EntrySteps.inputs() }
                         slot(INCOMING)
@@ -130,6 +129,7 @@ object EntryInspectorPresentation : Authoring {
                         }
                         section { EntrySteps.changes() }
                         section { EntrySteps.next() }
+                        section { EntrySteps.place() }
                     }
                 }
                 tab("configuration", literal("Configuration")) {

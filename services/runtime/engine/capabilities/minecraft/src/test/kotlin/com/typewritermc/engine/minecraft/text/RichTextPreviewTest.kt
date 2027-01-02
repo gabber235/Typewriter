@@ -7,6 +7,7 @@ import com.typewritermc.types.Color
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.presentation.MarkupLook
 
 private val RED = Color(0xFFFF5555u)
 private val BLUE = Color(0xFF5555FFu)
@@ -49,6 +50,18 @@ val RichTextPreviewTest by testSuite {
             )
     }
 
+    test("a field shows the tags it can while they are written") {
+        listOf("red", "b", "gradient", "reset", "obf", "glod").map(WRITTEN_LOOKS::get) shouldBe
+            listOf(
+                MarkupLook.ColorWrapper(RED.argb.toLong()),
+                MarkupLook.BOLD,
+                MarkupLook.GIVEN_COLORS,
+                MarkupLook.PLAIN,
+                MarkupLook.UNSEEN,
+                null,
+            )
+    }
+
     test("a gradient counts what the game fills in as one letter") {
         runs("<gradient:#000000:#0000FF>a<key:key.jump>b") shouldBe
             listOf(
@@ -87,11 +100,11 @@ val RichTextPreviewTest by testSuite {
 
     test("without a report both looks show, and why nobody can tell which") {
         val both = listOf("With a newer version:", "Hi [x]", "With an older version:", "Hi <sprite:x>")
-        SPRITE.preview(null).lines() shouldBe listOf("Typewriter is still reading what the servers can show.") + both
-        SPRITE.preview(emptyList()).lines() shouldBe listOf("This realm has no game servers yet.") + both
-        SPRITE.preview(listOf(SILENT)).lines() shouldBe listOf("No word from Lobby about what it can show.") + both
+        SPRITE.preview(null).lines() shouldBe listOf("Checking how each server shows this message.") + both
+        SPRITE.preview(emptyList()).lines() shouldBe listOf("No servers yet. Here are two ways the message could look.") + both
+        SPRITE.preview(listOf(SILENT)).lines() shouldBe listOf("Waiting for Lobby. Either preview could apply.") + both
         SPRITE.preview(listOf(SILENT, OLD)).lines() shouldBe
-            listOf("On Dungeons:", "Hi <sprite:x>", "No word from Lobby about what it can show.") + both
+            listOf("On Dungeons:", "Hi <sprite:x>", "Waiting for Lobby. Either preview could apply.") + both
     }
 
     test("an embedded text keeps its open tags to itself") {

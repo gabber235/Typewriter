@@ -13,7 +13,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "921471b1c5529aa4b8778f80c8203fa1")
 @TypewriterDisplay(
     name = "Note",
-    description = "Words for the people who work on this page",
+    description = "Leave a message for others who edit this page.",
     icon = "material-symbols:sticky-note-2",
     color = "#FFC107",
 )
@@ -29,7 +29,7 @@ data class Note(
 @TypewriterType(id = "830541da2c6de4611eaf03a6839d31c8")
 @TypewriterDisplay(
     name = "Area",
-    description = "A tinted ground that keeps cards together",
+    description = "Groups cards on a coloured background. Move the area to move the cards with it.",
     icon = "material-symbols:select-all",
     color = "#2196F3",
 )

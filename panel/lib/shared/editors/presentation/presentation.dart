@@ -6,6 +6,7 @@ export "connections/portable_connections.dart";
 export "field_stand_ins.dart";
 export "formula/formula.dart";
 export "formula_display_scope.dart";
+export "markup_text_controller.dart";
 export "portable_location_reveal.dart";
 export "portable_named_control.dart";
 export "portable_presentation_expressions.dart";

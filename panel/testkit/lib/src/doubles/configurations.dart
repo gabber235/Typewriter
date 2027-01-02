@@ -65,7 +65,7 @@ extension ConfigurationDouble on AuthoringDocument {
               value: value,
               during: null,
               book: null,
-              owner: resource(source)?._managedTarget,
+              owner: resource(source)?.managedTarget,
             ),
       ...field.layers.where((layer) => layer.at == null),
     ];
@@ -87,20 +87,11 @@ extension ConfigurationDouble on AuthoringDocument {
       entries.values
           .where(
             (entry) =>
-                entry.content._managedTarget == owner &&
+                entry.content.managedTarget == owner &&
                 entry.content.configuration.chosenAt(0) == style,
           )
           .firstOrNull
           ?.id;
-}
-
-extension on skir.AuthoringRecord {
-  skir.ResourceId? get _managedTarget =>
-      authoredField("scope")
-          ?.authoredField("target")
-          ?.authoredLink
-          ?.target
-          .resource;
 }
 
 extension ConfigurationEdits on AuthoringEdit {
@@ -132,6 +123,28 @@ extension ConfigurationEdits on AuthoringEdit {
           _ => 0,
         };
         if (own != subject && sets == 0) this.delete(own);
+      case skir.ConfigurationChange.remove:
+        if (own != null) this.delete(own);
+        for (final MapEntry(key: id, value: entry)
+            in document.entries.entries) {
+          final record = entry.content;
+          final targets = record.chosenTargets;
+          if (record.configuration.chosenAt(0) != style) continue;
+          if (!targets.contains(subject)) continue;
+          if (targets.every((it) => it == subject)) {
+            this.delete(id);
+            continue;
+          }
+          final chosen = editorRootPath.field("scope").field("targets");
+          for (final item
+              in record
+                  .authoredField("scope")!
+                  .authoredField("targets")!
+                  .authoredItems!) {
+            if (item.value.authoredLink?.target.resource != subject) continue;
+            remove(skir.ValueLocation(resource: id, path: chosen), item.id);
+          }
+        }
       default:
         throw StateError("The Realm double makes no shared configurations");
     }
@@ -141,7 +154,7 @@ extension ConfigurationEdits on AuthoringEdit {
   skir.ResourceId _manage(skir.ResourceId owner, skir.TypeUse style) {
     final document = toDocument();
     final example = document.entries.values.firstWhere(
-      (entry) => entry.content._managedTarget != null,
+      (entry) => entry.content.managedTarget != null,
       orElse: () => throw StateError(
         "The content of this Realm double has no configuration for one owner",
       ),
@@ -169,7 +182,7 @@ extension ConfigurationEdits on AuthoringEdit {
           .toJsonCode(example.content)
           .replaceAll(use.toJsonCode(old), use.toJsonCode(style))
           .replaceAll(
-            resource.toJsonCode(example.content._managedTarget!),
+            resource.toJsonCode(example.content.managedTarget!),
             resource.toJsonCode(owner),
           ),
     );

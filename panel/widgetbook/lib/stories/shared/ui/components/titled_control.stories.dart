@@ -29,6 +29,7 @@ Widget titledControlUseCase(BuildContext context) {
             final blocks = useState(true);
             final kind = useState("always");
             return Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.spacing.space4,
               children: [

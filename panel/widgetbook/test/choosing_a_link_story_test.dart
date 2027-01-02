@@ -62,6 +62,8 @@ void main() {
       const Offset(0, -500),
     );
     await tester.runStory();
+    await tester.tap(find.text("Configuration").hitTestable());
+    await tester.runStory();
     final opener = find.byTooltip("Link something else").hitTestable();
     for (var pulls = 0; pulls < 25 && opener.evaluate().isEmpty; pulls++) {
       await tester.dragFrom(tester.getCenter(fields), const Offset(0, -120));

@@ -31,9 +31,22 @@ class ChoiceMenuEntry {
   final bool checked;
   final bool enabled;
 
-  /// Says why it cannot be chosen.
+  /// Says what it is, or why it cannot be chosen.
   final String? note;
   final VoidCallback onSelected;
+}
+
+extension on List<ChoiceMenuEntry> {
+  /// The ones with [words] in their name, and then those that only say them in
+  /// their note.
+  List<ChoiceMenuEntry> _having(String words) {
+    bool named(ChoiceMenuEntry it) => it.label.toLowerCase().contains(words);
+    return [
+      ...where(named),
+      ...whereNot(named)
+          .where((it) => it.note?.toLowerCase().contains(words) ?? false),
+    ];
+  }
 }
 
 /// Entries that belong together. A line separates it from the section above,
@@ -166,10 +179,8 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     final query = _query.text.trim().toLowerCase();
     return [
       for (final section in widget.sections)
-        if (section.entries
-                .where((entry) => entry.label.toLowerCase().contains(query))
-                .toList()
-            case final entries when entries.isNotEmpty)
+        if (section.entries._having(query) case final entries
+            when entries.isNotEmpty)
           ChoiceMenuSection(title: section.title, entries: entries),
       if (_typedEntry case final typed?) ChoiceMenuSection(entries: [typed]),
     ];

@@ -46,7 +46,8 @@ final class Press {
        _holds = held?.time,
        _within = null,
        _matches = ((widget) => switch (widget) {
-         Text(:final data) => data == label,
+         Text(:final data, :final textSpan) =>
+           (data ?? textSpan?.toPlainText()) == label,
          // The whole row takes the click, not the text in it.
          SearchResultRow(:final title) => title == label,
          Tooltip(:final message) => message == label,

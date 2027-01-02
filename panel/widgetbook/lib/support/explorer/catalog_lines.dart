@@ -196,20 +196,31 @@ List<CatalogPartLine> partsFound(Iterable<PublishedPart> parts, String words) {
       if (_matchOf(part, wanted) case final match?) (part, match),
   ];
   // Of two that match as well, one that can be shown comes first.
-  (int, int, String) rank((PublishedPart, _Match) it) => (
+  (int, int, String, int) rank((PublishedPart, _Match) it) => (
     it.$2.index,
     it.$1.example is UnseenPart ? 1 : 0,
     it.$1.name.toLowerCase(),
+    it.$1._place,
   );
   final inOrder = found.sortedByCompare(rank, (one, other) {
     if (one.$1 != other.$1) return one.$1.compareTo(other.$1);
     if (one.$2 != other.$2) return one.$2.compareTo(other.$2);
-    return one.$3.compareTo(other.$3);
+    if (one.$3 != other.$3) return one.$3.compareTo(other.$3);
+    return one.$4.compareTo(other.$4);
   });
   return [
     for (final (part, _) in inOrder)
       CatalogPartLine(depth: 0, part: part, folder: null),
   ];
+}
+
+extension on PublishedPart {
+  /// Where its kind stands among the others: the places in which the panel draws
+  /// something, in the order of the catalog, and then the types.
+  int get _place => switch (this) {
+    PublishedLook(:final role) => role.kind.index,
+    PublishedTypePart() => skir.PresentationRole_kind.values.length,
+  };
 }
 
 /// Where the words a person looks for are, best first.
@@ -252,7 +263,7 @@ final class _Folder {
   static int _rank(_Folder folder) => switch (folder.first) {
     // Folders in it, so it is a source.
     final part? when folder.folders.isNotEmpty => part.source.kind.index,
-    PublishedLook(:final role) => role.kind.index,
-    _ => skir.PresentationRole_kind.values.length,
+    final part? => part._place,
+    null => skir.PresentationRole_kind.values.length,
   };
 }

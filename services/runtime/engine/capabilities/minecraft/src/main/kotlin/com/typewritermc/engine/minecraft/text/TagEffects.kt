@@ -1,5 +1,7 @@
 package com.typewritermc.engine.minecraft.text
 
+import skirout.editor.v1.presentation.MarkupLook
+
 /** The style of a piece of text as a preview shows it. */
 internal data class TextStyle(
     val brush: Brush? = null,
@@ -134,4 +136,24 @@ private val NAMED_COLOURS: Map<String, Int> =
         "yellow" to 0xFFFF55,
         "white" to WHITE,
     )
+
+/** What a field shows of each tag while a creator writes it, where the preview shows all they do. */
+internal val WRITTEN_LOOKS: Map<String, MarkupLook> =
+    (PLACEHOLDERS.keys + UNSEEN.keys + DECORATIONS.keys.map { "!$it" } + listOf("br", "newline", "transition", "rainbow"))
+        .associateWith { MarkupLook.UNSEEN } +
+        NAMED_COLOURS.mapValues { (_, colour) -> MarkupLook.ColorWrapper((OPAQUE or colour.toUInt()).toLong()) } +
+        (COLOUR_TAGS + "gradient").associateWith { MarkupLook.GIVEN_COLORS } +
+        DECORATIONS.mapValues { (_, change) -> lookOf(change(TextStyle(), true)) } +
+        (RESET to MarkupLook.PLAIN)
+
+private fun lookOf(style: TextStyle): MarkupLook =
+    when {
+        style.bold -> MarkupLook.BOLD
+        style.italic -> MarkupLook.ITALIC
+        style.underlined -> MarkupLook.UNDERLINED
+        style.strikethrough -> MarkupLook.STRIKETHROUGH
+        else -> MarkupLook.UNSEEN
+    }
+
+internal const val OPAQUE = 0xFF000000u
 private const val HEX_RADIX = 16

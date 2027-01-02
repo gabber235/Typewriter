@@ -14,14 +14,20 @@ import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.ConfigurationSet
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationSets
+import com.typewritermc.configurations.ConfigurationTargets
 import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.ManagedConfigurationTargets
 import com.typewritermc.library.BookDefinition
+import com.typewritermc.library.BookImport
+import com.typewritermc.library.Imports
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.title
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.expectRefused
+import com.typewritermc.realm.testing.imports
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.setup.setup
@@ -29,14 +35,17 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -115,6 +124,36 @@ val ManagedConfigurationTest by testSuite {
             realm.resources.containsKey(ResourceId(value = "local")) shouldBe false
             realm.resources.getValue(realm.singleOf(ConfigurationsDefinition.id)).itemIds("sets") shouldBe
                 listOf(ItemId(value = "reusable"))
+        }
+    }
+
+    test("a copied book keeps its own configuration and joins what was chosen for the original") {
+        RealmFixture.core().use { realm ->
+            val book = realm.withSetup(setup("book") { library { books.book("story") { handle } } })
+            val targeted = ConfigurationScope.Targeted(setOf(Ref(book.id)))
+            val reusable = ResourceId(value = "reusable")
+            realm.commit(*realm.local("reusable", targeted).toTypedArray()).shouldBeCommitted()
+            realm.commit(realm.imports(reusable, Imports(books = listOf(BookImport(Ref(book.id)))))).shouldBeCommitted()
+            realm.commit(*realm.local("local", ConfigurationScope.Managed(Ref(book.id))).toTypedArray()).shouldBeCommitted()
+            val before = realm.resources.keys
+            lateinit var copy: ResourceId
+            realm.operate(listOf(book.id.toSkir())) { copy = duplicate(listOf(book.id)).single().toSkir() }.shouldBeCommitted()
+
+            val own = (realm.resources.keys - before - copy).single()
+            realm.views.read { it.facts.value(ValueLocation.of(own).field("values").field("x")) } shouldBe DataValue.IntegerWrapper("4")
+
+            fun targets(
+                set: ResourceId,
+                relation: RelationId,
+            ) = realm.views.read { view -> view.facts.links(set, relation, TraversalDirection.FORWARD).map { it.second } }
+            targets(own, ManagedConfigurationTargets.id) shouldBe listOf(copy)
+            targets(ResourceId(value = "local"), ManagedConfigurationTargets.id) shouldBe listOf(book.id.toSkir())
+            targets(reusable, ConfigurationTargets.id) shouldContainExactlyInAnyOrder listOf(book.id.toSkir(), copy)
+            realm.errorCodesOn(reusable) shouldBe emptyList()
+            realm.resources
+                .getValue(realm.singleOf(ConfigurationsDefinition.id))
+                .itemIds("sets")
+                .size shouldBe 3
         }
     }
 

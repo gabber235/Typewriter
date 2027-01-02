@@ -31,7 +31,7 @@ data class OwnGameMode(
 @TypewriterType(id = "7d1f0b8c2e634a97b5c84f60d3a91e27")
 @TypewriterDisplay(
     name = "Game Mode",
-    description = "How a player plays. Afterwards they have the mode they had before, or the one something else gave them meanwhile.",
+    description = "Gives the player a temporary mode. They get their old mode back unless someone sets a new one while it lasts.",
     icon = "mdi:gamepad-variant",
     color = "#FB8C00",
 )
@@ -46,7 +46,7 @@ data class PlayedGameMode(
 @TypewriterType(id = "e95a6b3d04c74f1c8a2f7e1960bd43c8")
 @TypewriterDisplay(
     name = "Locked in Place",
-    description = "Keeps a player where they are. They can still look around.",
+    description = "Stops the player from moving. They can still look around.",
     icon = "mdi:lock-outline",
     color = "#8E24AA",
 )

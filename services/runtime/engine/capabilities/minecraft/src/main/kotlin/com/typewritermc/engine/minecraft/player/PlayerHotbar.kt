@@ -35,7 +35,7 @@ data class OwnHotbar(
 @TypewriterType(id = "d69f04a8b1734e2cae57c2830f1b9d45")
 @TypewriterDisplay(
     name = "Hotbar",
-    description = "The item in one slot of a player's hotbar, 1 to 9 from the left. Their own item is kept and comes back.",
+    description = "Replaces one item until the override ends, then gives it back. Count slots from 1 to 9 from the left.",
     icon = "mdi:view-column-outline",
     color = "#6D4C41",
 )

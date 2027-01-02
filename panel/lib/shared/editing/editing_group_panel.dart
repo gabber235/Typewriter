@@ -24,7 +24,10 @@ final class EditingGroupPanel<S, E> extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(group.label, style: context.theme.textTheme.titleSmall),
+        Padding(
+          padding: EdgeInsets.only(top: context.spacing.space3),
+          child: Text(group.label, style: context.theme.textTheme.titleSmall),
+        ),
         ApplyControls(control: control),
         if (review != null)
           Button(

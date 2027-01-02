@@ -28,7 +28,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "89581407a3c8404fb3011a5b3b24a028")
 @TypewriterDisplay(
     name = "Remove Potion Effect Action",
-    description = "Takes a potion effect from the player.",
+    description = "Ends a potion effect for the player.",
     icon = "mdi:flask-empty-off",
     color = Color.Hex.RED,
 )

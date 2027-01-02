@@ -26,7 +26,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a2ae2fe41f7895b89372ed58cba73a")
 @TypewriterDisplay(
     name = "Give Item Action",
-    description = "Gives the player all of an item. With too little room in the inventory, nothing is given.",
+    description = "Gives the player the full amount. If it won't fit in their inventory, they get nothing.",
     icon = "streamline:give-gift-solid",
     color = Color.Hex.RED,
 )

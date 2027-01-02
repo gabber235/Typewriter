@@ -168,8 +168,7 @@ void main() {
       await tester.pump();
       expect(saving.sends, 1);
       expect(manualSends, 0);
-      expect(panel.applyControls.actions, contains("Apply"));
-      expect(panel.applyControls.isEnabled("Apply"), isFalse);
+      expect(panel.applyControls.actions, isNot(contains("Apply")));
 
       saving.reply.complete(
         TypedMutationResult.success(

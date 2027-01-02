@@ -835,9 +835,7 @@ void main() {
 
     expect(
       result,
-      writeRejectedBecause(
-        "The editor action did not complete: Bad state: Reload is unavailable",
-      ),
+      writeRejectedBecause("That did not work. Reload is unavailable."),
     );
   });
 }

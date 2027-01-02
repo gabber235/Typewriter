@@ -51,6 +51,7 @@ class TabStrip extends HookWidget {
     final index = max(0, tabs.indexWhere((tab) => tab.id == selected));
     final over = useState<int?>(null);
     final focused = useState(false);
+    final holdsKeyboard = useState(false);
     final keys = useMemoized(() => [for (final _ in tabs) GlobalKey()], [
       tabs.length,
     ]);
@@ -132,6 +133,9 @@ class TabStrip extends HookWidget {
             role: SemanticsRole.tab,
             selected: open_,
             enabled: available,
+            // The strip is one stop, so its open tab says where the keyboard is.
+            focusable: open_ ? true : null,
+            focused: open_ ? holdsKeyboard.value : null,
             value: said,
             onTap: available ? () => open(at) : null,
             child: GestureDetector(
@@ -218,6 +222,7 @@ class TabStrip extends HookWidget {
         enabled: onSelected != null,
         includeFocusSemantics: false,
         onShowFocusHighlight: (on) => focused.value = on,
+        onFocusChange: (on) => holdsKeyboard.value = on,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: plated ? null : WellColors.of(context).fill,

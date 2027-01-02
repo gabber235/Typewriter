@@ -30,7 +30,7 @@ data class PlayerJoin(
 @TypewriterType(id = PLAYER_CHAT_TYPE_ID)
 @TypewriterDisplay(
     name = "On player chat",
-    description = "A player sends a chat message.",
+    description = "A player sends a chat message. You can check the words without the colours.",
     icon = "fluent:note-48-filled",
     color = Color.Hex.YELLOW,
 )
@@ -68,7 +68,7 @@ interface TickSubscription {
 
 /** Every server tick. */
 @TypewriterType(id = EVERY_TICK_TYPE_ID)
-@TypewriterDisplay(name = "Every tick", description = "Twenty times a second.", icon = "mdi:clock-fast")
+@TypewriterDisplay(name = "Every tick", description = "Runs 20 times a second at normal server speed.", icon = "mdi:clock-fast")
 data object EveryTick : TickSubscription {
     override val interval: Int get() = 1
 }

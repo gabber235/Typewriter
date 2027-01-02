@@ -3,27 +3,22 @@ package com.typewritermc.library
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.emptyListExpression
-import com.typewritermc.expression.eq
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.map
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.shortcuts.gt
-import com.typewritermc.expression.shortcuts.gte
 import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.size
 import com.typewritermc.expression.target
 import com.typewritermc.presentation.AxisLayout
 import com.typewritermc.presentation.CollectionSource
-import com.typewritermc.presentation.ConnectorEndpointMarker
-import com.typewritermc.presentation.ConnectorStyle
 import com.typewritermc.presentation.ContainerStyle
 import com.typewritermc.presentation.GraphNodeScope
+import com.typewritermc.presentation.IconOptions
 import com.typewritermc.presentation.Layout
 import com.typewritermc.presentation.PresentationBorder
-import com.typewritermc.presentation.PresentationColor
 import com.typewritermc.presentation.PresentationInput
 import com.typewritermc.presentation.PresentationInsets
-import com.typewritermc.presentation.PresentationRadius
 import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.asPresentationColor
 import com.typewritermc.presentation.projectedCollectionSource
@@ -82,86 +77,34 @@ internal fun Layout.tagInheritanceSection(
             collectionGraph(source) {
                 roots(roots)
                 relation("parents")
-                rootSequence { column(spacing = Spacing(12.0), cross = CrossAxisAlignment.STRETCH) }
-                childrenSequence {
-                    val ownerColor =
-                        TagCollectionRowExpressionsFactory
-                            .create(
-                                parent,
-                            ).color
-                            .orElse(literal(Color(0xff9e9e9eu)))
-                            .asPresentationColor()
-                    val childColor =
-                        TagCollectionRowExpressionsFactory
-                            .create(
-                                item,
-                            ).color
-                            .orElse(literal(Color(0xff9e9e9eu)))
-                            .asPresentationColor()
-                    hierarchy(
-                        unaryConnector = tagConnector(childColor, ConnectorEndpointMarker.Arrow(literal(8.0))),
-                        trunkConnector = tagConnector(ownerColor, ConnectorEndpointMarker.Arrow(literal(10.0)), radius = 8.0),
-                        branchConnector = tagConnector(childColor, ConnectorEndpointMarker.Circle(literal(6.0)), radius = 8.0),
-                    )
-                }
+                rootSequence { column(spacing = Spacing(4.0), cross = CrossAxisAlignment.STRETCH) }
+                childrenSequence { column(cross = CrossAxisAlignment.STRETCH) }
                 node { tagInheritanceNode() }
             }
         }
     }
 }
 
-private fun tagConnector(
-    color: PresentationColor,
-    marker: ConnectorEndpointMarker,
-    radius: Double = 0.0,
-) = ConnectorStyle(
-    color = color,
-    width = literal(2.0),
-    cornerRadius = literal(radius),
-    startMarker = marker,
-)
-
+/** A tag on a line of its own, and below it what it is a kind of, along a line that leads back to it. */
 private fun GraphNodeScope<TagCollectionRow>.tagInheritanceNode() {
     val tag = TagCollectionRowExpressionsFactory.create(row)
-    val count = children.size.orElse(literal(0))
     val accent = tag.color.orElse(literal(Color(0xff9e9e9eu))).asPresentationColor()
-    val label = tag.name.orIfBlank("Unnamed tag")
     column(cross = CrossAxisAlignment.STRETCH) {
-        showIf(
-            count gte 2,
-            whenFalse = {
-                column(cross = CrossAxisAlignment.STRETCH) {
-                    tagInheritanceCard(label, accent)
-                    showIf(count eq literal(1)) { descendants() }
-                }
-            },
-        ) {
-            column(cross = CrossAxisAlignment.STRETCH) {
-                section(
-                    border = PresentationBorder.Sides(start = PresentationBorder.Side(width = 4.0, color = accent)),
-                    header = {
-                        title { column(cross = CrossAxisAlignment.STRETCH) { tagInheritanceCard(label, accent) } }
-                        expanded(initially = false)
-                        padding(header = PresentationInsets.all(Spacing.NONE), content = PresentationInsets.all(Spacing.NONE))
-                    },
-                ) { descendants() }
+        padding(PresentationInsets(start = Spacing.NONE, top = Spacing(5.0), end = Spacing.NONE, bottom = Spacing(5.0))) {
+            row(spacing = Spacing(8.0), cross = CrossAxisAlignment.CENTER) {
+                icon(literal("material-symbols:label"), IconOptions(size = 18.0, color = accent))
+                flexible { text(tag.name.orIfBlank("Unnamed tag"), paragraph = textParagraph(softWrap = true)) }
             }
         }
-    }
-}
-
-private fun Layout.tagInheritanceCard(
-    label: Expr<String, Handled>,
-    accent: PresentationColor,
-) {
-    container(
-        ContainerStyle(
-            background = accent.withAlpha(46.0 / 255.0),
-            radius = PresentationRadius.Medium,
-        ),
-    ) {
-        padding(PresentationInsets(start = Spacing(12.0), top = Spacing(8.0), end = Spacing(12.0), bottom = Spacing(8.0))) {
-            text(label, paragraph = textParagraph(softWrap = true))
+        showIf(children.size.orElse(literal(0)) gt 0) {
+            // The line starts below the middle of the icon.
+            padding(PresentationInsets(start = Spacing(8.0), top = Spacing.NONE, end = Spacing.NONE, bottom = Spacing.NONE)) {
+                container(ContainerStyle(border = PresentationBorder.Sides(start = PresentationBorder.Side(width = 2.0, color = accent.withAlpha(0.45))))) {
+                    padding(PresentationInsets(start = Spacing(14.0), top = Spacing.NONE, end = Spacing.NONE, bottom = Spacing.NONE)) {
+                        descendants()
+                    }
+                }
+            }
         }
     }
 }

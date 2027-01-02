@@ -9,7 +9,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Less and more",
   type: StepButtons,
-  path: "Building blocks/Text fields",
+  path: "Building blocks/Fields",
 )
 Widget stepButtonsUseCase(BuildContext context) {
   final most = context.knobs.int.slider(

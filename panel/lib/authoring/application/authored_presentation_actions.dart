@@ -55,8 +55,10 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
           "This editor action is unavailable",
         ),
       };
+    } on StateError catch (error) {
+      return _reject("That did not work. ${error.message}.");
     } on Object catch (error) {
-      return _reject("The editor action did not complete: $error");
+      return _reject("That did not work: $error");
     }
   }
 

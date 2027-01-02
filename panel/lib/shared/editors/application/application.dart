@@ -30,6 +30,7 @@ export "search/portable_search_compiler.dart";
 export "search/portable_search_environment.dart";
 export "search/portable_search_history_storage.dart";
 export "search/portable_search_payload.dart";
+export "text_markup.dart";
 export "type_use_template.dart";
 export "undecided_values.dart";
 export "value_editing_registration.dart";

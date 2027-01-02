@@ -12,7 +12,7 @@ import kotlin.time.Duration
 
 /** How many of the item fit in one slot. */
 @TypewriterType(id = MAX_STACK_SIZE_TYPE_ID)
-@TypewriterDisplay(description = "How many of the item fit in one slot.", icon = "mdi:layers-triple-outline")
+@TypewriterDisplay(description = "Choose how many items fit in one slot, from 1 to 99.", icon = "mdi:layers-triple-outline")
 data class MaxStackSize(
     val amount: Int,
 ) : ItemComponent {
@@ -42,7 +42,7 @@ data class MaxDamage(
 
 /** How much damage the item has taken so far. */
 @TypewriterType(id = DAMAGE_TAKEN_TYPE_ID)
-@TypewriterDisplay(description = "How much damage the item has taken so far.", icon = "mdi:heart-broken-outline")
+@TypewriterDisplay(description = "Sets how much durability the item has already lost.", icon = "mdi:heart-broken-outline")
 data class DamageTaken(
     val amount: Int,
 ) : ItemComponent {
@@ -66,7 +66,7 @@ data object Unbreakable : ItemComponent {
 
 /** How many extra levels the next anvil repair costs. */
 @TypewriterType(id = REPAIR_COST_TYPE_ID)
-@TypewriterDisplay(description = "How many extra levels the next anvil repair costs.", icon = "mdi:anvil")
+@TypewriterDisplay(description = "Adds this many levels to the cost of the next repair at an anvil.", icon = "mdi:anvil")
 data class RepairCost(
     val levels: Int,
 ) : ItemComponent {
@@ -81,7 +81,8 @@ data class RepairCost(
 
 /** How well the item takes enchantments at an enchanting table. */
 @TypewriterType(id = ENCHANTABLE_TYPE_ID)
-@TypewriterDisplay(description = "How well the item takes enchantments at an enchanting table.", icon = "mdi:auto-fix")
+@TypewriterDisplay(description = "Higher values give the item a better chance of strong enchantments at an " +
+    "enchanting table.", icon = "mdi:auto-fix")
 data class Enchantable(
     val value: Int,
 ) : ItemComponent {
@@ -96,7 +97,7 @@ data class Enchantable(
 
 /** The enchantments at work on the item, each with its level. */
 @TypewriterType(id = ENCHANTMENTS_TYPE_ID)
-@TypewriterDisplay(description = "The enchantments at work on the item, each with its level.", icon = "mdi:creation")
+@TypewriterDisplay(description = "These take effect on the item. Choose a level from 1 to 255 for each one.", icon = "mdi:creation")
 data class Enchantments(
     val levels: Map<Enchantment, Int>,
 ) : ItemComponent {
@@ -112,7 +113,7 @@ data class Enchantments(
 /** The enchantments a book holds for an anvil. They do nothing on the item itself. */
 @TypewriterType(id = STORED_ENCHANTMENTS_TYPE_ID)
 @TypewriterDisplay(
-    description = "The enchantments a book holds for an anvil. They do nothing on the item itself.",
+    description = "Players can use an anvil to put these on another item. They have no effect on the book itself.",
     icon = "mdi:book-open-variant",
 )
 data class StoredEnchantments(
@@ -130,7 +131,7 @@ data class StoredEnchantments(
 /** What eating the item gives. Whether it can be eaten at all is another component. */
 @TypewriterType(id = FOOD_TYPE_ID)
 @TypewriterDisplay(
-    description = "What eating the item gives. Whether it can be eaten at all is another component.",
+    description = "Sets how much hunger the item restores. This alone does not let players eat it.",
     icon = "mdi:food-drumstick-outline",
 )
 data class Food(
@@ -150,7 +151,7 @@ data class Food(
 
 /** How long the item rests after use. Items with the same [group] rest together; without one it is the item's type. */
 @TypewriterType(id = USE_COOLDOWN_TYPE_ID)
-@TypewriterDisplay(description = "How long the item rests after use.", icon = "mdi:timer-sand")
+@TypewriterDisplay(description = "Sets how long the player must wait before using the item again.", icon = "mdi:timer-sand")
 data class UseCooldown(
     val time: Duration,
     val group: NamespacedKey?,
@@ -170,7 +171,8 @@ object UseCooldownAuthoring : Authoring {
             time { label("Time") }
             group {
                 label("Group")
-                description(literal("Items with the same group rest together. Without one, only items of this type do."))
+                description(literal("Items in the same group share the wait. Leave this empty to share it only with items of the " +
+                    "same type."))
             }
             remainingFields()
         }
@@ -179,7 +181,7 @@ object UseCooldownAuthoring : Authoring {
 /** What a weapon costs to hit with, and for how long a hit keeps the other player from blocking. */
 @TypewriterType(id = WEAPON_TYPE_ID)
 @TypewriterDisplay(
-    description = "What a weapon costs to hit with, and for how long a hit keeps the other player from blocking.",
+    description = "Sets how much durability each hit costs and how long it stops the other player from blocking.",
     icon = "mdi:sword",
 )
 data class Weapon(
@@ -199,7 +201,8 @@ data class Weapon(
 
 /** How far an attack must be charged before it counts, from 0 to 1. */
 @TypewriterType(id = MINIMUM_ATTACK_CHARGE_TYPE_ID)
-@TypewriterDisplay(description = "How far an attack must be charged before it counts, from 0 to 1.", icon = "mdi:gauge")
+@TypewriterDisplay(description = "Choose how much an attack must charge to count. Use 0 for no wait or 1 for a " +
+    "full charge.", icon = "mdi:gauge")
 data class MinimumAttackCharge(
     val charge: Float,
 ) : ItemComponent {
@@ -219,7 +222,7 @@ data class MinimumAttackCharge(
 
 /** Wearing the item lets a player glide. */
 @TypewriterType(id = GLIDER_TYPE_ID)
-@TypewriterDisplay(description = "Wearing the item lets a player glide.", icon = "mdi:paragliding")
+@TypewriterDisplay(description = "Lets the player glide while wearing the item.", icon = "mdi:paragliding")
 data object Glider : ItemComponent {
     override fun address() = Address
 
@@ -228,7 +231,7 @@ data object Glider : ItemComponent {
 
 /** Shot as a projectile, the item cannot be picked up again in survival. */
 @TypewriterType(id = INTANGIBLE_PROJECTILE_TYPE_ID)
-@TypewriterDisplay(description = "Shot as a projectile, the item cannot be picked up again in survival.", icon = "mdi:ghost-outline")
+@TypewriterDisplay(description = "Players in Survival cannot pick up this item after someone shoots it.", icon = "mdi:ghost-outline")
 data object IntangibleProjectile : ItemComponent {
     override fun address() = Address
 

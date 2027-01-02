@@ -83,9 +83,7 @@ class PortableDiagnosticFrame extends HookWidget {
         );
         final severity = effective.highestSeverity;
         final labelColor = severity?.labelColor(context);
-        final hasLabel =
-            (label != null && label!.isNotEmpty) ||
-            (description != null && description!.isNotEmpty);
+        final hasLabel = label != null && label!.isNotEmpty;
         final nativeInteraction = PresentationInteractionScope.of(context);
         _PortableControlStyle? style;
         try {
@@ -113,7 +111,6 @@ class PortableDiagnosticFrame extends HookWidget {
         final title = ExcludeSemantics(
           child: LabeledMessage(
             label: label,
-            message: description,
             labelStyle:
                 style?.labelStyle.copyWith(
                   color: authoredLabelColor
@@ -121,7 +118,6 @@ class PortableDiagnosticFrame extends HookWidget {
                       : labelColor ?? style.labelStyle.color,
                 ) ??
                 context.theme.textTheme.labelLarge?.copyWith(color: labelColor),
-            messageStyle: style?.descriptionStyle,
           ),
         );
         return Column(
@@ -132,6 +128,7 @@ class PortableDiagnosticFrame extends HookWidget {
               label: label,
               target: target,
               title: hasLabel ? title : null,
+              about: description,
               trailing: label == null || label!.isEmpty ? null : labelTrailing,
               beside: beside,
               child: _LabelEndsBelow(

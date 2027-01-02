@@ -86,6 +86,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
         buildBody: (context) {
           late final CollectionSequence sequence;
           sequence = CollectionSequence(
+            spacing: _collectionSpacing(context, control.appearance),
             scope: childScope,
             collection: control.control.binding,
             items: items,
@@ -281,6 +282,8 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
       scope,
       (size) => Button.icon(
         size: size,
+        color: context.colors.danger,
+        hold: const ButtonHold.light("You can undo this."),
         label: _operationText(
           scope,
           control.content?.operationTooltip ?? control.content?.unlinkLabel,

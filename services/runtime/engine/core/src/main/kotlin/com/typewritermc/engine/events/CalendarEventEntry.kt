@@ -33,7 +33,8 @@ import com.typewritermc.types.TypewriterType
  * its links once, on one server.
  */
 @TypewriterType(id = "bec1b2cac5e3423799d30d8430d73109")
-@TypewriterDisplay(name = "Calendar Event", description = "Changes something on a schedule, again and again.", icon = "mdi:calendar-sync")
+@TypewriterDisplay(name = "Calendar Event", description = "Applies changes on a schedule, even when no " +
+    "players are online.", icon = "mdi:calendar-sync")
 data class CalendarEventEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
@@ -68,11 +69,10 @@ object CalendarEventInspector : Authoring {
             EntrySteps.own {
                 schedule {
                     label("Schedule")
-                    description(literal("When the changes run, again and again."))
+                    description(literal("The first run comes after you publish. Each run applies once for everyone."))
                     // No kinds are named, so a schedule another extension adds can be chosen too.
                     polymorphicInput {
                         placeholder("Choose a schedule")
-                        searchHint("Search schedules")
                     }
                 }
                 chooseServer(server)

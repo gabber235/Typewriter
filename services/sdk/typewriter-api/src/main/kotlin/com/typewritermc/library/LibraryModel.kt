@@ -27,7 +27,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "c52850c175584f289e0b708b90a96ea3")
 @com.typewritermc.types.TypewriterDisplay(
     name = "Library",
-    description = "Every book of the realm",
+    description = "Browse all your books in one place.",
     icon = "material-symbols:local-library",
     color = "#3F51B5",
 )
@@ -50,7 +50,7 @@ interface LibraryBooksContract : Owning {
 @TypewriterType(id = "4d46660b0c0b4e009628ff28953a086e")
 @com.typewritermc.types.TypewriterDisplay(
     name = "Tags",
-    description = "Every tag of the realm",
+    description = "Organise tags and choose which tags sit under others.",
     icon = "material-symbols:label",
     color = "#795548",
 )
@@ -76,7 +76,7 @@ interface TaxonomyTagsContract : Owning {
 @TypewriterType(id = "bbb646b300cf4dd2b7aab051854e4dd1")
 @com.typewritermc.types.TypewriterDisplay(
     name = "Book",
-    description = "Authored page collection",
+    description = "Groups pages that belong together, such as the chapters of a quest.",
     icon = "material-symbols:book",
     color = "#3F51B5",
 )
@@ -121,7 +121,7 @@ interface BookPagesContract : Owning {
 @TypewriterType(id = "ce1ae253a42d4509935c48b8ecba664a")
 @com.typewritermc.types.TypewriterDisplay(
     name = "Tag",
-    description = "Library classification",
+    description = "Group books so you can find or import them together.",
     icon = "material-symbols:label",
     color = "#795548",
 )

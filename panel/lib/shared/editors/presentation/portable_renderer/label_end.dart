@@ -159,6 +159,7 @@ class _LabeledField extends HookWidget {
     required this.title,
     required this.target,
     required this.child,
+    this.about,
     this.trailing,
     this.beside,
   });
@@ -167,6 +168,9 @@ class _LabeledField extends HookWidget {
 
   /// Null for a field that something around it already names.
   final Widget? title;
+
+  /// What the field is for.
+  final String? about;
 
   /// The value of the field, for the actions that belong to it.
   final PortableDiagnosticTarget target;
@@ -184,20 +188,44 @@ class _LabeledField extends HookWidget {
       padding: EdgeInsetsDirectional.only(start: context.spacing.space1),
       child: end,
     );
-    return TitledControl(
-      title: title,
-      end: title == null
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (trailing case final trailing?) apart(trailing),
-                if (label.isNotEmpty) _ActionsOfField(target),
-                ...ends.map(apart),
-              ],
-            ),
-      beside: beside?.call(context),
-      control: child,
+    final name = title;
+    final around = _PortableHeaderTitle._useAbout(
+      name == null ? this.about?.nullIfEmpty : null,
+    );
+    // The title around it tells it for a field that has no name of its own.
+    final about = name == null && around ? null : this.about?.nullIfEmpty;
+    return ExplainsByKey(
+      explains: about != null,
+      child: TitledControl(
+        title: about == null || name == null
+            ? name
+            : Explained(about: about, name: name),
+        end: title == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (trailing case final trailing?) apart(trailing),
+                  if (label.isNotEmpty) _ActionsOfField(target),
+                  ...ends.map(apart),
+                ],
+              ),
+        beside: beside?.call(context),
+        control: about == null || name != null
+            ? child
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The line with its name has the mark, wherever that is.
+                  _OfferedActions(
+                    target: target,
+                    child: Explained(about: about),
+                  ),
+                  child,
+                ],
+              ),
+      ),
     );
   }
 }

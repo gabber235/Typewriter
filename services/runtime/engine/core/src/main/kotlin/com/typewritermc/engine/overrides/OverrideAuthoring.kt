@@ -19,15 +19,15 @@ object OverrideAuthoring : Authoring {
                 lastsWhile(during)
                 keepLonger {
                     label("Keep for")
-                    description(literal("How long it goes on after that is no longer true."))
+                    description(literal("Keeps the override active after the condition becomes false. Use zero to end it right away."))
                 }
             }
             EntrySteps.own {
-                variable { description(literal("What reads as something else for a while. What is saved stays as it is.")) }
+                variable { description(literal("Choose which variable to change for a while. The override leaves its saved value alone.")) }
                 slot(OVERRIDE_TARGET)
                 result {
                     label("Value")
-                    description(literal("What it reads as. `value` is what it would be without this override."))
+                    description(literal("Set a temporary value. Use `value` in a formula to read the value before this override applies."))
                 }
             }
         }

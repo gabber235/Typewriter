@@ -12,7 +12,12 @@ final class FormulaSession extends ChangeNotifier {
   FormulaSession({
     required String source,
     this.grammar = FormulaGrammar.expression,
-  }) : text = FormulaTextController(text: source, grammar: grammar),
+    skir.TextMarkup? markup,
+  }) : text = FormulaTextController(
+         text: source,
+         grammar: grammar,
+         markup: markup,
+       ),
        typing = FormulaTyping(grammar) {
     text.selection = TextSelection.collapsed(offset: source.length);
     _last = text.value;

@@ -33,6 +33,10 @@ class GlidingSelection extends StatefulWidget {
 class _GlidingSelectionState extends State<GlidingSelection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _glide;
+
+  /// Counts up when a list in it scrolls, which moves the mark without
+  /// painting anything around that list again.
+  final _scrolled = ValueNotifier(0);
   bool _still = false;
   _RenderSelectionMark? _mark;
 
@@ -108,6 +112,7 @@ class _GlidingSelectionState extends State<GlidingSelection>
   @override
   void dispose() {
     _glide.dispose();
+    _scrolled.dispose();
     super.dispose();
   }
 
@@ -116,11 +121,18 @@ class _GlidingSelectionState extends State<GlidingSelection>
     painter: _HighlightPainter(
       rect: _rect,
       glide: _glide,
+      scrolled: _scrolled,
       color: GlidingSelection.colorOf(context),
       radius: context.shapes.medium,
       ring: widget.ring,
     ),
-    child: _SelectionScope(state: this, child: widget.child),
+    child: NotificationListener<ScrollUpdateNotification>(
+      onNotification: (_) {
+        _scrolled.value++;
+        return false;
+      },
+      child: _SelectionScope(state: this, child: widget.child),
+    ),
   );
 }
 
@@ -138,10 +150,11 @@ class _HighlightPainter extends CustomPainter {
   _HighlightPainter({
     required this.rect,
     required this.glide,
+    required Listenable scrolled,
     required this.color,
     required this.radius,
     required this.ring,
-  }) : super(repaint: glide);
+  }) : super(repaint: Listenable.merge([glide, scrolled]));
 
   final Rect? Function() rect;
   final Animation<double> glide;
@@ -156,7 +169,11 @@ class _HighlightPainter extends CustomPainter {
     final rect = this.rect();
     if (rect == null) return;
     final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    canvas.drawRRect(shape, Paint()..color = color);
+    canvas
+      ..save()
+      // A mark that scrolled out of its list takes the highlight with it.
+      ..clipRect(Offset.zero & size)
+      ..drawRRect(shape, Paint()..color = color);
     if (ring case final ring?) {
       canvas.drawRRect(
         shape.deflate(_ringWidth / 2),
@@ -166,6 +183,7 @@ class _HighlightPainter extends CustomPainter {
           ..strokeWidth = _ringWidth,
       );
     }
+    canvas.restore();
   }
 
   // The mark may stand somewhere else.

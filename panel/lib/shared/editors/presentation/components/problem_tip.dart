@@ -65,7 +65,7 @@ class ProblemTip extends StatelessWidget {
   }
 }
 
-/// One thing that is wrong, with the sign that also stands on what has it.
+/// One thing that is wrong, with a sign in the color of its words.
 class ProblemLine extends StatelessWidget {
   const ProblemLine(
     this.message, {
@@ -95,10 +95,12 @@ class ProblemLine extends StatelessWidget {
         SizedBox(
           height: line,
           child: Center(
-            child: ProblemSign(
-              severe: severe,
+            child: Icon(
+              severe
+                  ? Icons.error_outline_rounded
+                  : Icons.warning_amber_rounded,
               size: 16,
-              on: Surface.colorOf(context),
+              color: style.color,
             ),
           ),
         ),

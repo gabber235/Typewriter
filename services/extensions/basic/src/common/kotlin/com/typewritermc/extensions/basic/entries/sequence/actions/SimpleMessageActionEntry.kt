@@ -36,7 +36,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a0b1fc-d60f-743f-aef8-5dce1c4ad200", revision = 1)
 @TypewriterDisplay(
     name = "Simple Message Action",
-    description = "This allows you to send a simple message to the player.",
+    description = "Sends the player a chat message using your message style.",
     icon = "flowbite:message-dots-solid",
     color = Color.Hex.RED,
 )

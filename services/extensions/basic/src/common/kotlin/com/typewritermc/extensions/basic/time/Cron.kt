@@ -19,7 +19,7 @@ import java.time.DayOfWeek as JavaDayOfWeek
  * nine. A local time that the clocks skip is skipped, and one that comes twice runs the first time.
  */
 @TypewriterType(id = "21f0258588874776af89c500ec322017")
-@TypewriterDisplay(name = "Cron", description = "Comes back at chosen minutes, hours and days.", icon = "mdi:calendar-clock")
+@TypewriterDisplay(name = "Cron", description = "Runs at set times, such as every Monday at 9 am.", icon = "mdi:calendar-clock")
 data class Cron(
     val expression: String,
     val zone: TimeZone,

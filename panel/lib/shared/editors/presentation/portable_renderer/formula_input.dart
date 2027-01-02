@@ -289,6 +289,7 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
                 FormulaGrammar.type,
               _ => FormulaGrammar.expression,
             },
+            markup: wanted == null ? null : scope.catalog?.markupOf(wanted),
             findings: findings,
             states: states,
             enabled: scope.enabled,

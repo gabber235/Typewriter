@@ -27,7 +27,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a2ae2fe41f7de481768b89cf975b36")
 @TypewriterDisplay(
     name = "Set Item Action",
-    description = "Puts an item in one slot of the player, in place of what is there.",
+    description = "Replaces whatever is in the chosen slot of the player's inventory.",
     icon = "fluent:tray-item-add-24-filled",
     color = Color.Hex.RED,
 )

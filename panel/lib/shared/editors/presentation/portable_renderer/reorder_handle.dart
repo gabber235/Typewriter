@@ -86,31 +86,36 @@ final class _AuthoredReorderHandleState extends State<_AuthoredReorderHandle> {
                 : null,
             child: GestureDetector(
               onTap: widget.enabled ? _focusNode.requestFocus : null,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: _focused
-                        ? Theme.of(context).colorScheme.primary
-                        : context.colors.surface.withValues(alpha: 0),
-                    width: 2,
+              child: MouseRegion(
+                cursor: widget.enabled
+                    ? SystemMouseCursors.grab
+                    : MouseCursor.defer,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: _focused
+                          ? Theme.of(context).colorScheme.primary
+                          : context.colors.surface.withValues(alpha: 0),
+                      width: 2,
+                    ),
+                    borderRadius: context.shapes.smallBorderRadius,
                   ),
-                  borderRadius: context.shapes.smallBorderRadius,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 3,
-                    vertical: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3,
+                      vertical: 5,
+                    ),
+                    child:
+                        widget.icon ??
+                        Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: widget.enabled
+                              ? Surface.secondaryForegroundOf(context)
+                              : Theme.of(context).disabledColor,
+                          semanticLabel: widget.label,
+                        ),
                   ),
-                  child:
-                      widget.icon ??
-                      Icon(
-                        Icons.drag_indicator_rounded,
-                        size: 18,
-                        color: widget.enabled
-                            ? Surface.secondaryForegroundOf(context)
-                            : Theme.of(context).disabledColor,
-                        semanticLabel: widget.label,
-                      ),
                 ),
               ),
             ),

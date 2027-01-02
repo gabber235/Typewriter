@@ -9,59 +9,72 @@ final class ApplyControls extends HookWidget {
     useListenable(control);
     final state = control.state;
     if (!state.showControls) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      children: [
-        if (state.status != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              state.status!,
-              style: context.theme.textTheme.bodySmall?.copyWith(
-                color: Surface.secondaryForegroundOf(context),
-              ),
+    final waiting = state.hasSubmittedWork;
+    final quiet = context.theme.textTheme.bodySmall?.copyWith(
+      color: Surface.secondaryForegroundOf(context),
+    );
+    return Padding(
+      // It belongs to what it saves, and never touches it.
+      padding: EdgeInsets.only(top: context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space2,
+        children: [
+          for (final diagnostic in state.diagnostics)
+            TextWithCode(
+              diagnostic.message,
+              style: quiet?.copyWith(color: context.colors.contentDanger),
             ),
+          OverflowBar(
+            alignment: state.status == null
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: context.spacing.space3,
+            overflowSpacing: context.spacing.space2,
+            children: [
+              if (state.status case final status?)
+                Semantics(liveRegion: true, child: Text(status, style: quiet)),
+              Wrap(
+                spacing: context.spacing.space2,
+                runSpacing: context.spacing.space2,
+                children: [
+                  if (state.canDiscard)
+                    Button(
+                      label: state.hasLaterEdits
+                          ? "Discard later edits"
+                          : "Discard",
+                      size: ButtonSize.small,
+                      strength: ButtonStrength.plain,
+                      onPressed: control.discard,
+                    ),
+                  if (state.canRetry)
+                    Button(
+                      label: "Try again",
+                      size: ButtonSize.small,
+                      onPressed: control.retry,
+                    ),
+                  if (waiting)
+                    Button(
+                      label: "Check again",
+                      size: ButtonSize.small,
+                      onPressed: control.refresh,
+                    ),
+                  // What is on its way cannot be sent once more.
+                  if (!waiting || state.canApply)
+                    Button(
+                      label: "Apply",
+                      size: ButtonSize.small,
+                      strength: ButtonStrength.solid,
+                      onPressed: state.canApply ? control.apply : null,
+                    ),
+                ],
+              ),
+            ],
           ),
-        for (final diagnostic in state.diagnostics)
-          TextWithCode(
-            diagnostic.message,
-            style: context.theme.textTheme.bodySmall?.copyWith(
-              color: context.colors.contentDanger,
-            ),
-          ),
-        Wrap(
-          alignment: WrapAlignment.end,
-          runSpacing: context.spacing.space2,
-          spacing: context.spacing.space2,
-          children: [
-            if (state.canDiscard)
-              Button(
-                label: state.hasLaterEdits ? "Discard later edits" : "Discard",
-                strength: ButtonStrength.plain,
-                onPressed: control.discard,
-              ),
-            if (state.canRetry)
-              Button(
-                label: "Try again",
-                strength: ButtonStrength.plain,
-                onPressed: control.retry,
-              ),
-            if (state.hasSubmittedWork)
-              Button(
-                label: "Check again",
-                strength: ButtonStrength.plain,
-                onPressed: control.refresh,
-              ),
-            Button(
-              label: "Apply",
-              strength: ButtonStrength.solid,
-              onPressed: state.canApply ? control.apply : null,
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

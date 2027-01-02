@@ -1,3 +1,5 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The field of a formula in the inspector. It is a line high for a short one,
@@ -12,6 +14,7 @@ class FormulaField extends HookWidget {
     this.help = const FormulaHelp(),
     this.wanted,
     this.grammar = FormulaGrammar.expression,
+    this.markup,
     this.findings = const [],
     this.look = const FieldLook(),
     this.states,
@@ -42,6 +45,9 @@ class FormulaField extends HookWidget {
   /// What the whole text is read as.
   final FormulaGrammar grammar;
 
+  /// What the tags in the texts of the formula do, when it gives such a text.
+  final skir.TextMarkup? markup;
+
   /// What the Realm found wrong when the formula was saved last.
   final List<String> findings;
   final FieldLook look;
@@ -51,9 +57,14 @@ class FormulaField extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final session =
-        useMemoized(() => FormulaSession(source: source, grammar: grammar), [
-            grammar,
-          ])
+        useMemoized(
+            () => FormulaSession(
+              source: source,
+              grammar: grammar,
+              markup: markup,
+            ),
+            [grammar, markup],
+          )
           ..help = help
           ..write = enabled ? onChanged : null;
     final workshop = useRef<_OpenWorkshop?>(null);

@@ -44,7 +44,8 @@ import com.typewritermc.types.TypewriterType
  * When the variable holds fields, only a change of one that [condition] reads counts, or of any without a condition.
  */
 @TypewriterType(id = "423a1a1b89954cbcb84b76672ea53d80")
-@TypewriterDisplay(name = "Variable Event", description = "Starts its links when a variable changes.", icon = "mdi:variable")
+@TypewriterDisplay(name = "Variable Event", description = "Reacts when a variable changes or an override " +
+    "starts or ends.", icon = "mdi:variable")
 data class VariableEventEntry<C, T>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,

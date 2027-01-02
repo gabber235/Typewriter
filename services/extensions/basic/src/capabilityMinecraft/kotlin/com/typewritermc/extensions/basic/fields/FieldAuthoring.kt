@@ -195,8 +195,7 @@ object FieldAuthoring : Authoring {
             value {
                 // No kinds are named, so an item form a plugin adds can be chosen too.
                 polymorphicInput {
-                    placeholder("Choose a kind of item")
-                    searchHint("Search kinds of items")
+                    placeholder("Choose an item type")
                 }
             }
         }

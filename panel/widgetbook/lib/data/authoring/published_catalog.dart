@@ -1020,6 +1020,77 @@ final class _Places {
               "empty.";
   }
 
+  /// The parts [material] says, when that is all it does: another layout asks
+  /// for them, and says the rest. Null for a layout of its own.
+  Set<skir.PresentationPartId>? _piecesOf(skir.PresentationMaterial material) {
+    final declared = catalog.snapshot.presentations.firstWhereOrNull(
+      (it) => it.id == material.provider,
+    );
+    if (declared == null || !declared.pieces) return null;
+    final parts = <skir.PresentationPartId>{};
+    void walk(skir.PresentationNode node) {
+      switch (node.element) {
+        case skir.PresentationElement_partWrapper(:final value)
+            when value.body != null:
+          parts.add(value.key);
+        case skir.PresentationElement_partValueWrapper(:final value):
+          parts.add(value.key);
+        default:
+      }
+      node.nestedPresentationNodes.forEach(walk);
+    }
+
+    walk(material.layout);
+    return parts;
+  }
+
+  /// The nearest thing that takes one of [pieces] from [material], and not from
+  /// a type that is closer to its own.
+  PartExample _exampleOfPieces(
+    skir.PresentationMaterial material,
+    skir.TypeDefinitionId? target,
+    Set<skir.PresentationPartId> pieces,
+  ) {
+    bool takesOne(skir.TypeSelection type) => pieces.any((piece) {
+      final drawn = catalog.partPresentation(type, piece, material.role);
+      return switch (drawn) {
+            SelectedEditorPartPresentation(material: final from) => identical(
+              from,
+              material,
+            ),
+            _ => false,
+          } ||
+          identical(
+            catalog.partValue(type, piece, material.role).material,
+            material,
+          );
+    });
+    final users = [
+      for (final found in _everyPlace)
+        if (found.place.location.path.segments.isEmpty &&
+            (target == null || found.kinds.contains(target)))
+          found,
+    ];
+    final takes = users
+        .where((found) => takesOne(found.place.type))
+        .sortedBy<num>((found) => found.place.distance)
+        .firstOrNull;
+    if (takes != null) return ShownPart(takes.place.location);
+    for (final type in _onlyMade) {
+      if (target != null &&
+          !catalog.nominalDefinitions(type).contains(target)) {
+        continue;
+      }
+      if (takesOne(type)) return MadePart(type);
+    }
+    return UnseenPart(
+      users.isEmpty
+          ? "The example content has nothing like this yet."
+          : "Everything like this in the example content says these parts "
+                "itself, so these are never needed.",
+    );
+  }
+
   PartExample _exampleOf(
     skir.PresentationMaterial material,
     skir.TypeDefinitionId? target,
@@ -1033,6 +1104,9 @@ final class _Places {
           "example content has something else there.",
         );
       }
+    }
+    if (_piecesOf(material) case final pieces?) {
+      return _exampleOfPieces(material, target, pieces);
     }
     final picked = material.role == skir.PresentationRole.referencePickerResult;
     ({_Place place, int distance})? nearest;
@@ -1094,8 +1168,8 @@ final class _Places {
     }
     if (replaced) {
       return const UnseenPart(
-        "The catalog has another presentation for the same type and place, and "
-        "the panel picks that one everywhere in the example content.",
+        "Everything like this in the example content has a layout of its own "
+        "here, so the panel never falls back to this one.",
       );
     }
     return UnseenPart(switch (target) {

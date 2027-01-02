@@ -21,7 +21,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a20277-8bab-7485-b441-9f0753de9080")
 @TypewriterDisplay(
     name = "Simple Action",
-    description = "An action that goes on through its links.",
+    description = "Applies your changes and follows the links.",
     icon = "heroicons:bolt-16-solid",
     color = Color.Hex.RED,
 )

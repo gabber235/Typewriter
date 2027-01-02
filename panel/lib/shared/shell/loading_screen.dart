@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// of the panel, and the typewriter at work low in the window.
 ///
 /// Anything smaller shows a [Shimmer] of itself instead.
-class LoadingScreen extends HookWidget implements WaitingCover, ArrivesInParts {
+class LoadingScreen extends HookWidget
+    implements WaitingCover, ArrivesInParts, CoversWithOtherShapes {
   const LoadingScreen({super.key});
 
   /// The same words for every step of getting there. Which of them takes long

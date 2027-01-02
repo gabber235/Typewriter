@@ -24,7 +24,7 @@ import skirout.editor.v1.catalog.PresentationRole
 @TypewriterType(id = "7a2c4c007a8f40e4a7b2c5e452b9e00b")
 @TypewriterDisplay(
     name = "Realm",
-    description = "Top level areas of the realm",
+    description = "Groups the main sections, including books, tags and settings.",
     icon = "material-symbols:public",
     color = "#455A64",
 )

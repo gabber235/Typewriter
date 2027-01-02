@@ -43,9 +43,9 @@ final class AuthoringConflictNotice extends StatelessWidget {
                 onPressed: () => showAdvancedDialog<void>(
                   context: context,
                   builder: (dialogContext) => AlertDialog(
-                    title: const Text("Review changes"),
+                    title: const Text("Which one stays?"),
                     content: SizedBox(
-                      width: 560,
+                      width: 640,
                       child: SingleChildScrollView(
                         child: RealmEditingReview(
                           workspace: workspace,

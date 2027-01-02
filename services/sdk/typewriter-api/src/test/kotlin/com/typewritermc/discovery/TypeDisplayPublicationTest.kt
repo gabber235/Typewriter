@@ -23,7 +23,7 @@ val TypeDisplayPublicationTest by testSuite {
         val expected =
             TypeDisplay(
                 name = "Book",
-                description = "Authored page collection",
+                description = "Groups pages that belong together, such as the chapters of a quest.",
                 icon = Icon.Iconify("material-symbols:book"),
                 color = Color(0xFF3F51B5u),
             )

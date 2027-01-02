@@ -31,7 +31,7 @@ sealed interface ItemComponents {
     /** Starts from the defaults of the server the item is made on, then sets [overrides] and takes away [removed]. */
     @TypewriterDisplay(
         name = "On top of its type",
-        description = "Keeps what its type comes with, and changes only what you say here.",
+        description = "Start with the item's usual features. Choose which ones to add, change or remove.",
         icon = "mdi:layers-plus",
     )
     data class Inherited(
@@ -57,7 +57,7 @@ sealed interface ItemComponents {
     /** Exactly [components] on every server, whatever defaults it has or gets later. */
     @TypewriterDisplay(
         name = "Only these",
-        description = "Has exactly what you say here, whatever its type comes with.",
+        description = "The item keeps only the features you list here. An empty list removes them all.",
         icon = "mdi:format-list-checks",
     )
     data class Exact(
@@ -83,11 +83,11 @@ object ItemComponentsAuthoring : Authoring {
         ItemComponentsInheritedDefinition.presentation {
             overrides {
                 label("Added or changed")
-                description(literal("What this item has besides or instead of what its type comes with."))
+                description(literal("Add a new feature or replace one of the item's usual features."))
             }
             removed {
                 label("Taken away")
-                description(literal("What its type comes with and this item does not have."))
+                description(literal("Choose which of the item's usual features to remove."))
             }
             remainingFields()
         }

@@ -449,7 +449,6 @@ internal class RuntimeControlBinding(
                 content = content,
                 inputAppearance = input.appearance,
                 inputContent = input.content,
-                searchHint = scope.searchHint,
             )
         }
     }

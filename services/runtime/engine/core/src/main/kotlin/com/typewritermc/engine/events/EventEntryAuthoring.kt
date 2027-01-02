@@ -89,7 +89,7 @@ object EventEntryAuthoring : Authoring {
             EntrySteps.inputs {
                 inputs {
                     label("Inputs")
-                    description(literal("What every link to it has to give."))
+                    description(literal("Choose what each link can pass to this entry. Every link must fill in the required values."))
                 }
             }
             EntrySteps.runs { whenItRuns(condition) }
@@ -133,7 +133,7 @@ object EventEntryAuthoring : Authoring {
             EntrySteps.own {
                 cancel {
                     label("Stops it")
-                    description(literal("Keeps what caused the event from happening."))
+                    description(literal("Blocks the action that caused the event. The links can still run."))
                 }
             }
         }
@@ -142,7 +142,7 @@ object EventEntryAuthoring : Authoring {
         VariableEventEntryDefinition.entryInspector {
             EntrySteps.own {
                 variable()
-                runsWhen { description(literal("What starts it. An override can make the variable read as something else for a while.")) }
+                runsWhen { description(literal("An override can change the value a formula sees without changing the saved value.")) }
                 showIf({ isForNobody(variable.resource) }) {
                     chooseServer(server)
                     chooseWhenOff(whenOff)
@@ -166,7 +166,8 @@ object EventEntryAuthoring : Authoring {
 private fun <S> whenRefused(refused: PresentedField<List<Link>, ListControl<S>>) =
     refused {
         label("When it is refused")
-        description(literal("Where it goes instead when it could not do this."))
+        description(literal("These links run instead if the action or its changes are refused. Leave this empty to stop here. " +
+            "Players can then see why in chat."))
         leadsOn()
     }
 
@@ -185,7 +186,7 @@ private const val LINK_INPUTS = "chain.link.inputs"
 internal fun chooseServer(field: PresentedField<Engine?, NullableControl<EnginePresentationScope>>) =
     field {
         label("Server")
-        description(literal("Which server runs the links. Leave it empty for any server that is on. They run once, not for each player."))
+        description(literal("The links run once on one server. Leave this empty to let any online server run them."))
     }
 
 internal fun chooseWhenOff(field: PresentedField<WhenServerOff, EnumControl<WhenServerOff>>) =
@@ -193,9 +194,8 @@ internal fun chooseWhenOff(field: PresentedField<WhenServerOff, EnumControl<When
         label("When it is off")
         description(
             literal(
-                "What happens to the links when that server is off, or when no server is on if you left it empty. " +
-                    "Skip leaves them out. Run once runs them when it starts, one time, also when it missed several. " +
-                    "The changes always happen.",
+                "Changes still apply. With Skip, missed links never run. With Run once, the server follows the links for the last " +
+                    "missed event when it starts.",
             ),
         )
     }

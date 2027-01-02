@@ -261,7 +261,7 @@ final class PortableSearchInput extends HookWidget {
                   child: DefaultTextStyle.merge(
                     style: style.valueStyle,
                     textAlign: style.alignment,
-                    maxLines: _enlargedText(context) ? null : 1,
+                    maxLines: hasEnlargedText(context) ? null : 1,
                     overflow: TextOverflow.ellipsis,
                     child: IgnorePointer(child: _summary(context, placeholder)),
                   ),
@@ -810,7 +810,7 @@ final class _PortableSearchSurface extends HookConsumerWidget {
       final appearance = _resourceAppearance(selectedValue, scope);
       final result = switch (payload) {
         PortableMappedSearchPayload(:final mapping) => PortableResultContent(
-          node: appearance == null && !_enlargedText(context)
+          node: appearance == null && !hasEnlargedText(context)
               ? mapping.presentation.onOneLine
               : mapping.presentation,
           // A resource result shows its name, accent and icon
@@ -839,7 +839,7 @@ final class _PortableSearchSurface extends HookConsumerWidget {
               null => "Use custom value",
               final value => "Use “$value”",
             },
-            maxLines: _enlargedText(context) ? null : 1,
+            maxLines: hasEnlargedText(context) ? null : 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),

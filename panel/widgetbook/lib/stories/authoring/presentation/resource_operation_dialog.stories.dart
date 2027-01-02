@@ -61,7 +61,10 @@ Widget resourceOperationDialogUseCase(BuildContext context) {
     ],
     // A narrow window keeps the inspector in a sheet that a person pulls up.
     presses: [
-      if (StoryWindow.of(context) == StoryWindow.desktop) Press.on("Copy to"),
+      if (StoryWindow.of(context) == StoryWindow.desktop) ...[
+        Press.on(InspectorOperations.moreLabel),
+        Press.on("Copy to"),
+      ],
     ],
     at: realmSurface(compiledEntryPageId),
   );

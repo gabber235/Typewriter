@@ -69,6 +69,7 @@ class ChoiceBar<T extends Object> extends HookWidget {
     final still = MediaQuery.disableAnimationsOf(context);
     final hovered = useState(false);
     final focused = useState(false);
+    final holdsKeyboard = useState(false);
     final down = useState(false);
     final over = useState<int?>(null);
     final dragged = useState<int?>(null);
@@ -182,12 +183,15 @@ class ChoiceBar<T extends Object> extends HookWidget {
           : over.value == position && available
           ? colors.contentPrimary
           : colors.contentSecondary;
-      final own = choice.color;
+      final ownColor = choice.color;
       final onPiece = !choice.enabled
           ? colors.contentDisabled
-          : own == null
+          : ownColor == null
           ? colors.contentPrimary
-          : own.readableOn(pieceOf(position), contrast: identityTextContrast);
+          : ownColor.readableOn(
+              pieceOf(position),
+              contrast: identityTextContrast,
+            );
       Widget face = Padding(
         padding: padding ?? _paddingOf(context),
         child: ListenableBuilder(
@@ -242,6 +246,9 @@ class ChoiceBar<T extends Object> extends HookWidget {
               inMutuallyExclusiveGroup: true,
               selected: picked,
               enabled: available,
+              // The bar is one stop, so one choice says where the keyboard is.
+              focusable: position == max(0, own) ? true : null,
+              focused: position == max(0, own) ? holdsKeyboard.value : null,
               onTap: available ? () => pick(position) : null,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -311,6 +318,7 @@ class ChoiceBar<T extends Object> extends HookWidget {
           includeFocusSemantics: false,
           onShowHoverHighlight: (on) => hovered.value = on,
           onShowFocusHighlight: (on) => focused.value = on,
+          onFocusChange: (on) => holdsKeyboard.value = on,
           child: Listener(
             onPointerDown: (_) => down.value = true,
             onPointerUp: (_) => down.value = false,

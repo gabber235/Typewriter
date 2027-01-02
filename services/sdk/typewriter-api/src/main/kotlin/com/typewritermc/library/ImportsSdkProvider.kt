@@ -22,12 +22,12 @@ object ImportsSdkProvider : Authoring, PresentationReference {
         ImportsDefinition.presentation(shared = this) {
             val tagOptions = libraryTagCollectionSource()
             val tagged = SelectionReach(end = BookTags.contract.first, below = TagParents.contract.first)
-            selection(emptyText = "Nothing yet. Add a book to use what it holds, or a tag for every book that has it.") {
+            selection(emptyText = "Add a book to use its contents here. Add a tag to include a group of books.") {
                 takesIn {
                     books {
                         listInput {
                             allowReorder(false)
-                            additions { existing("Book", BOOK_ICON, about = "What it holds can be used here") }
+                            additions { existing("Book", BOOK_ICON, about = "Use the entries this book shares.") }
                         }
                     }
                 }
@@ -35,7 +35,7 @@ object ImportsSdkProvider : Authoring, PresentationReference {
                     tags {
                         collectionInput {
                             items { linkInput(source = tagOptions) }
-                            additions { existing("Tag", TAG_ICON, about = "Every book that has it, or a tag below it") }
+                            additions { existing("Tag", TAG_ICON, about = "Include books with this tag or any tag below it.") }
                         }
                     }
                 }
@@ -43,7 +43,7 @@ object ImportsSdkProvider : Authoring, PresentationReference {
                     excludedBooks {
                         collectionInput {
                             items { linkInput() }
-                            additions { existing("A book", BOOK_ICON, about = "Never used here, also when a tag brings it in") }
+                            additions { existing("A book", BOOK_ICON, about = "Exclude this book even if a tag includes it.") }
                         }
                     }
                 }
@@ -51,7 +51,8 @@ object ImportsSdkProvider : Authoring, PresentationReference {
                     excludedTags {
                         collectionInput {
                             items { linkInput(source = tagOptions) }
-                            additions { existing("Books with a tag", TAG_ICON, about = "Never uses a book that has it, or a tag below it") }
+                            additions { existing("Books with a tag", TAG_ICON, about = "Exclude books with this tag or any tag " +
+                                "below it, even if you added them by name.") }
                         }
                     }
                 }

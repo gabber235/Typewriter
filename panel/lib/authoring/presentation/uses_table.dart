@@ -68,6 +68,8 @@ final class _UseColumn extends HookWidget {
   /// when asked.
   static const _shownAtFirst = 20;
 
+  static const _valueWidth = 190.0;
+
   final List<skir.ResourceId> uses;
   final skir.ResourceId? field;
   final RealmEditingBinding binding;
@@ -79,47 +81,35 @@ final class _UseColumn extends HookWidget {
     final all = useState(false);
     final document = binding.document;
     final shown = all.value ? uses : uses.take(_shownAtFirst);
-    final open = openResource;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space2,
       children: [
         if (field case final field?)
           SectionTitle(title: document.nameOf(field)),
-        for (final use in shown) ...[
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Button(
-              label: document.nameOf(use),
-              icon: switch (resourceAppearanceIn(
-                document.catalog,
-                document,
-                use,
-              )?.icon) {
-                final icon? => ResourceIcon(icon: icon, size: 16),
-                null => null,
-              },
-              strength: ButtonStrength.plain,
-              size: ButtonSize.small,
-              onPressed: open == null ? null : () => open(use),
-            ),
-          ),
-          if (field case final field?)
-            AuthoredResourceInspection(
+        for (final use in shown)
+          switch (field) {
+            null => _name(document, use),
+            final field => TitledControl(
               key: ValueKey(use),
-              resource: use,
-              part: ResourcePart(
-                editorRootPath.field("values").field(field.value),
-                name: "${document.nameOf(field)} of ${document.nameOf(use)}",
-                leftOut: document.mayLeaveToBook(field, book: binding.resource)
-                    ? "The book's own value counts here"
-                    : null,
+              title: _name(document, use),
+              beside: _isShort(document, field) ? _valueWidth : null,
+              control: AuthoredResourceInspection(
+                resource: use,
+                part: ResourcePart(
+                  editorRootPath.field("values").field(field.value),
+                  name: "${document.nameOf(field)} of ${document.nameOf(use)}",
+                  leftOut:
+                      document.mayLeaveToBook(field, book: binding.resource)
+                      ? "The book's own value counts here"
+                      : null,
+                ),
+                workspace: binding.workspace,
+                commands: commands,
+                openResource: openResource,
               ),
-              workspace: binding.workspace,
-              commands: commands,
-              openResource: openResource,
             ),
-        ],
+          },
         if (shown.length < uses.length)
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -133,5 +123,41 @@ final class _UseColumn extends HookWidget {
           ),
       ],
     );
+  }
+
+  /// Opens [use].
+  Widget _name(AuthoringDocument document, skir.ResourceId use) {
+    final open = openResource;
+    final icon = resourceAppearanceIn(document.catalog, document, use)?.icon;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Button(
+        label: document.nameOf(use),
+        icon: icon == null ? null : ResourceIcon(icon: icon, size: 16),
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
+        onPressed: open == null ? null : () => open(use),
+      ),
+    );
+  }
+
+  /// Whether what a use fills in for [field] is one value, which has room
+  /// beside the name of the use.
+  static bool _isShort(AuthoringDocument document, skir.ResourceId field) {
+    final holds = document
+        .resource(field)
+        ?.configuration
+        .arguments
+        .firstOrNull
+        ?.type;
+    return switch (holds.withoutNullableWrappers) {
+      null || skir.TypeUse_scalarWrapper() => true,
+      skir.TypeUse_namedWrapper(:final value) =>
+        document.catalog.published(value.definition)?.definition.representation
+            is skir.RepresentationTemplate_scalarWrapper,
+      _ => false,
+    };
   }
 }

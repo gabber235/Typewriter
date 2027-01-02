@@ -6,7 +6,6 @@ export "choice.dart";
 export "choice_bar.dart";
 export "choice_control.dart";
 export "choice_menu.dart";
-export "choice_well.dart";
 export "control_touch.dart";
 export "dropdown.dart";
 export "focus_area.dart";

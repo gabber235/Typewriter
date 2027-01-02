@@ -6,6 +6,7 @@ import com.typewritermc.authoring.patch
 import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.configurationSet
 import com.typewritermc.configurations.configurations
+import com.typewritermc.configurations.imports
 import com.typewritermc.configurations.name
 import com.typewritermc.configurations.scope
 import com.typewritermc.configurations.values
@@ -30,6 +31,9 @@ import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.events.Priority
+import com.typewritermc.events.PriorityDefinition
+import com.typewritermc.events.priority
 import com.typewritermc.extensions.basic.entries.sequence.actions.MessageStyle
 import com.typewritermc.extensions.basic.entries.sequence.actions.MessageStyleDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLink
@@ -116,7 +120,7 @@ val exampleContent: Setup<*> =
                 Triple(world, harbour, quest)
             }
         val (world, harbour, quest) = tags
-        val story =
+        val (story, market, workshop) =
             library {
                 val story =
                     books.book("main-story") {
@@ -272,7 +276,7 @@ val exampleContent: Setup<*> =
                     )
                 }
                 books.tollGates()
-                story
+                Triple(story, market, workshop)
             }
         configurations {
             sets.configurationSet<MessageStyle>("story-chat", MessageStyleDefinition.id.use()) {
@@ -284,6 +288,18 @@ val exampleContent: Setup<*> =
                 name("Harbour chat")
                 scope(ConfigurationScope.Realm)
                 values(MessageStyleDefinition.patch { prefix(Var.Value("[Harbour] ")) })
+            }
+            sets.configurationSet<MessageStyle>("market-chat", MessageStyleDefinition.id.use()) {
+                name("Market voices")
+                scope(ConfigurationScope.Targeted(setOf(Ref(market.id), Ref(workshop.id))))
+                imports(Imports(books = listOf(BookImport(Ref(market.id)), BookImport(Ref(workshop.id)))))
+                values(MessageStyleDefinition.patch { prefix(Var.Value("[Market] ")) })
+            }
+            sets.configurationSet<Priority>("festival", PriorityDefinition.id.use()) {
+                name("Festival first")
+                scope(ConfigurationScope.Targeted(setOf(Ref(market.id))))
+                imports(Imports(books = listOf(BookImport(Ref(market.id)))))
+                values(PriorityDefinition.patch { priority(10) })
             }
         }
         savedSearches {

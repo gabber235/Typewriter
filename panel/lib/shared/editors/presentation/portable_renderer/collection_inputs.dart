@@ -109,6 +109,7 @@ extension _PortableCollectionInputRendering
       buildBody: (context) {
         late final CollectionSequence sequence;
         sequence = CollectionSequence(
+          spacing: _collectionSpacing(context, appearance),
           scope: childScope,
           collection: control.binding,
           items: items,

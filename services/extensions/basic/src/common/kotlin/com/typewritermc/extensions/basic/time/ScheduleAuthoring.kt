@@ -13,7 +13,7 @@ object ScheduleAuthoring : Authoring {
         FixedIntervalDefinition.presentation {
             every {
                 label("Every")
-                description(literal("The time between two runs, such as 30s, 10m or 1d 12h. At least ${FixedInterval.SHORTEST}."))
+                description(literal("Use at least `${FixedInterval.SHORTEST}`. For example, `1d 12h` means one day and 12 hours."))
                 durationInput {
                     placeholder("10m")
                     minimum(FixedInterval.SHORTEST)
@@ -29,16 +29,15 @@ object ScheduleAuthoring : Authoring {
                 label("When")
                 description(
                     literal(
-                        "Five parts with a space between them: minute, hour, day of the month, month and day of the week. " +
-                            "A * means every one. $EACH_MONDAY is each Monday at 9:00, $EACH_QUARTER is every 15 minutes, " +
-                            "and $EACH_FIRST is midnight on the first of each month.",
+                        "Enter the minute, hour, day of month, month and day of week, separated by spaces. Use `*` for any value. " +
+                            "`$EACH_MONDAY` means every Monday at 9 am.",
                     ),
                 )
                 textInput { placeholder(EACH_MONDAY) }
             }
             zone {
                 label("Time zone")
-                description(literal("The place whose clock the schedule follows."))
+                description(literal("Runs by the local clock in this zone, even when the clocks change."))
             }
             remainingFields()
         }
@@ -53,7 +52,7 @@ object ScheduleAuthoring : Authoring {
                 semanticLabel(literal("Time zone"))
                 searchInput<String, String> {
                     placeholder("Search by city or region")
-                    emptyText("No time zone has this name")
+                    emptyText("No matching time zone. Try another city or region.")
                     result {
                         selectedValue(row)
                         label(row)
@@ -72,8 +71,6 @@ object ScheduleAuthoring : Authoring {
 }
 
 private const val EACH_MONDAY = "0 9 * * MON"
-private const val EACH_QUARTER = "*/15 * * * *"
-private const val EACH_FIRST = "0 0 1 * *"
 
 private val ZONES =
     ZoneId

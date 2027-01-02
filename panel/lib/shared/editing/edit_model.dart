@@ -171,20 +171,20 @@ sealed class EditGroupPhase<S> with _$EditGroupPhase<S> {
   };
 
   String get message => switch (this) {
-    EditGroupDirty() => "Changes await applying",
+    EditGroupDirty() => "Not applied yet",
     EditGroupAwaitingDependency() =>
-      "Waiting for related pending changes. Apply or discard that work first",
+      "This waits for other changes. Apply or discard those first.",
     EditGroupSaving() => "Applying",
     EditGroupConflict(:final message) ||
     EditGroupRejected(:final message) => message,
     EditGroupContractChanged() =>
-      "The editor contract changed. Review or discard pending work",
+      "Typewriter was updated. Look at your change again, or discard it.",
     EditGroupRepeatedContention() =>
-      "The resource changed repeatedly. Retry when other edits stop",
+      "Others keep changing this. Try again when they stop.",
     EditGroupUncertain() =>
       "Nobody knows whether this was saved. Trying again is safe.",
     EditGroupResourceMissing() =>
-      "The resource was removed. Its proposal is retained for comparison",
+      "This was deleted. Your change is kept, so you can compare it.",
   };
 }
 

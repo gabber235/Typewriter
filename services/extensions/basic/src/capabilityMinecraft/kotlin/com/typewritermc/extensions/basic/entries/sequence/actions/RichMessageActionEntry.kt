@@ -39,7 +39,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "85cd2c73df434a6485c4022f9e9e7c27")
 @TypewriterDisplay(
     name = "Rich Message Action",
-    description = "Sends the player a message with colours, clicks and hovers.",
+    description = "Sends a chat message with colours, text the player can click or tips they can read on hover.",
     icon = "flowbite:message-dots-solid",
     color = Color.Hex.RED,
 )

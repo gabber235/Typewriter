@@ -71,7 +71,7 @@ object NoteInspector : Authoring {
                     label("Text")
                     textInput {
                         lines(TextLines.Multiple(minimum = 4))
-                        placeholder("Write it down for the others")
+                        placeholder("Leave a note for other editors")
                     }
                 }
                 color {

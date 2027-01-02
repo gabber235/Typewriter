@@ -65,9 +65,13 @@ final class InspectorFixture extends Trait {
     this.applied = true,
     this.nested = false,
     this.layered = false,
+    this.unused = const [],
   });
 
   final bool applied;
+
+  /// The kinds of configuration that nothing sets yet, next to `Dialogue`.
+  final List<String> unused;
 
   /// Whether the inspector tells every layer of a value instead of what a shared
   /// configuration sets.
@@ -126,6 +130,13 @@ final class InspectorFixture extends Trait {
                       "prefix": skir.ScalarKind.text,
                   },
                 ),
+                for (final kind in unused)
+                  declaredRecord(
+                    kind,
+                    fields: {
+                      "${kind.toLowerCase()} style": skir.ScalarKind.text,
+                    },
+                  ),
                 declaredRecord(
                   "Speech",
                   fields: {"prefix": skir.ScalarKind.text},
@@ -280,6 +291,28 @@ final class InspectorFixture extends Trait {
                   ),
               ],
             ),
+            for (final kind in unused)
+              skir.InspectorSection(
+                id: skir.InspectorSectionId(
+                  part_: skir.PresentationPartId(
+                    owner: testTypeId("Configurations"),
+                    name: "styles",
+                  ),
+                  subjectType: typeUse(kind),
+                ),
+                writer: skir.InspectorWriter.configuration,
+                sources: const [],
+                local: null,
+                fields: [
+                  skir.InspectorField(
+                    path: editorRootPath.field("${kind.toLowerCase()} style"),
+                    type: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
+                    expandable: false,
+                    canPin: false,
+                    layers: const [],
+                  ),
+                ],
+              ),
           ],
         );
       };

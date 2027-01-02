@@ -17,7 +17,7 @@ interface Prioritized : Entry
 @TypewriterType(id = "74d94ae6fb504aeea11535e277545e0b")
 @TypewriterDisplay(
     name = "Priority",
-    description = "Which event or override has the last word. The highest number does.",
+    description = "When events or overrides disagree, the highest number wins.",
     icon = "material-symbols:low-priority",
 )
 data class Priority(

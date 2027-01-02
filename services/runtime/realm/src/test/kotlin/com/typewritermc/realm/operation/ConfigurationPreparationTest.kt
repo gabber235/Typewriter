@@ -13,12 +13,14 @@ import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.configurations.configured
 import com.typewritermc.configurations.realmConfiguration
 import com.typewritermc.events.PriorityDefinition
+import com.typewritermc.events.priority
 import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.edit.WorkingViewEditContext
+import com.typewritermc.realm.edit.layer
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.routes.operations
 import com.typewritermc.realm.testing.RealmCatalog
@@ -31,6 +33,7 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
@@ -246,6 +249,32 @@ val ConfigurationPreparationTest by testSuite {
             chain.size shouldBe 2
             chain.last() shouldBe at.resource
             realm.views.read { it.facts.value(at.copy(resource = chain.first())) } shouldBe eight
+        }
+    }
+
+    test("removing a style takes it from the subject and deletes only what nothing else uses") {
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val (story, other) =
+                realm.withSetup(setup("books") { library { books.book("story") { handle } to books.book("other") { handle } } })
+            val both = ConfigurationScope.Targeted(setOf(Ref(story.id), Ref(other.id)))
+            val one = ConfigurationScope.Targeted(setOf(Ref(story.id)))
+            val managed = ConfigurationScope.Managed(Ref(story.id))
+            for ((name, scope) in mapOf("both" to both, "one" to one, "managed" to managed, "all" to ConfigurationScope.Realm)) {
+                realm.commit(*realm.layer(name, scope, PriorityDefinition, PriorityDefinition.patch { priority(3) }).toTypedArray())
+                    .shouldBeCommitted()
+            }
+
+            suspend fun remove(book: com.typewritermc.types.ResourceId) =
+                realm
+                    .operate(listOf(book.toSkir())) {
+                        configure(PriorityDefinition.appliedRecord, ValuePath.root, ConfigurationChange.REMOVE)
+                    }.shouldBeCommitted()
+
+            fun sets() = realm.resources.filterValues { it.configuration.definition == ConfigurationSetDefinition.id }.keys.map { it.value }
+            remove(story.id)
+            sets() shouldContainExactlyInAnyOrder listOf("both", "all")
+            remove(other.id)
+            sets() shouldBe listOf("all")
         }
     }
 }

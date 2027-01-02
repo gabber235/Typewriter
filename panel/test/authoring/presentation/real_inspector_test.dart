@@ -27,13 +27,13 @@ void main() {
     double top(String label) => tester.getTopLeft(find.text(label).first).dy;
     final steps = [
       for (final label in [
-        "Placement",
         "Inputs",
         "Runs",
         "Message",
         "Changes",
         "Then",
         "When it is refused",
+        "Placement",
       ])
         top(label),
     ];
@@ -238,7 +238,10 @@ void main() {
       panel.workingDocument.resource(_named(named))!.authoredField("name"),
       skir.DataValue.wrapStringValue(""),
     );
-    expect(find.text("With a name, formulas can use it."), findsOne);
+    expect(
+      find.text("Give this entry a name to use it in formulas."),
+      findsOne,
+    );
   });
 
   testWidgets("a variable that loses its name is wrong at the title, which is "
@@ -256,7 +259,10 @@ void main() {
 
     expect(mark(), isNotNull);
     expect(find.text("Must not be blank"), findsOne);
-    expect(find.text("With a name, formulas can use it."), findsNothing);
+    expect(
+      find.text("Give this entry a name to use it in formulas."),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -400,22 +406,18 @@ void main() {
         .resource(_named(name))!
         .authoredField("reuse")!;
 
-    const reusable =
-        "The book runs only where other books use it, once for each use.";
     const once =
-        "The book itself runs, and books that import it see everything in it.";
+        "This book runs on its own. Books that import it share the same entries.";
     expect(find.text("Runs once"), findsOneWidget);
     expect(find.text("Reusable"), findsOneWidget);
     expect(
       tester.getCenter(find.text("Runs once")).dx,
       lessThan(tester.getCenter(find.text("Reusable")).dx),
     );
-    expect(find.text(reusable), findsOneWidget);
     expect(find.text("Filled"), findsOneWidget);
 
     await panel.tapOn(find.text("Runs once"));
     await panel.eventually(() => expect(find.text(once), findsOneWidget));
-    expect(find.text(reusable), findsNothing);
     expect(find.text("Filled"), findsNothing);
     expect(reuse().enumCaseName, "Once");
 
@@ -514,6 +516,31 @@ void main() {
     expect(find.byTooltip("Set Prefix here"), findsOneWidget);
   });
 
+  testWidgets("taking a configuration away says first what goes with it", (
+    tester,
+  ) async {
+    final panel = await _inspect(tester, "Book: Market days");
+    bool has(String name) => panel.container
+        .read(realmEditingProvider(_scope))
+        .document
+        .entries
+        .keys
+        .any((it) => panel.workingDocument.nameOf(it) == name);
+    await panel.tapOn(find.text("Configuration"));
+    final remove = find.tooltip("Remove Priority here");
+    await panel.eventually(() => expect(remove, findsOneWidget));
+    expect(
+      tester.getSemantics(remove).hint,
+      contains("Nothing else uses Festival first, so it is deleted too."),
+    );
+
+    await tester.hold(remove, weight: HoldWeight.light);
+    await panel.eventually(() => expect(remove, findsNothing));
+    expect(has("Festival first"), isFalse);
+    expect(has("Market voices"), isTrue);
+    await panel.settle();
+  });
+
   testWidgets("a configuration says what its scope is about", (tester) async {
     await _inspect(
       tester,
@@ -555,7 +582,7 @@ void main() {
     final label = tester.renderObject<RenderParagraph>(
       find
           .descendant(
-            of: find.widgetWithText(Button, "On top of its type"),
+            of: find.byType(ChoiceControl<int>),
             matching: find.text("On top of its type").hitTestable(),
           )
           .first,
@@ -631,7 +658,8 @@ void main() {
         ),
       ],
     );
-    final chosen = find.widgetWithText(Button, "Repair cost");
+    Finder kind(String name) => find.widgetWithText(Dropdown<int>, name);
+    final chosen = kind("Repair cost");
     if (chosen.evaluate().isEmpty) {
       final row = find.textContaining("Repair cost").first;
       await tester.ensureVisible(row);
@@ -641,23 +669,13 @@ void main() {
 
     await tester.ensureVisible(chosen);
     await panel.tapOn(chosen);
-    await panel.eventually(
-      () => expect(find.text("Search value types"), findsWidgets),
-    );
-    expect(find.byIcon(Icons.check_rounded), findsNothing);
-    tester.testTextInput.enterText("repair");
-    await panel.eventually(
-      () => expect(find.byIcon(Icons.check_rounded), findsOneWidget),
-    );
-    tester.testTextInput.enterText("never takes damage");
-    await panel.eventually(
-      () => expect(find.text("Unbreakable"), findsOneWidget),
-    );
+    final choices = OpenChoicesDriver(tester);
+    await choices.search("never takes damage");
+    expect(choices.choice("Unbreakable"), findsOneWidget);
+    expect(choices.choice("Repair cost"), findsNothing);
     await panel.press(LogicalKeyboardKey.enter);
 
-    await panel.eventually(
-      () => expect(find.widgetWithText(Button, "Unbreakable"), findsOneWidget),
-    );
+    await panel.eventually(() => expect(kind("Unbreakable"), findsOneWidget));
     expect(find.text("The item never takes damage."), findsOneWidget);
     expect(find.text("Levels"), findsNothing);
   });

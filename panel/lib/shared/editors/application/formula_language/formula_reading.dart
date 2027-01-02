@@ -103,6 +103,10 @@ final class FormulaReading {
 
   /// Where a local name is introduced, by the start of each use of it.
   final Map<int, int> _declarations = {};
+
+  /// What a person wrote in each string, without its quotes: the pieces between
+  /// its holes.
+  final List<List<TextRange>> texts = [];
   final List<TextRange> _strings = [];
   final List<TextRange> _holes = [];
 
@@ -164,13 +168,22 @@ final class FormulaReading {
 
   void _string(FormulaToken token) {
     _strings.add(TextRange(start: token.start, end: token.end));
+    final quote = source.startsWith('"""', token.start) ? 3 : 1;
+    final written = <TextRange>[];
+    void wrote(int start, int end) {
+      if (end > start) written.add(TextRange(start: start, end: end));
+    }
+
     var from = token.start;
     for (final hole in token.pieces.whereType<FormulaHole>()) {
       _chars(from, hole.start);
+      wrote(max(from, token.start + quote), hole.start);
       from = hole.end;
       _hole(hole);
     }
     _chars(from, token.end);
+    wrote(max(from, token.start + quote), token.end - quote);
+    texts.add(written);
   }
 
   /// Written text, with its escapes apart.

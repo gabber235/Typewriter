@@ -1,5 +1,9 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// Whether text is enlarged so far that it needs more than one line.
+bool hasEnlargedText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 13;
+
 /// Text that never breaks inside a word: where the longest word is wider than
 /// the room, all of it is written smaller until that word fits.
 ///

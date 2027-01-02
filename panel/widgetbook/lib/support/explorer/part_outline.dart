@@ -72,17 +72,42 @@ class _Ring extends CustomPainter {
                     1,
                     curve: Curves.easeIn,
                   ).transform(time.value));
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _width
+      ..color = color.withValues(alpha: color.a * shown);
+    if (_shape case final shape?) {
+      // Only the half outside the card, so its own edge stays as it is.
+      final page = Path()..addRect(Offset.zero & size);
+      canvas
+        ..save()
+        ..clipRect(place.inflate(_width * 2))
+        ..clipPath(Path.combine(PathOperation.difference, page, shape))
+        ..drawPath(shape, ink..strokeWidth = _width * 2)
+        ..restore();
+      return;
+    }
     final seen = place
         .inflate(_room)
         .intersect((Offset.zero & size).deflate(_width));
     if (seen.isEmpty) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(seen, Radius.circular(radius)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = _width
-        ..color = color.withValues(alpha: color.a * shown),
+      ink,
     );
+  }
+
+  /// Its own shape where it is now, for something that has one.
+  Path? get _shape {
+    final own = over.findRenderObject();
+    final part = opened?.at;
+    final outline = opened?.outline;
+    if (own is! RenderBox || part == null || outline == null) return null;
+    final onto = Matrix4.inverted(own.getTransformTo(null))
+      ..multiply(part.getTransformTo(null));
+    return outline
+        .getOuterPath(Offset.zero & part.size)
+        .transform(onto.storage);
   }
 
   /// Where it is now. The page below may still move or scroll.

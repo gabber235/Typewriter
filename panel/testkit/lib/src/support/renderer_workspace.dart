@@ -728,11 +728,13 @@ authoredLinkCollection({
 /// with [tooltip], the largest semantics subtree around it that holds no
 /// other row's action, without the spacing that follows the row.
 List<Rect> collectionRowSurfaces(WidgetTester tester, String tooltip) {
+  bool removes(SemanticsNode node) {
+    final said = node.getSemanticsData();
+    return said.tooltip == tooltip || said.label == tooltip;
+  }
+
   bool holdsOneRow(SemanticsNode node) =>
-      node.descendants
-          .where((child) => child.getSemanticsData().tooltip == tooltip)
-          .length <=
-      1;
+      node.descendants.where(removes).length <= 1;
   bool onlyAddsSpaceBelow(SemanticsNode node, SemanticsNode parent) {
     final inner = node.screenRect;
     final outer = parent.screenRect;

@@ -163,11 +163,7 @@ interface PolymorphicInputScope<V> :
     InputContentScope,
     CollectionAppearanceScope,
     CollectionOperationAppearanceScope,
-    ChooseContentScope {
-    fun searchHint(value: String)
-
-    fun searchHint(value: Expr<String, Handled>)
-}
+    ChooseContentScope
 
 interface LinkInputScope :
     InputAppearanceScope,

@@ -69,16 +69,17 @@ void main() {
   testWidgets("one choice that replaces a missing one still has to be picked", (
     tester,
   ) async {
+    final chosen = <String>[];
     final panel = await show(
       tester,
       choices: _choices(1),
       selected: "Removed",
-      onSelected: (_) {},
+      onSelected: chosen.add,
     );
+    expect(chosen, isEmpty);
 
-    expect(find.byType(Dropdown<String>), findsOneWidget);
-    await panel.tapOn(find.byType(Dropdown<String>));
-    expect(find.text("One"), findsOneWidget);
+    await panel.tapOn(find.text("One"));
+    expect(chosen, ["One"]);
   });
 
   for (final (count, width, inView) in const [

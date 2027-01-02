@@ -9,11 +9,15 @@ abstract interface class WaitingCover {}
 /// [CoverShapes].
 abstract interface class ArrivesInParts {}
 
+/// A cover with other shapes than what comes after it, so its content arrives
+/// by itself instead of turning out of those shapes.
+abstract interface class CoversWithOtherShapes {}
+
 /// One place that loads, shows its content, turns out empty or fails, and
 /// carries each of these into the next.
 ///
 /// [content] is the real thing, and [cover] is what stands there instead of it:
-/// a [Shimmer], a [LoadingScreen], a [StandIn] or an [ErrorScreen]. A front of
+/// a [Shimmer], a [StandIn] or an [ErrorScreen]. A front of
 /// light turns one into the other in place, so nothing moves that a person
 /// already reads. What it shows first is simply there.
 ///
@@ -234,7 +238,8 @@ abstract class _SwitchState<W extends _StateSwitch> extends State<W>
     if (there) {
       final content = _content!;
       if (content.presence.value == 0) {
-        content.inPlace = (shapes ?? 0) > 0 && before?.widget is! LoadingScreen;
+        content.inPlace =
+            (shapes ?? 0) > 0 && before?.widget is! CoversWithOtherShapes;
       }
       content.arrive();
     }

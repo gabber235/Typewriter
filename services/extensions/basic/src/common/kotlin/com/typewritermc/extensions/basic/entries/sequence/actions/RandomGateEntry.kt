@@ -39,11 +39,8 @@ import kotlin.random.Random
 @TypewriterDisplay(
     name = "Random Gate",
     description =
-        "Continues through links picked by chance, one after another. For each pick, a link with weight 2 has twice the " +
-            "chance of one with weight 1, and one with weight 0 has none. Distinct picks each link at most once, so the " +
-            "next pick is among the links that are left. Repeated can pick the same link again, and stops after " +
-            "$MAX_REPEATED_PICKS picks when the amount is higher. The changes are made once, however many links are picked. " +
-            "A link whose condition is not met is never picked.",
+        "Higher weights give links a better chance. Distinct picks each link at most once. Repeated can pick it again, up to " +
+            "$MAX_REPEATED_PICKS picks in total.",
     icon = "mdi:clover",
     color = Color.Hex.PINK,
 )

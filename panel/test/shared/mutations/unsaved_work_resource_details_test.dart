@@ -125,9 +125,7 @@ void main() {
 
     final entry = panel.unsaved.entry("Contended configuration");
     expect(
-      panel.shows(
-        "The resource changed repeatedly. Retry when other edits stop",
-      ),
+      panel.shows("Others keep changing this. Try again when they stop."),
       isTrue,
     );
     await entry.toggle();
@@ -158,10 +156,10 @@ void main() {
     final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
     await panel.unsaved.open("1 draft");
 
-    expect(panel.shows("Changes await applying"), isTrue);
+    expect(panel.shows("Not applied yet"), isTrue);
     final entry = panel.unsaved.entry("Draft configuration");
     expect(entry.opens, isFalse);
-    await panel.tapOn(find.text("Changes await applying"));
+    await panel.tapOn(find.text("Not applied yet"));
     expect(panel.shows("Code"), isFalse);
     expect(find.text("Copy report"), findsNothing);
   });

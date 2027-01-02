@@ -44,7 +44,8 @@ import kotlin.time.Instant
  * server without such a key.
  */
 @TypewriterType(id = "b86d2c0f4a7e4915a3d8e6f1709b5c24")
-@TypewriterDisplay(name = "Deadline Event", description = "Finishes something later, when a variable says so.", icon = "mdi:timer-check")
+@TypewriterDisplay(name = "Deadline Event", description = "Runs once at the time set by a variable. If the " +
+    "variable gives no time, nothing runs.", icon = "mdi:timer-check")
 data class DeadlineEventEntry<C, T>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,

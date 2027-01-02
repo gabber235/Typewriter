@@ -12,7 +12,7 @@ import com.typewritermc.types.TypewriterType
 
 /** The name a player or an entry gave this one item, as an anvil does. The game shows it in italics. */
 @TypewriterType(id = CUSTOM_NAME_TYPE_ID)
-@TypewriterDisplay(description = "A name of its own, as an anvil gives. The game shows it in italics.", icon = "mdi:tag-text-outline")
+@TypewriterDisplay(description = "Gives the item a name in italics, like a name from an anvil.", icon = "mdi:tag-text-outline")
 data class CustomName(
     val text: RichText,
 ) : ItemComponent {
@@ -24,7 +24,7 @@ data class CustomName(
 /** What the item is called in place of the name of its type. An anvil cannot change it, and a [CustomName] hides it. */
 @TypewriterType(id = ITEM_NAME_TYPE_ID)
 @TypewriterDisplay(
-    description = "What the item is called in place of the name of its type. An anvil cannot change it.",
+    description = "Sets the base name. A player can add a custom name at an anvil without losing this one.",
     icon = "mdi:format-title",
 )
 data class ItemName(
@@ -37,7 +37,7 @@ data class ItemName(
 
 /** The lines under the name in the tooltip. */
 @TypewriterType(id = LORE_TYPE_ID)
-@TypewriterDisplay(description = "The lines under the name in the tooltip.", icon = "mdi:text-long")
+@TypewriterDisplay(description = "Players see these lines below the item name when they hover over it.", icon = "mdi:text-long")
 data class Lore(
     val lines: List<RichText>,
 ) : ItemComponent {
@@ -52,7 +52,7 @@ data class Lore(
 
 /** The colour of the item's name, by how rare it is. */
 @TypewriterType(id = RARITY_TYPE_ID)
-@TypewriterDisplay(description = "The colour of the item's name, by how rare it is.", icon = "mdi:diamond-stone")
+@TypewriterDisplay(description = "Changes the colour of the item's name.", icon = "mdi:diamond-stone")
 data class Rarity(
     val tier: RarityTier,
 ) : ItemComponent {
@@ -66,7 +66,7 @@ enum class RarityTier { Common, Uncommon, Rare, Epic }
 
 /** Whether the item shimmers, whatever its enchantments say. */
 @TypewriterType(id = ENCHANTMENT_GLINT_TYPE_ID)
-@TypewriterDisplay(description = "Whether the item shimmers, whatever its enchantments say.", icon = "mdi:shimmer")
+@TypewriterDisplay(description = "Show or hide the shimmer without changing the item's enchantments.", icon = "mdi:shimmer")
 data class EnchantmentGlint(
     val shown: Boolean,
 ) : ItemComponent {
@@ -77,7 +77,7 @@ data class EnchantmentGlint(
 
 /** The model the item is drawn with, in place of the one of its type. */
 @TypewriterType(id = SHOWN_MODEL_TYPE_ID)
-@TypewriterDisplay(description = "The model the item is drawn with, in place of the one of its type.", icon = "mdi:cube-outline")
+@TypewriterDisplay(description = "Changes the item's shape and appearance without changing what it does.", icon = "mdi:cube-outline")
 data class ShownModel(
     val model: ItemModel,
 ) : ItemComponent {
@@ -88,7 +88,7 @@ data class ShownModel(
 
 /** What a resource pack's model reads to choose how the item looks. */
 @TypewriterType(id = CUSTOM_MODEL_DATA_TYPE_ID)
-@TypewriterDisplay(description = "What a resource pack's model reads to choose how the item looks.", icon = "mdi:cube-scan")
+@TypewriterDisplay(description = "A resource pack can use these values to change how the item looks.", icon = "mdi:cube-scan")
 data class CustomModelData(
     val floats: List<Float>,
     val flags: List<Boolean>,
@@ -107,7 +107,7 @@ data class CustomModelData(
 
 /** The frame drawn around the tooltip, from a resource pack. */
 @TypewriterType(id = TOOLTIP_STYLE_TYPE_ID)
-@TypewriterDisplay(description = "The frame drawn around the tooltip, from a resource pack.", icon = "mdi:card-outline")
+@TypewriterDisplay(description = "Choose a frame from a resource pack for the details players see on hover.", icon = "mdi:card-outline")
 data class TooltipStyle(
     val style: NamespacedKey,
 ) : ItemComponent {
@@ -124,7 +124,7 @@ data class TooltipStyle(
  */
 @TypewriterType(id = TOOLTIP_DISPLAY_TYPE_ID)
 @TypewriterDisplay(
-    description = "What the tooltip leaves out: all of it, or the lines of some components.",
+    description = "Hide the whole box that appears on hover or just the details you choose.",
     icon = "mdi:tooltip-text-outline",
 )
 data class TooltipDisplay(
@@ -198,7 +198,7 @@ data class TooltipDisplay(
 
 /** The colour leather and other dyeable items have. */
 @TypewriterType(id = DYED_COLOR_TYPE_ID)
-@TypewriterDisplay(description = "The colour leather and other dyeable items have.", icon = "mdi:palette-outline")
+@TypewriterDisplay(description = "Sets the colour of leather armour and other items you can dye.", icon = "mdi:palette-outline")
 data class DyedColor(
     val color: Color,
 ) : ItemComponent {

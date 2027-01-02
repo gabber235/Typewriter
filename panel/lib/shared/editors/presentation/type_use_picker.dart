@@ -17,7 +17,7 @@ sealed class TypeUseCandidate with _$TypeUseCandidate {
 /// Asks for any type of [catalog] or [creatorTypes], also one that may have no
 /// value. A generic one asks for its type arguments too. Null when the user
 /// stops.
-Future<skir.TypeUse?> showTypeUsePicker(
+Future<skir.TypeUse?> _searchTypeUse(
   BuildContext context, {
   required String title,
   required CheckedEditorCatalog catalog,
@@ -29,36 +29,157 @@ Future<skir.TypeUse?> showTypeUsePicker(
     searchHint: title,
     candidates: candidates,
     later: creatorTypes?.offered?.call().then(_orNothing),
-    entry: (candidate) => switch (candidate) {
-      TypeSelectionCandidate(:final selection) => TypeSearchEntry(
-        id: "selection:${typeSelectionSearchId(selection)}",
-        label: catalog.typeSelectionName(selection),
-        display: catalog.selectionDisplay(selection),
-      ),
-      DirectTypeUseCandidate(:final type) => TypeSearchEntry(
-        id: "use:${_typeUseSearchId(type)}",
-        label: catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
-        display: _typeUseDisplay(catalog, type),
-        words: type.inWords,
-      ),
-    },
+    entry: (candidate) => candidate._entryIn(catalog, creatorTypes),
   );
   if (selected == null || !context.mounted) return null;
-  return switch (selected) {
+  return selected._complete(
+    context,
+    title: title,
+    catalog: catalog,
+    creatorTypes: creatorTypes,
+  );
+}
+
+extension on TypeUseCandidate {
+  TypeSearchEntry _entryIn(
+    CheckedEditorCatalog catalog,
+    CreatorTypes? creatorTypes,
+  ) => switch (this) {
+    TypeSelectionCandidate(:final selection) => TypeSearchEntry(
+      id: "selection:${typeSelectionSearchId(selection)}",
+      label: catalog.typeSelectionName(selection),
+      display: catalog.selectionDisplay(selection),
+    ),
+    DirectTypeUseCandidate(:final type) => TypeSearchEntry(
+      id: "use:${_typeUseSearchId(type)}",
+      label: catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
+      display: _typeUseDisplay(catalog, type),
+      words: type.inWords,
+    ),
+  };
+
+  /// The type it stands for, or null while it still needs type arguments.
+  skir.TypeUse? _typeIn(CheckedEditorCatalog catalog) => switch (this) {
     DirectTypeUseCandidate(:final type) => type,
     TypeSelectionCandidate(:final selection) => switch (catalog.completeUse(
       selection,
     )) {
       final value? => skir.TypeUse.wrapNamed(value),
-      null => _composeTypeUse(
-        context,
-        title: title,
-        selection: selection,
-        catalog: catalog,
-        creatorTypes: creatorTypes,
-      ),
+      null => null,
     },
   };
+
+  /// The type it stands for, after asking for what it still needs.
+  Future<skir.TypeUse?> _complete(
+    BuildContext context, {
+    required String title,
+    required CheckedEditorCatalog catalog,
+    required CreatorTypes? creatorTypes,
+  }) async {
+    if (_typeIn(catalog) case final type?) return type;
+    final TypeSelectionCandidate(:selection) = this as TypeSelectionCandidate;
+    return _composeTypeUse(
+      context,
+      title: title,
+      selection: selection,
+      catalog: catalog,
+      creatorTypes: creatorTypes,
+    );
+  }
+}
+
+/// Holds a type. A person searches for another one right where it stands, and
+/// answers in a dialog what a generic one still needs.
+class TypeUseField extends HookWidget {
+  const TypeUseField({
+    required this.label,
+    required this.selected,
+    required this.catalog,
+    required this.onChosen,
+    this.creatorTypes,
+    this.placeholder = "Choose",
+    super.key,
+  });
+
+  /// What is chosen here.
+  final String label;
+  final skir.TypeUse? selected;
+  final CheckedEditorCatalog catalog;
+  final CreatorTypes? creatorTypes;
+  final String placeholder;
+
+  /// Null while it cannot change.
+  final ValueChanged<skir.TypeUse>? onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    // They come later. Without them, or when they fail, the others still show.
+    final offered = useFuture(
+      useMemoized(() async {
+        try {
+          return await creatorTypes?.offered?.call() ?? const <skir.TypeUse>[];
+        } on Object {
+          return const <skir.TypeUse>[];
+        }
+      }, [creatorTypes?.offered == null, catalog]),
+    ).data;
+    final made = [
+      for (final candidate in _orNothing(offered ?? const []))
+        _choice(candidate),
+    ];
+    final choices = useMemoized(
+      () {
+        final own = _typeUseSearchCandidates(catalog);
+        return [
+          ...own.map(_choice),
+          ...made.whereNot((choice) => own.contains(choice.value)),
+        ]..sort((left, right) => left.label.compareTo(right.label));
+      },
+      // What a creator made can get another name while this stands here.
+      [catalog, offered, for (final choice in made) choice.label],
+    );
+    final chosen = selected;
+    final held = chosen == null
+        ? null
+        : choices
+                  .where((choice) => choice.value._typeIn(catalog) == chosen)
+                  .firstOrNull ??
+              _choice(TypeUseCandidate.direct(chosen));
+    return Dropdown<TypeUseCandidate>(
+      choices: [if (held != null && !choices.contains(held)) held, ...choices],
+      selected: held?.value,
+      semanticLabel: label,
+      initialization: SelectionInitializationPolicy.explicit,
+      look: FieldLook(hint: placeholder),
+      onSelected: onChosen == null
+          ? null
+          : (candidate) async {
+              final type = await candidate._complete(
+                context,
+                title: label,
+                catalog: catalog,
+                creatorTypes: creatorTypes,
+              );
+              if (type != null && context.mounted) onChosen!(type);
+            },
+    );
+  }
+
+  Choice<TypeUseCandidate> _choice(TypeUseCandidate candidate) {
+    final entry = candidate._entryIn(catalog, creatorTypes);
+    return Choice(
+      value: candidate,
+      label: entry.label,
+      note: entry.about.nullIfEmpty,
+      icon: switch (entry.words) {
+        final words? => Icon(words.icon),
+        null => ResourceIcon(
+          icon: entry.display?.icon,
+          standIn: const Icon(Icons.category_outlined),
+        ),
+      },
+    );
+  }
 }
 
 /// Each of [types], and the same one that may have no value.
@@ -90,7 +211,7 @@ Future<skir.TypeUse?> showTypeArgumentsPicker(
       nullable: false,
     );
   }
-  final argument = await showTypeUsePicker(
+  final argument = await _searchTypeUse(
     context,
     title: title,
     catalog: catalog,
@@ -260,17 +381,23 @@ final class _TypeUseCompositionPickerState
               for (final item in parameters.indexed)
                 if (!item.$2.derived)
                   Padding(
-                    padding: EdgeInsets.only(top: context.spacing.space2),
-                    child: Button(
-                      label: switch (_selection.chosenAt(item.$1)) {
-                        final value? =>
-                          "${item.$2.inWords(alone: alone)}: "
-                              "${widget.catalog.typeUseName(value, nameOf: widget.creatorTypes?.nameOf)}",
-                        null => "${item.$2.inWords(alone: alone)}: Choose",
-                      },
-                      trailing: const Icon(Icons.arrow_drop_down),
-                      onPressed: () =>
-                          _chooseNested(item.$1, item.$2.inWords(alone: alone)),
+                    padding: EdgeInsets.only(top: context.spacing.space3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: context.spacing.space1,
+                      children: [
+                        Text(
+                          item.$2.inWords(alone: alone),
+                          style: context.theme.textTheme.labelMedium,
+                        ),
+                        TypeUseField(
+                          label: item.$2.inWords(alone: alone),
+                          selected: _selection.chosenAt(item.$1),
+                          catalog: widget.catalog,
+                          creatorTypes: widget.creatorTypes,
+                          onChosen: (chosen) => _choose(item.$1, chosen),
+                        ),
+                      ],
                     ),
                   ),
               if (widget.nullable)
@@ -300,20 +427,36 @@ final class _TypeUseCompositionPickerState
     );
   }
 
-  Future<void> _chooseNested(int index, String name) async {
-    final chosen = await showTypeUsePicker(
-      context,
-      title: "Search ${name.toLowerCase()}",
-      catalog: widget.catalog,
-      creatorTypes: widget.creatorTypes,
-    );
-    if (chosen == null || !mounted) return;
+  void _choose(int index, skir.TypeUse chosen) {
     switch (widget.catalog.chooseArgument(_selection, index, chosen)) {
       case TypeArgumentAccepted(:final selection):
         setState(() => _selection = selection);
       case TypeArgumentRejected(:final message):
         Teller.of(context).problem(message);
     }
+  }
+}
+
+extension TypeArguments on CheckedEditorCatalog {
+  /// [use] with another type argument at [index], or null when it cannot be.
+  skir.TypeUse? withArgument(
+    skir.NamedTypeUse use,
+    int index,
+    skir.TypeUse argument,
+  ) {
+    var selection = beginSelection(use.definition);
+    for (final (at, held) in use.arguments.indexed) {
+      switch (chooseArgument(selection, at, at == index ? argument : held)) {
+        case TypeArgumentAccepted(selection: final next):
+          selection = next;
+        case TypeArgumentRejected():
+          return null;
+      }
+    }
+    return switch (completeUse(selection)) {
+      final complete? => skir.TypeUse.wrapNamed(complete),
+      null => null,
+    };
   }
 }
 

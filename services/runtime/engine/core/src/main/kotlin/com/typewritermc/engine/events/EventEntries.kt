@@ -26,7 +26,8 @@ import kotlin.reflect.KClass
 
 /** Starts its chain on every occurrence of [E] for which [condition] holds. */
 @TypewriterType(id = EVENT_ENTRY_TYPE_ID)
-@TypewriterDisplay(name = "Event", description = "Starts its links when the event happens.", icon = "mdi:lightning-bolt")
+@TypewriterDisplay(name = "Event", description = "Follows the links when the event happens and your " +
+    "condition is met.", icon = "mdi:lightning-bolt")
 data class EventEntry<E : Event>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
@@ -43,7 +44,7 @@ data class EventEntry<E : Event>(
  * Either way it starts its chain once the outcome stands.
  */
 @TypewriterType(id = CANCELABLE_EVENT_ENTRY_TYPE_ID)
-@TypewriterDisplay(name = "Cancelable Event", description = "Can stop the event, then starts its links.", icon = "mdi:cancel")
+@TypewriterDisplay(name = "Cancelable Event", description = "Can stop an action and still follow the links.", icon = "mdi:cancel")
 data class CancelableEventEntry<E : CancelableEvent>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,

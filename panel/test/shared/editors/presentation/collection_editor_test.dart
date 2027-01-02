@@ -211,8 +211,11 @@ void main() {
     );
 
     addTearDown(scenario.dispose);
-    final panel = await scenario.show(tester);
-    await panel.tapOn(find.tooltip("Remove row").first);
+    await scenario.show(tester);
+    await tester.hold(
+      find.tooltip("Remove row").first,
+      weight: HoldWeight.light,
+    );
     final rows =
         (scenario.value.authoredPayload as skir.DataValue_mapValueWrapper)
             .value
@@ -237,10 +240,13 @@ void main() {
           .resource(compiledInheritanceBookId)!
           .authoredField("tags");
       final relations = scenario.workspace.document.links.length;
-      final panel = await scenario.show(tester);
+      await scenario.show(tester);
       expect(find.tooltip("Remove link"), findsNWidgets(2));
       expect(find.tooltip("Remove item"), findsNothing);
-      await panel.tapOn(find.tooltip("Remove link").first);
+      await tester.hold(
+        find.tooltip("Remove link").first,
+        weight: HoldWeight.light,
+      );
       expect(scenario.value.authoredItems, hasLength(1));
       expect(scenario.value.authoredItems!.single.id, before.last.id);
       expect(scenario.workspace.document.links, hasLength(relations - 1));
@@ -278,11 +284,11 @@ void main() {
 
   for (final (name, example) in [
     (
-      "cancelling authored removal leaves the actual draft untouched",
+      "letting go of an authored removal too soon changes nothing",
       CollectionEditorExample.authoredSteps,
     ),
     (
-      "cancelling a nested collection header removal preserves both owners",
+      "letting go of a nested collection removal too soon keeps both owners",
       CollectionEditorExample.nestedLists,
     ),
   ]) {
@@ -292,9 +298,10 @@ void main() {
         confirmRemoval: true,
       );
       addTearDown(scenario.dispose);
-      final panel = await scenario.show(tester);
+      await scenario.show(tester);
       final before = scenario.value;
-      await panel.tapOn(find.bySemanticsLabel("Remove step").first);
+      await tester.tap(find.bySemanticsLabel("Remove step").first);
+      await tester.pumpAndSettle();
       expect(scenario.value, before);
       expect(scenario.workspace.hasPendingWork, isFalse);
       expect(tester.takeException(), isNull);
@@ -311,7 +318,7 @@ void main() {
     addTearDown(scenario.dispose);
     final (:panel, :gate, host: _, stage: _) = await scenario.showGated(tester);
     final remove = find.tooltip("Remove item").first;
-    await panel.activateWithKeyboard(remove);
+    await panel.activateWithKeyboard(remove, hold: HoldWeight.light);
     await tester.pump();
     expect(scenario.value.authoredItems, hasLength(3));
     gate.complete(true);
@@ -333,7 +340,10 @@ void main() {
 
     addTearDown(scenario.dispose);
     final panel = await scenario.show(tester);
-    await panel.activateWithKeyboard(find.tooltip("Remove item").last);
+    await panel.activateWithKeyboard(
+      find.tooltip("Remove item").last,
+      hold: HoldWeight.light,
+    );
     await tester.pumpAndSettle();
     expect(
       scenario.value.authoredItems!.last.id,
@@ -353,7 +363,10 @@ void main() {
     addTearDown(scenario.dispose);
     scenario.keepFirst(1);
     final panel = await scenario.show(tester);
-    await panel.activateWithKeyboard(find.tooltip("Remove item"));
+    await panel.activateWithKeyboard(
+      find.tooltip("Remove item"),
+      hold: HoldWeight.light,
+    );
     await tester.pumpAndSettle();
     expect(scenario.value.authoredItems, isEmpty);
     expect(panel.holdsFocus(find.tooltip("Add item")), isTrue);
@@ -370,7 +383,7 @@ void main() {
     addTearDown(scenario.dispose);
     final (:panel, :gate, host: _, stage: _) = await scenario.showGated(tester);
     final remove = find.tooltip("Remove item").first;
-    await panel.activateWithKeyboard(remove);
+    await panel.activateWithKeyboard(remove, hold: HoldWeight.light);
     gate.complete(false);
     await tester.pumpAndSettle();
     expect(scenario.value.authoredItems, hasLength(3));
@@ -388,7 +401,10 @@ void main() {
 
       addTearDown(scenario.dispose);
       final (:panel, :gate, :stage, host: _) = await scenario.showGated(tester);
-      await panel.activateWithKeyboard(find.tooltip("Remove item").first);
+      await panel.activateWithKeyboard(
+        find.tooltip("Remove item").first,
+        hold: HoldWeight.light,
+      );
       // A new host retires the removal still waiting on the old one.
       stage.change(() => stage.host = null);
       await tester.pump();
@@ -429,7 +445,10 @@ void main() {
       final (:panel, :gate, :stage, host: _) = await scenario.showGated(tester);
       final nextPageFocus = FocusNode();
       addTearDown(nextPageFocus.dispose);
-      await panel.activateWithKeyboard(find.tooltip("Remove item").first);
+      await panel.activateWithKeyboard(
+        find.tooltip("Remove item").first,
+        hold: HoldWeight.light,
+      );
       // The user moves on to a page without the collection.
       stage.change(() => stage.next = TextField(focusNode: nextPageFocus));
       await tester.pump();
@@ -457,7 +476,10 @@ void main() {
       settlement: settlement,
     );
     await panel.tapOn(find.text("Arrival"));
-    await panel.activateWithKeyboard(find.tooltip("Remove item").first);
+    await panel.activateWithKeyboard(
+      find.tooltip("Remove item").first,
+      hold: HoldWeight.light,
+    );
     await tester.pump();
     await tester.tapAt(panel.field("Name").rect.center);
     await tester.pump();

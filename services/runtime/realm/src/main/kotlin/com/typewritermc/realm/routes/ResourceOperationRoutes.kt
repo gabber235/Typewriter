@@ -203,7 +203,7 @@ internal class ResourceOperationRoutes(
                         when (val change = action.value.change) {
                             is ConfigurationChange.SetWrapper -> change.value.requirePortable()
                             is ConfigurationChange.PinWrapper -> change.value.requirePortable()
-                            is ConfigurationChange.NewSetWrapper, ConfigurationChange.UNSET -> Unit
+                            is ConfigurationChange.NewSetWrapper, ConfigurationChange.UNSET, ConfigurationChange.REMOVE -> Unit
                             else -> throw IllegalArgumentException("Unknown configuration change.")
                         }
                         runtime.prepareConfiguration(invocation, request.invocation.catalog, context, action.value)

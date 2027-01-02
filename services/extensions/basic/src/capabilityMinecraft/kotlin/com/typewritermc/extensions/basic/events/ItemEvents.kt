@@ -34,7 +34,7 @@ data class ConsumeItem(
 @TypewriterType(id = CRAFT_ITEM_TYPE_ID)
 @TypewriterDisplay(
     name = "On item craft",
-    description = "A player crafts an item.",
+    description = "A player crafts an item. You can check how many they make.",
     icon = "mdi:hammer-wrench",
     color = Color.Hex.YELLOW,
 )
@@ -62,7 +62,7 @@ data class DropItem(
 @TypewriterType(id = PICKUP_ITEM_TYPE_ID)
 @TypewriterDisplay(
     name = "On item pickup",
-    description = "A player picks up an item.",
+    description = "A player picks up items. You can check how many stay on the ground.",
     icon = "fa6-solid:hand-holding-medical",
     color = Color.Hex.YELLOW,
 )
@@ -76,7 +76,7 @@ data class PickupItem(
 @TypewriterType(id = FISH_TYPE_ID)
 @TypewriterDisplay(
     name = "On fish",
-    description = "A player catches a fish or another item.",
+    description = "A player reels in a fish or another item.",
     icon = "mdi:fish",
     color = Color.Hex.YELLOW,
 )

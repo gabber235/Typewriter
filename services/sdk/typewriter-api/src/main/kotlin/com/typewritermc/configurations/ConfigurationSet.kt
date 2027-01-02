@@ -20,7 +20,8 @@ import kotlinx.serialization.Contextual
 
 /** The order here breaks ties between sets applying at the same owner. */
 @TypewriterType(id = "2bd7642ebd064a4eb7688868019e8d59")
-@TypewriterDisplay(name = "Configurations", description = "Settings for the realm and its content", icon = "material-symbols:tune")
+@TypewriterDisplay(name = "Configurations", description = "Set defaults for all your content or just " +
+    "part of it.", icon = "material-symbols:tune")
 data class Configurations(
     val sets: List<Ref<ConfigurationSets.Section, Configuration>> = emptyList(),
 ) : RealmSection,
@@ -48,15 +49,17 @@ data class ConfigurationSet<T>(
 /** An empty target list applies nowhere. Only an explicit realm set applies everywhere. */
 @TypewriterType(id = "5658e74c5ed5411fbed5d76699052cda")
 sealed interface ConfigurationScope {
-    @TypewriterDisplay(name = "Everywhere", description = "Counts in the whole realm.", icon = "mdi:earth")
+    @TypewriterDisplay(name = "Everywhere", description = "Sets a default that more specific settings can replace.", icon = "mdi:earth")
     data object Realm : ConfigurationScope
 
-    @TypewriterDisplay(name = "Chosen content", description = "Counts only for what you choose.", icon = "mdi:target")
+    @TypewriterDisplay(name = "Chosen content", description = "Applies to your choices and everything inside " +
+        "them. An empty list turns these settings off.", icon = "mdi:target")
     data class Targeted(
         val targets: Set<Ref<ConfigurationTargets.Source, Resource>>,
     ) : ConfigurationScope
 
-    @TypewriterDisplay(name = "One owner", description = "Belongs to one thing, and goes when that goes.", icon = "mdi:link-variant")
+    @TypewriterDisplay(name = "One owner", description = "Applies to one owner and everything inside it. " +
+        "Deleting the owner removes these settings too.", icon = "mdi:link-variant")
     data class Managed(
         val target: Ref<ManagedConfigurationTargets.Source, Resource>,
     ) : ConfigurationScope

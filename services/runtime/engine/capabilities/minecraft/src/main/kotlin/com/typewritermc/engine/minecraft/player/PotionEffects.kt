@@ -61,7 +61,7 @@ object PotionEffectPresentation : Authoring {
             type { label("Type") }
             duration {
                 label("Duration")
-                description(literal("Without a duration, the effect never ends by itself."))
+                description(literal("Leave this empty for an effect that never wears off on its own."))
             }
             remainingFields()
         }

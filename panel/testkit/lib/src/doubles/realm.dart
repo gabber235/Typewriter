@@ -623,6 +623,11 @@ final class FakeRealm {
     };
     request.context.overlay.removals.forEach(working.remove);
     final text = request.search.toLowerCase();
+    if (request.source case skir.CollectionReadSource_reportedWrapper(
+      :final value,
+    )) {
+      return saved.catalog.reportedValues(value, text, request.range);
+    }
     // The links are the saved ones, also those of an unsaved edit.
     final kept = switch (request.filter) {
       null => working.keys.toSet(),

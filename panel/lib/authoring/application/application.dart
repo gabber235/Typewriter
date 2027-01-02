@@ -28,6 +28,7 @@ export "authoring_session.dart";
 export "book_uses.dart";
 export "chain_links.dart";
 export "chosen_player.dart";
+export "configuration_use.dart";
 export "delete_links_operation.dart";
 export "deletion_losses.dart";
 export "engine_events.dart";

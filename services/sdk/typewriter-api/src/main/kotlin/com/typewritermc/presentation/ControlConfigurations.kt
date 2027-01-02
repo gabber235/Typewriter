@@ -10,6 +10,7 @@ import skirout.editor.v1.presentation.ColorPickerFormat
 import skirout.editor.v1.presentation.ControlDensity
 import skirout.editor.v1.presentation.DateTimePickerPresentation
 import skirout.editor.v1.presentation.InputTextAlignment
+import skirout.editor.v1.presentation.MarkupLook
 import skirout.editor.v1.presentation.NumericSteppers
 import skirout.editor.v1.presentation.SliderInteraction
 import skirout.editor.v1.presentation.SliderOrientation
@@ -160,6 +161,9 @@ interface TextEditingScope {
     fun length(value: TextLengthPolicy)
 
     fun characterFilter(value: CharacterFilter)
+
+    /** Shows what each of the [tags] makes of the text up to its end while it is written, such as `<bold>` up to `</bold>`. */
+    fun markup(tags: Map<String, MarkupLook>)
 }
 
 interface TextInputScope :

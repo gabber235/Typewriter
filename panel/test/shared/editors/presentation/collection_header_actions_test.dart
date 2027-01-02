@@ -20,7 +20,10 @@ void main() {
       await panel.tapOn(find.tooltip("Expand").first);
       // The first removal belongs to the outer item, the second to the item of
       // the nested list inside it.
-      await panel.tapOn(find.tooltip("Remove item").at(1));
+      await tester.hold(
+        find.tooltip("Remove item").at(1),
+        weight: HoldWeight.light,
+      );
 
       final outer = scenario.value.authoredItems!;
       expect(outer.map((item) => item.id), [

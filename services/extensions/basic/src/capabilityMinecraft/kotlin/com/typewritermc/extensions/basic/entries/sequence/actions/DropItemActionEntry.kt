@@ -31,7 +31,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a2ae2fe41f73ea9bdfb6d75d08c704")
 @TypewriterDisplay(
     name = "Drop Item Action",
-    description = "Drops an item in the world, at a place or where the player stands.",
+    description = "Drops an item at a spot you choose or at the player's feet.",
     icon = "fa-brands:dropbox",
     color = Color.Hex.RED,
 )
@@ -60,7 +60,7 @@ object DropItemActionEntryAuthoring : Authoring {
                 item { label("Item") }
                 at {
                     label("At")
-                    description(literal("Without a place, it drops where the player stands."))
+                    description(literal("Leave this empty to drop the item at the player's feet."))
                 }
             }
         }

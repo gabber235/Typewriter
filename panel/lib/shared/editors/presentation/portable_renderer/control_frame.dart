@@ -36,7 +36,7 @@ Widget _controlFrame(
             ? content
             : Semantics(
                 label: frameLabel ?? "",
-                hint: description,
+                hint: description?.withoutCodeMarks,
                 child: content,
               );
         return PortableLocationTarget(
@@ -149,18 +149,17 @@ Widget _tellingAssociation(
           container: true,
           explicitChildNodes: true,
           label: semanticLabel,
-          hint: description,
+          hint: description?.withoutCodeMarks,
           child: _LabeledField(
             label: effectiveLabel,
             target: scope.diagnosticTarget(control.binding),
-            title: effectiveLabel == null && description == null
+            about: description,
+            title: effectiveLabel == null
                 ? null
                 : ExcludeSemantics(
                     child: LabeledMessage(
                       label: effectiveLabel,
-                      message: description,
                       labelStyle: style.labelStyle,
-                      messageStyle: style.descriptionStyle,
                     ),
                   ),
             beside: beside,
@@ -198,7 +197,7 @@ Widget _semanticInput(
 }) => Builder(
   builder: (context) {
     final label = _inputSemanticLabel(context, control, scope);
-    final hint = scope.associationFor(control).description;
+    final hint = scope.associationFor(control).description?.withoutCodeMarks;
     if (buttons) return field(label, hint);
     return MergeSemantics(
       child: Semantics(

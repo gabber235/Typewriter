@@ -223,6 +223,8 @@ enum ConfigurationChange(84220025) {
     name: string = 0;
     realm: bool = 1;
   } = 4;
+  /// Takes the whole style from the subject, for the root field only. A set that is left without targets is deleted.
+  remove = 5;
 }
 
 /// Configuration edits target the inspected subject. The realm chooses the destination.

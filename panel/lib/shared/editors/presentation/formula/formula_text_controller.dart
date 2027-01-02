@@ -1,11 +1,20 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The text of a formula as a person edits it, painted in its inks and with a
 /// wavy line under what is wrong.
 class FormulaTextController extends TextEditingController {
-  FormulaTextController({super.text, this.grammar = FormulaGrammar.expression});
+  FormulaTextController({
+    super.text,
+    this.grammar = FormulaGrammar.expression,
+    this.markup,
+  });
 
   final FormulaGrammar grammar;
+
+  /// What the tags in the texts of the formula do, when it gives such a text.
+  final skir.TextMarkup? markup;
   FormulaReading? _reading;
   List<TextRange> _wrong = const [];
   _Painted? _painted;
@@ -34,7 +43,8 @@ class FormulaTextController extends TextEditingController {
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
-    final inks = FormulaInks.of(context, background: _behind(context));
+    final ground = _behind(context);
+    final inks = FormulaInks.of(context, background: ground);
     final painted = _painted;
     // The same span again leaves the laid out text as it is, so moving the
     // caret through a long formula costs nothing.
@@ -46,7 +56,7 @@ class FormulaTextController extends TextEditingController {
         painted.inks == inks) {
       return painted.span;
     }
-    final span = _paint(inks, composing, style);
+    final span = _paint(inks, ground, composing, style);
     _painted = _Painted(reading, _wrong, composing, style, inks, span);
     return span;
   }
@@ -54,18 +64,30 @@ class FormulaTextController extends TextEditingController {
   Color _behind(BuildContext context) =>
       FormulaGround.maybeOf(context) ?? WellColors.of(context).fill;
 
-  TextSpan _paint(FormulaInks inks, TextRange composing, TextStyle? style) {
+  TextSpan _paint(
+    FormulaInks inks,
+    Color ground,
+    TextRange composing,
+    TextStyle? style,
+  ) {
     final spans = reading.inks;
     final wrong = [for (final range in _wrong) _visible(range)];
+    final marked = [
+      if (markup case final markup?)
+        for (final parts in reading.texts)
+          ...markup.spansOf(text, parts: parts),
+    ]..sort((a, b) => a.start - b.start);
     final edges = <int>{
       0,
       text.length,
       for (final span in spans) ...[span.start, span.end],
       for (final range in wrong) ...[range.start, range.end],
+      for (final span in marked) ...[span.start, span.end],
       if (composing.isValid) ...[composing.start, composing.end],
     }.where((edge) => edge <= text.length).sorted((a, b) => a - b);
     final children = <TextSpan>[];
     var at = 0;
+    var mark = 0;
     for (var edge = 0; edge + 1 < edges.length; edge++) {
       final start = edges[edge];
       final end = edges[edge + 1];
@@ -73,7 +95,16 @@ class FormulaTextController extends TextEditingController {
         at++;
       }
       final inked = at < spans.length && spans[at].start <= start;
-      final ink = inks.styleOf(inked ? spans[at].ink : FormulaInk.name);
+      while (mark < marked.length && marked[mark].end <= start) {
+        mark++;
+      }
+      final written = inks.styleOf(inked ? spans[at].ink : FormulaInk.name);
+      final ink = mark < marked.length && marked[mark].start <= start
+          ? switch (marked[mark].look) {
+              final look? => written.merge(look.styleOn(ground)),
+              null => inks.styleOf(FormulaInk.comment),
+            }
+          : written;
       final isWrong = wrong.any(
         (range) => range.start <= start && end <= range.end,
       );

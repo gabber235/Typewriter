@@ -32,8 +32,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterDisplay(
     name = "Continue For Each Member",
     description =
-        "Goes on once for each player in a list, such as the members of a party. Each way is about its own player, on the " +
-            "server that player is on. Players who are offline are passed over. The changes are made once, before that.",
+        "Applies changes once, then follows the links for each online player in the list. Each player continues on their own server.",
     icon = "mdi:account-group",
     color = Color.Hex.PINK,
 )

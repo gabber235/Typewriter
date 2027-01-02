@@ -28,7 +28,7 @@ import com.typewritermc.types.TypewriterType
 @TypewriterType(id = "01a2ae2fe41f7d5baf3264df92577ce0")
 @TypewriterDisplay(
     name = "Remove Item Action",
-    description = "Takes an exact amount of the items a formula recognises, from any slot. With too few of them, nothing is taken.",
+    description = "Takes items that match your formula from one or more slots. If there are too few, it takes none.",
     icon = "icomoon-free:user-minus",
     color = Color.Hex.RED,
 )

@@ -170,6 +170,10 @@ final class _RenderPortableHeaderLayout extends RenderBox
     this.onVisibleEndCountChanged,
   );
 
+  /// The room a title keeps beside its actions. Those that do not fit next to
+  /// it move into the menu.
+  static const _titleRoom = 120.0;
+
   double _spacing;
   double get spacing => _spacing;
   set spacing(double value) {
@@ -250,9 +254,14 @@ final class _RenderPortableHeaderLayout extends RenderBox
         ? constraints.maxWidth
         : fixedWidth + endWidth + title.size.width;
     final overflowWidth = endCount > 0 ? children[overflowIndex].size.width : 0;
-    final showOverflow = fixedWidth + endWidth > availableWidth;
+    final titleRoom = constraints.hasBoundedWidth ? _titleRoom : 0.0;
+    final showOverflow =
+        endCount > 0 && fixedWidth + titleRoom + endWidth > availableWidth;
     final inlineBudget = max(
-      availableWidth - fixedWidth - (showOverflow ? overflowWidth : 0),
+      availableWidth -
+          fixedWidth -
+          titleRoom -
+          (showOverflow ? overflowWidth : 0),
       0.0,
     );
     var visibleEndCount = 0;

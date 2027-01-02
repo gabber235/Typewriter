@@ -1,12 +1,12 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// How long a wait stays quiet before a [LoadingScreen] covers it.
+/// How long a wait stays quiet before a loading screen covers it.
 ///
 /// A shorter wait ends before the user could read the screen, so showing it
 /// would only flash.
 const loadingScreenDelay = Duration(milliseconds: 300);
 
-/// Decides when a wait is long enough to show its [LoadingScreen].
+/// Decides when a wait is long enough to show its loading screen.
 ///
 /// Each time [waiting] turns true a new wait starts, and [builder] is told to
 /// show the screen once that wait lasted [loadingScreenDelay]. What stands in

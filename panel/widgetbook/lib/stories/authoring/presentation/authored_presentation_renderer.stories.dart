@@ -88,6 +88,12 @@ final class _InteractionGallery extends HookWidget {
       [workspace],
     );
     useEffect(() => binding.detach, [binding]);
+    final status = useState<String?>(null);
+    final capabilities = useMemoized(
+      () => PortablePresentationCapabilities(
+        reload: () async => status.value = "Everything is up to date",
+      ),
+    );
     final host = useMemoized(
       () => AuthoredPresentationHost(
         resource: _interactionResource,
@@ -95,7 +101,7 @@ final class _InteractionGallery extends HookWidget {
         material: skir.PresentationMaterial.defaultInstance,
         role: skir.PresentationRole.workspace,
         budget: skir.EvaluationBudget(maxSteps: 1000, maxCollectionItems: 1000),
-        capabilities: const PortablePresentationCapabilities(),
+        capabilities: capabilities,
         edit: binding,
       ),
       [binding],
@@ -103,7 +109,6 @@ final class _InteractionGallery extends HookWidget {
     useEffect(() => host.dispose, [host]);
     final operations = useMemoized(PortableOperationResults.new);
     useEffect(() => operations.dispose, [operations]);
-    final status = useState<String?>(null);
     useEffect(() {
       operations.onStatus = (message) => status.value = message;
       return null;
@@ -111,7 +116,7 @@ final class _InteractionGallery extends HookWidget {
     final record = workspace.document.resource(_interactionResource)!;
     host.update(
       source: workspace.document,
-      capabilities: const PortablePresentationCapabilities(),
+      capabilities: capabilities,
       available: true,
       readOnly: readOnly,
     );

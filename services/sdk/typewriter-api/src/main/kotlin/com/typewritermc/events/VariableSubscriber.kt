@@ -55,7 +55,7 @@ sealed interface RunsWhen {
     /** The variable reads as something else, because of a save or of an override. A save an override hides is no change. */
     @TypewriterDisplay(
         name = "It reads differently",
-        description = "A save or an override changes what the variable reads as.",
+        description = "A save or an override changes the value formulas see.",
         icon = "mdi:swap-horizontal",
     )
     data object ReadsDifferently : RunsWhen
@@ -63,7 +63,7 @@ sealed interface RunsWhen {
     /** A change is saved, whatever the overrides make of it. */
     @TypewriterDisplay(
         name = "A save changes it",
-        description = "Something is saved, whatever overrides make of it.",
+        description = "Reacts to a change in the saved value even if an override hides it.",
         icon = "mdi:content-save-outline",
     )
     data object Saved : RunsWhen
@@ -71,7 +71,7 @@ sealed interface RunsWhen {
     /** [override] starts to be in force, or without one the first of any does. */
     @TypewriterDisplay(
         name = "An override begins",
-        description = "The variable was as saved, and now an override changes it.",
+        description = "Choose an override to watch. Leave it empty to react when the first override starts.",
         icon = "mdi:layers-plus",
     )
     data class OverrideBegins(
@@ -81,7 +81,7 @@ sealed interface RunsWhen {
     /** [override] is in force no longer, or without one the last of any is not. */
     @TypewriterDisplay(
         name = "An override ends",
-        description = "The last override ended, and the variable is as saved again.",
+        description = "Choose an override to watch. Leave it empty to react when the last override ends.",
         icon = "mdi:layers-remove",
     )
     data class OverrideEnds(
