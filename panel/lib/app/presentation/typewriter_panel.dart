@@ -61,33 +61,35 @@ class TypewriterPanel extends HookConsumerWidget {
 
     return RepaintBoundary(
       key: screenshotKey,
-      child: WorkSessionUnloadBoundary(
-        child: EagerInitialization(
-          child: RouteAccessBinding(
-            access: router.access,
-            builder: (_) => MaterialApp.router(
-              title: "Typewriter",
-              debugShowCheckedModeBanner: false,
-              theme: buildTheme(Brightness.light),
-              darkTheme: buildTheme(Brightness.dark),
-              themeMode: themeMode,
-              routerConfig: router.config(
-                navigatorObservers: () => [
-                  InvalidatorNavigatorObserver(() async {
-                    // We don't want to invalidate during the build phase, so we wait
-                    await WidgetsBinding.instance.endOfFrame;
-                    if (!context.mounted) return;
-                    ref
-                      ..invalidate(routeParamProvider)
-                      ..invalidate(currentRouteProvider);
-                  }),
-                  LoggerNavigatorObserver(),
-                  RouteSettlingObserver(ref.read(routeSettlingProvider)),
-                ],
+      child: WindowBarRegion(
+        child: WorkSessionUnloadBoundary(
+          child: EagerInitialization(
+            child: RouteAccessBinding(
+              access: router.access,
+              builder: (_) => MaterialApp.router(
+                title: "Typewriter",
+                debugShowCheckedModeBanner: false,
+                theme: buildTheme(Brightness.light),
+                darkTheme: buildTheme(Brightness.dark),
+                themeMode: themeMode,
+                routerConfig: router.config(
+                  navigatorObservers: () => [
+                    InvalidatorNavigatorObserver(() async {
+                      // We don't want to invalidate during the build phase, so we wait
+                      await WidgetsBinding.instance.endOfFrame;
+                      if (!context.mounted) return;
+                      ref
+                        ..invalidate(routeParamProvider)
+                        ..invalidate(currentRouteProvider);
+                    }),
+                    LoggerNavigatorObserver(),
+                    RouteSettlingObserver(ref.read(routeSettlingProvider)),
+                  ],
+                ),
+                shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
+                scrollBehavior: GlobalCustomScrollBehavior(),
+                builder: shell,
               ),
-              shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
-              scrollBehavior: GlobalCustomScrollBehavior(),
-              builder: shell,
             ),
           ),
         ),

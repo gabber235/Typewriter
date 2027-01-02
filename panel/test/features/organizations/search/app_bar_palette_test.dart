@@ -25,6 +25,33 @@ void main() {
     expect(FocusManager.instance.primaryFocus, focused);
   });
 
+  testWidgets(
+    "the bar and the query leave room for the buttons of a Mac window",
+    (tester) async {
+      const channel = MethodChannel("typewriter/window_bar");
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => 78.0,
+      );
+      addTearDown(WindowBar.prepare);
+      await WindowBar.prepare();
+      final panel = await tester._showRealm();
+      expect(
+        tester.getRect(find.byType(AppBarPlaces)).left,
+        greaterThanOrEqualTo(78),
+      );
+      expect(
+        tester.getRect(find.byType(CustomAppBarLayout)).center.dy,
+        WindowBar.height / 2,
+        reason: "in line with the buttons",
+      );
+
+      await panel.pressPrimary(LogicalKeyboardKey.keyK);
+      expect(panel.queryBar.rect.left, greaterThanOrEqualTo(78));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
   testWidgets("the shortcuts at the bottom stay in place, tell what the keys "
       "do now and work by click", (tester) async {
     final panel = await tester._showRealm();

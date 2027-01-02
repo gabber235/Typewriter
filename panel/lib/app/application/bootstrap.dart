@@ -5,7 +5,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// [bootstrap] and the end to end harness both call this, so scenarios boot the
 /// same panel users run.
-Future<void> initializePanel() => initLocalStorage();
+Future<void> initializePanel() =>
+    Future.wait([initLocalStorage(), WindowBar.prepare()]);
 
 /// The provider retry policy of the application container.
 ///
