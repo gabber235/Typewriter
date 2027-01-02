@@ -14,9 +14,8 @@ void main() {
       const [],
       at: PanelLocation.component(_Items([target, other], source: source)),
     );
-    final selection = panel.container.read(selectionProvider.notifier);
-
-    selection.selectAll([target]);
+    final selection = panel.container.read(selectionProvider.notifier)
+      ..selectAll([target]);
     await panel.settle();
     selection.selectAll([other]);
     await panel.settle();
