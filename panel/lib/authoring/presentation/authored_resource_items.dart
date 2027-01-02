@@ -22,11 +22,21 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(
-    BuildContext context,
-    WidgetRef ref,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final centers = ref.watch(canvasCentersProvider);
+    final selected = useSelected(ref);
+    // An edit builds this again, and what it offers stays the same then.
+    return useMemoized(
+      () => _interactions(centers, selected),
+      [authoringScope, binding, prepareValue, centers, selected],
+    ).around(child);
+  }
+
+  PortableResourcesInteractionScope _interactions(
+    CanvasCenters centers,
+    ValueListenable<List<SelectableIdentifier>> selected,
   ) => PortableResourcesInteractionScope(
-    onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
+    onGraphCentered: _reportingTo(centers),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,
       binding: binding,
@@ -35,7 +45,7 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
       child: layout,
     ),
     selection: PortableResourcesSelection(
-      selected: useSelected(ref),
+      selected: selected,
       of: (resource) =>
           AuthoringResourceIdentifier.inScope(authoringScope, resource),
       onBoxed: (context, resources) =>
@@ -179,7 +189,7 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
             ResourceDropHighlight(hover: hover, child: control),
       );
     },
-    child: child,
+    child: const SizedBox.shrink(),
   );
 
   /// The canvas also reports when it leaves, too late to read a provider.
@@ -453,22 +463,40 @@ class _AuthoredResourcesScope extends InheritedWidget {
       problems != oldWidget.problems;
 }
 
-/// One resources layout and the commands shared by its input paths.
+/// One resources layout and the commands shared by its input paths. An edit
+/// makes a new one, which is the same for as long as it offers the same.
+@immutable
 class AuthoredResourcesContext {
-  const AuthoredResourcesContext({
+  AuthoredResourcesContext({
     required this.authoringScope,
     required this.binding,
     required this.scope,
     required this.canMutate,
     this.prepareValue,
-  });
+  }) : _couldMutate = canMutate();
 
   final AuthoringScope authoringScope;
   final RealmEditingBinding? binding;
   final PortablePresentationScope scope;
   final bool Function() canMutate;
+  final bool _couldMutate;
   final Future<skir.PreparedValue> Function(skir.ValuePreparationRequest)?
   prepareValue;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AuthoredResourcesContext &&
+      other.authoringScope == authoringScope &&
+      other.binding == binding &&
+      other.prepareValue == prepareValue &&
+      other._couldMutate == _couldMutate &&
+      other.scope.resource == scope.resource &&
+      other.scope.routedResource == scope.routedResource &&
+      other.scope.enabled == scope.enabled &&
+      identical(other.scope.operations, scope.operations);
+
+  @override
+  int get hashCode => Object.hash(authoringScope, scope.resource, _couldMutate);
 
   bool isRouted(AuthoringResourceIdentifier identifier) =>
       identifier.resourceId == scope.routedResource;

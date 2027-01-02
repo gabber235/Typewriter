@@ -19,24 +19,24 @@ class ResourceInspectionHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     if (document == null) return const SizedBox.shrink();
     // One that somebody deleted leaves the selection only after this frame.
-    final found = {
-      for (final resource in resources) resource: ?document.resource(resource),
-    };
-    return switch (found.entries.toList()) {
+    final found = [
+      for (final resource in resources)
+        if (document.entries.containsKey(resource)) resource,
+    ];
+    return switch (found) {
       [] => const SizedBox.shrink(),
       [final only] => _OneTitle(
         scope: scope,
-        resource: only.key,
-        record: only.value,
+        resource: only,
         document: document,
       ),
       _ => _SeveralTitle(
-        records: found.values.toList(),
-        catalog: document.catalog,
-        problems: _ProblemCount(scope: scope, resources: found.keys.toList()),
+        resources: found,
+        document: document,
+        problems: _ProblemCount(scope: scope, resources: found),
       ),
     };
   }
@@ -46,29 +46,28 @@ class _OneTitle extends HookConsumerWidget {
   const _OneTitle({
     required this.scope,
     required this.resource,
-    required this.record,
     required this.document,
   });
 
   final AuthoringScope scope;
   final skir.ResourceId resource;
-  final skir.AuthoringRecord record;
   final AuthoringDocument document;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = document.catalog;
-    final appearance = catalog.appearanceOf(record);
-    final field = catalog.nameFieldOf(record.configuration);
-    final name = field == null
-        ? null
-        : switch (record.effectiveAt(field, catalog)) {
-            PortablePathValue(:final value) => value.authoredString,
-            _ => null,
-          };
+    final appearance = document.appearanceOf(resource)!;
+    final configuration = document.configurationOf(resource)!;
+    final field = catalog.nameFieldOf(configuration);
     final named = field == null
         ? null
         : skir.ValueLocation(resource: resource, path: field);
+    final name = named == null
+        ? null
+        : switch (document.read(named)) {
+            PortablePathValue(:final value) => value.authoredString,
+            _ => null,
+          };
     // The resource whose name a person is about to give. Until typing ends, a
     // name that is missing is not wrong yet.
     final naming = useState<skir.ResourceId?>(null);
@@ -76,8 +75,11 @@ class _OneTitle extends HookConsumerWidget {
     final nameProblems = [
       if (named != null && unjudged == null)
         ...?ref
-            .watch(resourceIssuesProvider(scope))
-            .value
+            .watch(
+              resourceIssuesProvider(
+                scope,
+              ).select((issues) => issues.value?.within([resource])),
+            )
             ?.currentFor(resource)
             .where((issue) => issue.locations.contains(named))
             .map((issue) => issue.diagnostic),
@@ -87,7 +89,7 @@ class _OneTitle extends HookConsumerWidget {
         ? null
         : switch (field?.segments.singleOrNull) {
             skir.PathSegment_fieldWrapper(:final value) => catalog.fieldText(
-              record.configuration,
+              configuration,
               value.name,
               (it) => it.description,
             ),
@@ -95,7 +97,7 @@ class _OneTitle extends HookConsumerWidget {
           };
     final workspace = ref.watch(realmEditingProvider(scope));
     final owner = document.relations.parents[resource]?.singleOrNull;
-    final around = owner == null ? null : document.resource(owner);
+    final around = owner == null ? null : document.appearanceOf(owner);
     return InspectionTitle.custom(
       picture: InspectionPicture(
         icon: ResourceIcon(icon: appearance.icon),
@@ -161,8 +163,8 @@ class _OneTitle extends HookConsumerWidget {
               ),
             ),
           _KindAndPlace(
-            kind: catalog.kindInWords(record.configuration),
-            place: around == null ? null : catalog.appearanceOf(around).name,
+            kind: catalog.kindInWords(configuration),
+            place: around?.name,
             onPlace: owner == null
                 ? null
                 : () => unawaited(
@@ -217,23 +219,27 @@ class _KindAndPlace extends StatelessWidget {
 
 class _SeveralTitle extends StatelessWidget {
   const _SeveralTitle({
-    required this.records,
-    required this.catalog,
+    required this.resources,
+    required this.document,
     required this.problems,
   });
 
   final Widget problems;
-  final List<skir.AuthoringRecord> records;
-  final CheckedEditorCatalog catalog;
+  final List<skir.ResourceId> resources;
+  final AuthoringDocument document;
 
   @override
   Widget build(BuildContext context) {
     final kinds = <String, int>{};
-    for (final record in records) {
-      final kind = catalog.kindInWords(record.configuration);
+    for (final resource in resources) {
+      final kind = document.catalog.kindInWords(
+        document.configurationOf(resource)!,
+      );
       kinds[kind] = (kinds[kind] ?? 0) + 1;
     }
-    final looks = [for (final record in records) catalog.appearanceOf(record)];
+    final looks = [
+      for (final resource in resources) document.appearanceOf(resource)!,
+    ];
     final same = looks.every((look) => look.icon == looks.first.icon);
     return InspectionTitle.custom(
       picture: InspectionPicture(
@@ -247,7 +253,7 @@ class _SeveralTitle extends StatelessWidget {
       title: Row(
         spacing: context.spacing.space1,
         children: [
-          Expanded(child: InspectionName("${records.length} selected")),
+          Expanded(child: InspectionName("${resources.length} selected")),
           problems,
         ],
       ),
@@ -285,7 +291,11 @@ class _ProblemCount extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final issues = ref.watch(resourceIssuesProvider(scope)).value;
+    final issues = ref.watch(
+      resourceIssuesProvider(
+        scope,
+      ).select((issues) => issues.value?.within(resources)),
+    );
     final wrong = {
       for (final resource in resources)
         ...?issues

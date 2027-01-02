@@ -149,6 +149,10 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     required HostContext hostContext,
     required Map<skir.ExpressionBindingId, PortableBindingSetter>
     projectedWriters,
+
+    /// Who remembers what is read through this scope, or null outside a
+    /// [PortablePart].
+    RememberedReads<PortablePresentationScope>? reads,
   }) = _PortablePresentationScope;
   const PortablePresentationScope._();
 
@@ -363,13 +367,21 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     );
   }
 
-  skir.TypeUse? expectedType(skir.BindingRef reference) {
-    return host?.expectedType(reference, context: invocation);
-  }
+  skir.TypeUse? expectedType(skir.BindingRef reference) => answer((
+    #expectedType,
+    bindings[reference.bindingId],
+    reference.path,
+  ), () => host?.expectedType(reference, context: invocation));
 
   /// The position at [reference] in the resource or document value that holds
   /// it, so a Var above an alias still counts.
-  PortablePosition? position(skir.BindingRef reference) {
+  PortablePosition? position(skir.BindingRef reference) => answer((
+    #position,
+    bindings[reference.bindingId],
+    reference,
+  ), () => _position(reference));
+
+  PortablePosition? _position(skir.BindingRef reference) {
     final checked = queries?.catalog ?? catalog ?? host?.document.catalog;
     if (checked == null) return null;
     if (location(reference) case final located?) {
@@ -667,10 +679,12 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   /// The appearance of a resource in this scope's authoring observation.
   skir.ResourceAppearance? _appearanceOf(skir.ResourceId resource) {
     final catalog = queries?.catalog ?? this.catalog;
-    final record = queries?.authored?.resource(resource);
-    return catalog == null || record == null
-        ? null
-        : catalog.appearanceOf(record);
+    final authored = queries?.authored;
+    if (catalog == null || authored == null) return null;
+    return answer((#appearance, resource), () {
+      final record = authored.resource(resource);
+      return record == null ? null : catalog.appearanceOf(record);
+    });
   }
 
   /// Rebinds [reference] as the configured value, keeping the declared type
@@ -701,16 +715,10 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   ) {
     final source = bindings[reference.bindingId];
     if (source == null) return null;
-    final resolved = reference.path.segments.isEmpty
-        ? PortablePathValue(source.value)
-        : source.value.readAt(reference.path);
-    final value = switch (resolved) {
-      PortablePathValue(:final value) => value,
-      // A field without a default that is left out is one to fill in.
-      _ when expectedType(reference) != null => skir.DataValue.unfilled,
-      _ => null,
-    };
-    if (value == null) return null;
+    // A field without a default that is left out is one to fill in.
+    if (!source.has(reference.path) && expectedType(reference) == null) {
+      return null;
+    }
     skir.ValueLocation? below(skir.ValueLocation? base) => base == null
         ? null
         : skir.ValueLocation(
@@ -748,8 +756,8 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         ...(id == configuredValueBindingId
             ? bindings.withSubjectAt(location, _appearanceOf)
             : bindings),
-        id: PortableExpressionBinding(
-          value: value,
+        id: source.below(
+          reference.path,
           location: location,
           savedAt: below(source.savedAt),
           schema:
@@ -770,10 +778,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         ...authoredAliases,
         id:
             authoredAliases.resolve(reference) ??
-            AuthoredBindingAddress.binding(
-              id,
-              PortableExpressionBinding(value: value, location: location),
-            ),
+            AuthoredBindingAddress.at(id, location),
       },
     );
   }
@@ -936,7 +941,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       routedResource: this.routedResource,
       host: host,
       hostContext: hostContext,
-    );
+    ).copyWith(reads: reads);
   }
 }
 

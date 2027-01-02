@@ -45,8 +45,10 @@ extension StoredEnd on skir.LinkProjection {
 extension StoredLinks on AuthoringDocument {
   /// The link stored at [location], or null when none is any more. What content
   /// names there is no link.
-  StoredLink? storedLink(skir.ValueLocation location) =>
-      _storedLink(location, _targetsOf(drawnLinks));
+  StoredLink? storedLink(skir.ValueLocation location) => answer(
+    (#storedLink, location),
+    (it) => it._storedLink(location, _targetsOf(it.drawnLinks)),
+  );
 
   /// Every link that leads to [target], by the name of where it starts.
   List<StoredLink> storedLinksTo(skir.ResourceId target) {
@@ -161,7 +163,7 @@ abstract class AuthoringLinkIdentifier extends SelectableIdentifier
 
   @override
   AsyncValue<Selectable> create(Ref ref) {
-    final source = ref.watch(workingAuthoringDocumentProvider(scope));
+    final source = ref.watchDocument(scope);
     if (source.mapUnready<Selectable>() case final pending?) return pending;
     final document = source.requireValue;
     final workspace = ref.watch(realmEditingProvider(scope));
@@ -202,10 +204,7 @@ extension StoredLinkLabel on AuthoringDocument {
       catalog.typeUseName(type, nameOf: nameOf);
 
   /// What a person reads for the resource [id].
-  String nameOf(skir.ResourceId id) => switch (resource(id)) {
-    final record? => catalog.appearanceOf(record).name,
-    null => id.value,
-  };
+  String nameOf(skir.ResourceId id) => appearanceOf(id)?.name ?? id.value;
 }
 
 /// One link of a resource, inspected and deleted as the whole record that
@@ -230,6 +229,18 @@ final class AuthoringSelectableLink
 
   @override
   List<SelectionCapability> get capabilities => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is AuthoringSelectableLink &&
+      other.id == id &&
+      other.link == link &&
+      other.name == name &&
+      identical(other.workspace, workspace) &&
+      identical(other.commands, commands);
+
+  @override
+  int get hashCode => Object.hash(id, link, name);
 
   @override
   InspectionContent buildInspection(InspectionBindingScope owners) =>

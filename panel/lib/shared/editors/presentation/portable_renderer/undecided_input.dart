@@ -12,7 +12,10 @@ extension _PortableUndecidedRendering on PortablePresentationNodeRenderer {
     final why = scope.undecidedAt(control.binding);
     if (why == null) return _misfitContinuation(prepared, control, owner);
     final words = switch (scope.host) {
-      final PortableUndecidedValuesHost host => host.wordsFor(why),
+      final PortableUndecidedValuesHost host => scope.answer(
+        (#wordsFor, why),
+        () => host.wordsFor(why),
+      ),
       _ => null,
     };
     final stored = scope.read(control.binding);
@@ -132,13 +135,19 @@ extension on PortablePresentationScope {
   String? wordsOf(skir.DataValue? stored) => switch (host) {
     final PortableUndecidedValuesHost host
         when stored != null && !stored.saysNothing =>
-      host.describeValue(stored),
+      answer((#describeValue, stored), () => host.describeValue(stored)),
     _ => null,
   };
 
   /// Why it is not known what goes at [reference], or null when its editor can
   /// be shown.
-  UndecidedType? undecidedAt(skir.BindingRef reference) {
+  UndecidedType? undecidedAt(skir.BindingRef reference) => answer((
+    #undecided,
+    bindings[reference.bindingId],
+    reference,
+  ), () => _undecidedAt(reference));
+
+  UndecidedType? _undecidedAt(skir.BindingRef reference) {
     final checked = catalog;
     if (checked?.content == null) return null;
     if (expectedType(reference) case final type?) {

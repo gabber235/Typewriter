@@ -218,6 +218,23 @@ class PortableResourcesInteractionScope extends InheritedWidget {
         control;
   }
 
+  /// The same interactions around [child].
+  PortableResourcesInteractionScope around(Widget child) =>
+      PortableResourcesInteractionScope(
+        itemBuilder: itemBuilder,
+        layoutBuilder: layoutBuilder,
+        groupBuilder: groupBuilder,
+        draggedMember: draggedMember,
+        canvasBuilder: canvasBuilder,
+        arrivals: arrivals,
+        graphCompanion: graphCompanion,
+        onGraphCentered: onGraphCentered,
+        edgeBuilder: edgeBuilder,
+        linkFieldBuilder: linkFieldBuilder,
+        selection: selection,
+        child: child,
+      );
+
   @override
   bool updateShouldNotify(PortableResourcesInteractionScope oldWidget) =>
       itemBuilder != oldWidget.itemBuilder ||

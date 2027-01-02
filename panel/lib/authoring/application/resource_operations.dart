@@ -96,16 +96,15 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   AuthoringScope scope,
   Iterable<skir.ResourceId> targets,
 ) {
-  final observed = ref.watch(workingAuthoringDocumentProvider(scope));
-  final document = observed.value;
+  final document = ref.watchDocument(scope).value;
   if (document == null) return [];
   final ids = targets.toSet().toList(growable: false);
   final canMutate = ResourceOperationSurface.maybeOf(ref.context)?.canMutate;
   final navigation = [
     if (ids.length == 1)
-      if (document.resource(ids.single) case final record?
+      if (document.configurationOf(ids.single) case final configuration?
           when (canMutate?.call() ?? false) &&
-              document.catalog.isWrittenInPlace(record.configuration))
+              document.catalog.isWrittenInPlace(configuration))
         WriteInPlaceOperation(
           AuthoringResourceIdentifier.inScope(scope, ids.single),
         )
@@ -114,12 +113,23 @@ List<SelectionOperation> resourceSelectionOperationsFor(
           AuthoringResourceIdentifier.inScope(scope, ids.single),
         ),
   ];
-  final invocation = captureResourceOperationInvocation(
-    document: document,
-    targets: ids,
-    invocationId: skir.InvocationId(value: "operation-resolution"),
+  final invocation = document.answer(
+    (#invocation, EqualUnmodifiableListView(ids)),
+    (it) => captureResourceOperationInvocation(
+      document: it,
+      targets: ids,
+      invocationId: skir.InvocationId(value: "operation-resolution"),
+    ),
   );
-  final resolved = ref.watch(resourceOperationsProvider(scope, invocation));
+  // Asking again after an edit mostly gives the same answer.
+  final (:operations, :failed) = ref.watch(
+    resourceOperationsProvider(scope, invocation).select(
+      (resolved) => (
+        operations: resolved.hasError ? null : resolved.value,
+        failed: resolved.hasError,
+      ),
+    ),
+  );
   final surround = SurroundOperation.of(
     document,
     scope,
@@ -128,10 +138,10 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   );
   // The operations stay while they are read again. A row that went away would
   // end the hold of whoever is holding it.
-  if (resolved.isLoading && !resolved.hasValue) {
+  if (operations == null && !failed) {
     return [...navigation, ?surround, const _PendingResourceOperations()];
   }
-  if (resolved.hasError) {
+  if (operations == null) {
     return [
       ...navigation,
       ?surround,
@@ -141,7 +151,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   return [
     ...navigation,
     ?surround,
-    for (final operation in resolved.requireValue.operations)
+    for (final operation in operations.operations)
       if (operation.availability != skir.OperationAvailability.hidden)
         ResourceSelectionOperation.create(
           scope: scope,
@@ -168,8 +178,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
 /// What a person is about to change, in as few words as fit beside a key.
 String? _nameOf(AuthoringDocument document, List<skir.ResourceId> targets) {
   if (targets.length != 1) return "${targets.length} items";
-  final record = document.resource(targets.single);
-  return record == null ? null : document.catalog.appearanceOf(record).name;
+  return document.appearanceOf(targets.single)?.name;
 }
 
 /// Whether [capability] runs without anything to fill in.

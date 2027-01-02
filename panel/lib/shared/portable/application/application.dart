@@ -52,6 +52,7 @@ export "portable_value_tree.dart";
 export "portable_values.dart";
 export "presentation_binding_ids.dart";
 export "presentation_node_structure.dart";
+export "remembered_reads.dart";
 export "resource_action_dispatcher.dart";
 export "resource_appearance.dart";
 export "trusted_local_editor_catalog.dart";

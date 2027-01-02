@@ -162,16 +162,15 @@ class PlaceLook {
     RealmPlace place, {
     String name = "",
   }) {
-    final record = document.resource(place.about);
-    if (record == null) return PlaceLook(name: name, gone: true);
-    final look = document.catalog.appearanceOf(record);
+    final look = document.appearanceOf(place.about);
+    if (look == null) return PlaceLook(name: name, gone: true);
     final trail = document.surfaceTrail(place.about);
     final owner = trail.length < 2
         ? null
-        : document.resource(trail[trail.length - 2]);
+        : document.appearanceOf(trail[trail.length - 2]);
     return PlaceLook(
       name: look.name,
-      inside: owner == null ? null : document.catalog.appearanceOf(owner).name,
+      inside: owner?.name,
       icon: look.icon,
       color: look.accentColor,
     );

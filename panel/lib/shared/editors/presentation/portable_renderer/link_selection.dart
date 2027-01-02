@@ -119,14 +119,8 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
   required PortableLinkHost host,
   required Map<skir.ResourceId, _AuthoredCollectionRow>? rows,
 }) {
-  final projectionHost = switch (scope.host) {
-    final PortableCollectionProjectionHost value => value,
-    _ => null,
-  };
-  PortableResourceProjection? projected(skir.ResourceId resource) =>
-      projectionHost?.projectResource(resource, context: scope.invocation);
   String nameOf(skir.ResourceId resource) =>
-      projected(resource)?.appearance.name ?? resource.value;
+      scope.shownAppearanceOf(resource)?.name ?? resource.value;
 
   final offered = [
     for (final plan in plans.plans)
@@ -151,9 +145,12 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
   for (final (:plan, :target, :name) in offered) {
     final inlet = target.inlet;
     final place = byName[name]! > 1
-        ? host.placeOf(target.resource)
+        ? scope.answer(
+            (#placeOf, target.resource),
+            () => host.placeOf(target.resource),
+          )
         : const <String>[];
-    final configuration = projected(target.resource)?.configuration;
+    final configuration = scope.shownTypeOf(target.resource);
     final base = _AuthoredLinkChoice(
       id: [
         plan.relation.id.value,

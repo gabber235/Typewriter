@@ -232,16 +232,22 @@ final class ResourceOutline {
       return folder;
     }();
 
-    final list = switch (document
-        .resource(shape.owner.resource)
-        ?.readAt(shape.owner.path)) {
-      PortablePathValue(:final value) => value.authoredItems,
-      _ => null,
-    };
+    final list = document.answer(
+      (#outlined, shape.owner),
+      (it) => switch (it
+          .resource(shape.owner.resource)
+          ?.readAt(shape.owner.path)) {
+        PortablePathValue(:final value) => value.authoredItems,
+        _ => null,
+      },
+    );
     for (final item in list ?? const <skir.ListItem>[]) {
       final id = item.value.authoredLink?.target.resource;
-      final record = id == null ? null : document.resource(id);
-      if (id == null || record == null || byId.containsKey(id)) continue;
+      if (id == null ||
+          !document.entries.containsKey(id) ||
+          byId.containsKey(id)) {
+        continue;
+      }
       final path = joinOutlinePath(
         (document.textAt(id, shape.folder) ?? "").split("."),
       );
@@ -250,7 +256,7 @@ final class ResourceOutline {
         folder,
         id,
         item.id,
-        () => _lookOf(document.catalog, record),
+        () => document._lookOf(id),
       );
       byId[id] = member;
       folder.items.add(member);
@@ -470,15 +476,17 @@ String joinOutlinePath(Iterable<String> parts) => parts
 final _looks =
     Expando<({CheckedEditorCatalog catalog, skir.ResourceAppearance look})>();
 
-skir.ResourceAppearance _lookOf(
-  CheckedEditorCatalog catalog,
-  skir.AuthoringRecord record,
-) {
-  final known = _looks[record];
-  if (known != null && identical(known.catalog, catalog)) return known.look;
-  final look = catalog.appearanceOf(record);
-  _looks[record] = (catalog: catalog, look: look);
-  return look;
+extension on AuthoringDocument {
+  skir.ResourceAppearance _lookOf(skir.ResourceId id) =>
+      answer((#outlineLook, id), (it) => it._keptLookOf(it.resource(id)!));
+
+  skir.ResourceAppearance _keptLookOf(skir.AuthoringRecord record) {
+    final known = _looks[record];
+    if (known != null && identical(known.catalog, catalog)) return known.look;
+    final look = catalog.appearanceOf(record);
+    _looks[record] = (catalog: catalog, look: look);
+    return look;
+  }
 }
 
 extension ResourceNamePath on AuthoringDocument {

@@ -47,7 +47,7 @@ class PlaceBoard extends HookConsumerWidget {
     }, [drag, route]);
     final kept = ref.watch(keptPlacesProvider(scope));
     final now = ref.watch(placeNowProvider(scope));
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     if (document == null) return const SizedBox.shrink();
     final actions = PlaceActions(context, ref, scope);
     void close() => Navigator.of(context).pop();

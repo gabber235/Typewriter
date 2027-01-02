@@ -20,9 +20,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     }
     final projection = _shownBy(
       element,
-      host.projectResources(
-        element.control.binding,
-        context: childScope.invocation,
+      childScope.answer(
+        (#projectResources, childScope.location(element.control.binding)),
+        () => host.projectResources(
+          element.control.binding,
+          context: childScope.invocation,
+        ),
       ),
       childScope,
     );
@@ -228,18 +231,17 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                   view,
                   mark: problemColor(problemsOf(member)),
                 ),
-                builder: (context) {
-                  final presentation = _resourceItem(
-                    context,
-                    member,
-                    view,
-                    problems: problemsOf(member),
-                  );
-                  final child = cardPadding == null
-                      ? presentation
-                      : Padding(padding: cardPadding, child: presentation);
-                  return _wrapResourceItem(context, view, member, child);
-                },
+                builder: (_) => _memberPart(
+                  view,
+                  member,
+                  problems: problemsOf(member),
+                  around: switch (cardPadding) {
+                    final padding? => (child) =>
+                        Padding(padding: padding, child: child),
+                    null => null,
+                  },
+                  aroundIs: cardPadding,
+                ),
               ),
           ],
           edges: [
@@ -480,12 +482,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     PortableResourcesView view, {
     required bool stands,
   }) {
-    final item = _resourceItem(context, member, view);
     final wrapped = KeyedSubtree(
       key: ValueKey(member.resource),
       child: stands
-          ? _wrapResourceItem(context, view, member, item)
-          : IgnorePointer(child: item),
+          ? _memberPart(view, member)
+          : IgnorePointer(child: _resourceItem(context, member, view)),
     );
     // Track headers can be narrower than what a type draws itself, which keeps
     // a usable width and is clipped instead of overflowing. A card fits always.
@@ -548,11 +549,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                 : (data) => _draggedOf(view, dragged(data)),
             builder: (context, index) {
               final member = view.members[index];
-              return _wrapResourceItem(
-                context,
+              return _memberPart(
                 view,
                 member,
-                _Magnified(child: _resourceItem(context, member, view)),
+                around: (child) => _Magnified(child: child),
               );
             },
           ),
@@ -614,6 +614,25 @@ Widget _inOrder(
           child: child,
         );
 }
+
+/// Draws [member] with the interaction of the application, as a part of its own,
+/// so the others stay as they are when only it changes. [around] stands between
+/// the two, and is the same for the same [aroundIs].
+Widget _memberPart(
+  PortableResourcesView view,
+  PortableResourceMember member, {
+  List<PortablePresentationDiagnostic>? problems,
+  Widget Function(Widget child)? around,
+  Object? aroundIs,
+}) => PortablePart(
+  scope: view.scope,
+  shows: [member, problems, view.layout, aroundIs],
+  builder: (context, scope) {
+    final own = view.copyWith(scope: scope);
+    final item = _resourceItem(context, member, own, problems: problems);
+    return _wrapResourceItem(context, own, member, around?.call(item) ?? item);
+  },
+);
 
 /// Renders [member] through its item presentation, or the host chrome for its
 /// layout when its type declares none.
@@ -1159,12 +1178,7 @@ class _ResourceList extends StatelessWidget {
       for (final member in view.members)
         (
           key: ValueKey(member.resource) as Key,
-          child: _wrapResourceItem(
-            context,
-            view,
-            member,
-            _resourceItem(context, member, view),
-          ),
+          child: _memberPart(view, member),
         ),
     ];
     return _inOrder(
@@ -1345,12 +1359,7 @@ class _ResourceTree extends HookWidget {
                         : depth + 1) *
                     _treeIndent,
               ),
-              child: _wrapResourceItem(
-                context,
-                view,
-                member,
-                _resourceItem(context, member, view),
-              ),
+              child: _memberPart(view, member),
             ),
           ),
         );

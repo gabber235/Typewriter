@@ -34,7 +34,7 @@ class PlaceTray extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final kept = ref.watch(keptPlacesProvider(scope));
     final now = ref.watch(placeNowProvider(scope));
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     if (document == null) return SizedBox(height: PlaceChip.heightOf(context));
     final here = currentOf(kept, now);
     return GlidingSelection(

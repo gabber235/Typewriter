@@ -118,6 +118,15 @@ EditingState<AuthoringDocument> realmEditingState(
   return workspace.state;
 }
 
+/// The resources with edits that are not saved yet.
+@riverpod
+Set<skir.ResourceId> resourcesWithWork(Ref ref, AuthoringScope scope) =>
+    EqualUnmodifiableSetView({
+      for (final group
+          in ref.watch(realmEditingStateProvider(scope)).groups.values)
+        ...group.resources.whereType<skir.ResourceId>(),
+    });
+
 @riverpod
 AsyncValue<AuthoringDocument> workingAuthoringDocument(
   Ref ref,
@@ -129,6 +138,43 @@ AsyncValue<AuthoringDocument> workingAuthoringDocument(
     return AsyncError(error, StackTrace.current);
   }
   return const AsyncLoading();
+}
+
+/// Hands out the working document so that it only counts as changed when
+/// something that was read of it did.
+ProviderListenable<AsyncValue<AuthoringDocument>> _followedDocument(
+  AuthoringScope scope,
+) {
+  RememberedReads<AuthoringDocument>? reads;
+  var told = const AsyncValue<AuthoringDocument>.loading();
+  return workingAuthoringDocumentProvider(scope).select((source) {
+    final document = source.value;
+    if (document == null) {
+      reads = null;
+      return told = source;
+    }
+    if (reads?.follow(document) ?? false) return told;
+    final now = reads = RememberedReads(document);
+    return told = AsyncData(document.rememberedBy(now, () => now.now));
+  });
+}
+
+extension DocumentFollowing on Ref {
+  /// The working document of [scope] for a provider that computes again only
+  /// after an edit that changes what it read.
+  AsyncValue<AuthoringDocument> watchDocument(AuthoringScope scope) =>
+      watch(_followedDocument(scope));
+}
+
+extension DocumentWatching on WidgetRef {
+  /// The working document of [scope] for a widget that builds again only after
+  /// an edit that changes what it read.
+  ///
+  /// Read of it whatever is shown. What is read later, as when a button is
+  /// pressed, counts as read too, and is answered by the document of that
+  /// moment.
+  AsyncValue<AuthoringDocument> watchDocument(AuthoringScope scope) =>
+      watch(_followedDocument(scope));
 }
 
 @riverpod

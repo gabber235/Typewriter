@@ -267,7 +267,7 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
     if (hovered != null && _eligible(hovered)) {
       offers = _offers(
         ref.watch(dropCandidatesProvider(hovered.value)),
-        ref.watch(workingAuthoringDocumentProvider(widget.scope)).value,
+        ref.watchDocument(widget.scope).value,
         hovered,
         hovered.pointer ?? Offset.zero,
       );

@@ -76,9 +76,11 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
       ref.watch(realmEditingProvider(link.scope)).canChange;
 
   bool _isChainLink(WidgetRef ref, AuthoringLinkIdentifier link) {
-    final document = ref
-        .watch(workingAuthoringDocumentProvider(link.scope))
-        .value;
-    return document?.chainRecordOf(link.location) != null;
+    final document = ref.watchDocument(link.scope).value;
+    return document?.answer(
+          (#isChainLink, link.location),
+          (it) => it.chainRecordOf(link.location) != null,
+        ) ??
+        false;
   }
 }

@@ -27,17 +27,39 @@ class _OutlineMark {
   }
 }
 
-/// The problems and unsaved changes of a Realm by resource, so that a line
-/// adds up its members without searching all findings for each.
+/// The problems and unsaved changes of the members of a tree by resource, so
+/// that a line adds up its members without searching all findings for each.
+/// What happens to other resources of the Realm leaves the tree alone.
 class _OutlineMarks {
-  const _OutlineMarks(this._problems, this._editing);
+  const _OutlineMarks(this._problems, this._unsaved);
 
-  factory _OutlineMarks.of(WidgetRef ref, AuthoringScope scope) {
+  factory _OutlineMarks.of(
+    WidgetRef ref,
+    AuthoringScope scope,
+    ResourceOutline outline,
+  ) => _OutlineMarks(
+    ref.watch(
+      resourceIssuesProvider(scope).select(
+        (issues) => _problemsOf(outline, issues.value?.findings ?? const []),
+      ),
+    ),
+    ref.watch(
+      resourcesWithWorkProvider(scope).select(
+        (unsaved) =>
+            EqualUnmodifiableSetView(unsaved.where(outline.byId.containsKey).toSet()),
+      ),
+    ),
+  );
+
+  static Map<skir.ResourceId, ({int count, bool severe})> _problemsOf(
+    ResourceOutline outline,
+    Iterable<ResourceIssue> issues,
+  ) {
     final problems = <skir.ResourceId, ({int count, bool severe})>{};
-    final issues = ref.watch(resourceIssuesProvider(scope)).value;
-    for (final issue in issues?.findings ?? const <ResourceIssue>[]) {
+    for (final issue in issues) {
       final severe = issue.diagnostic.severity == skir.DiagnosticSeverity.error;
       for (final id in {for (final at in issue.locations) at.resource}) {
+        if (!outline.byId.containsKey(id)) continue;
         final known = problems[id];
         problems[id] = (
           count: (known?.count ?? 0) + 1,
@@ -45,11 +67,11 @@ class _OutlineMarks {
         );
       }
     }
-    return _OutlineMarks(problems, ref.watch(realmEditingProvider(scope)));
+    return EqualUnmodifiableMapView(problems);
   }
 
   final Map<skir.ResourceId, ({int count, bool severe})> _problems;
-  final RealmEditing _editing;
+  final Set<skir.ResourceId> _unsaved;
 
   _OutlineMark of(Iterable<OutlineMember> members) {
     var problems = 0;
@@ -60,7 +82,7 @@ class _OutlineMarks {
         problems += known.count;
         severe = severe || known.severe;
       }
-      unsaved = unsaved || _editing.hasWorkFor(member.id);
+      unsaved = unsaved || _unsaved.contains(member.id);
     }
     return _OutlineMark(problems: problems, severe: severe, unsaved: unsaved);
   }

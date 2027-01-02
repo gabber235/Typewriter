@@ -309,6 +309,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     );
   }
 
+  /// The document that [scope] reads, so that its part hears of changes.
+  AuthoringDocument _readThrough(PortablePresentationScope scope) =>
+      switch (scope.queries?.authored) {
+        final AuthoringDocument document => document,
+        _ => edit?.document ?? document,
+      };
+
   Widget _renderSelected(
     AuthoredPresentationHost host,
     PortablePresentationCapabilities capabilities, {
@@ -351,13 +358,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             slotBuilders: {
               linkInputsSlot: (scope) => LinkInputsEditor(
                 scope: scope,
-                document: edit?.document ?? this.document,
+                document: _readThrough(scope),
                 edit: edit,
                 prepareValue: commands?.prepareValue,
               ),
               overrideTargetSlot: (scope) => OverrideTargetEditor(
                 scope: scope,
-                document: edit?.document ?? this.document,
+                document: _readThrough(scope),
                 edit: edit,
                 prepareValue: commands?.prepareValue,
               ),

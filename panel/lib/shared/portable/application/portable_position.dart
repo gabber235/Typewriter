@@ -19,6 +19,7 @@ skir.DataValue formulaOf(skir.DataValue source) => skir.DataValue.createNamed(
 /// computed `Var` of its schema type, and [declared] says so. Every walk over
 /// a value goes [below] from its root, so one rule decides where a formula
 /// may stand. The Kotlin counterpart is `Position.kt` in typewriter-contracts.
+@immutable
 final class PortablePosition {
   const PortablePosition.root(this.schema, this.value)
     : _enclosing = null,
@@ -33,6 +34,20 @@ final class PortablePosition {
 
   final skir.TypeUse schema;
   final skir.DataValue? value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PortablePosition &&
+      other.schema == schema &&
+      other.value == value &&
+      other._part == _part &&
+      const ListEquality<skir.FunctionParameterUse>().equals(
+        other._enclosing,
+        _enclosing,
+      );
+
+  @override
+  int get hashCode => Object.hash(schema, _part);
 
   /// The context formulas here read; null when no Var holds this position.
   final List<skir.FunctionParameterUse>? _enclosing;

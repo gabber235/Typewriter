@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "realm_edit_model.freezed.dart";
 part "authoring_document.dart";
+part "document_reads.dart";
 part "authoring_edit.dart";
 part "authoring_facts.dart";
 part "authoring_conflict_review.dart";

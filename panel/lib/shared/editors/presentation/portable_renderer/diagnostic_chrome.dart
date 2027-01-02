@@ -32,7 +32,7 @@ class PortableDiagnosticFrame extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tree = PortableDiagnosticScope.of(context).tree;
+    final tree = PortableDiagnosticScope.treeOf(context);
     final identity = PortableControlValidationIdentity(
       owner: tree,
       target: target,
@@ -253,13 +253,13 @@ class PortablePresentationChrome extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final tooltip = useMemoized(GlobalKey<RawTooltipState>.new);
-    final placement = PortableDiagnosticScope.of(context).placement;
+    final rest = PortableDiagnosticScope.restOf(context);
     final expanded =
         role == skir.PresentationRole.workspace ||
         role == skir.PresentationRole.inspector;
     final diagnostics = expanded
-        ? placement.general
-        : {...placement.general, ...placement.unplaced}.toList();
+        ? rest.general
+        : {...rest.general, ...rest.unplaced}.toList();
     final severity = PortableDiagnosticSummary(direct: diagnostics)
         .highestSeverity;
     final label = switch (severity?.kind) {

@@ -178,8 +178,10 @@ abstract class PortableInvocationContext with _$PortableInvocationContext {
     skir.CatalogGeneration generation,
   ) {
     if (catalogGeneration != generation) return null;
-    final value = bindings[reference.bindingId]?.value;
-    return value?.editorValueAt(reference.path);
+    return bindings[reference.bindingId]?.readAt(
+      reference.path,
+      _editorValue,
+    );
   }
 
   skir.ValueLocation? location(
@@ -197,6 +199,11 @@ abstract class PortableInvocationContext with _$PortableInvocationContext {
             ),
           );
   }
+
+  static skir.DataValue? _editorValue(
+    skir.DataValue value,
+    skir.ValuePath path,
+  ) => value.editorValueAt(path);
 
   bool isCurrent(
     skir.BindingRef reference,
@@ -289,6 +296,15 @@ abstract class PortablePresentationCapabilities
     Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)?
     prepareValue,
   }) = _PortablePresentationCapabilities;
+  const PortablePresentationCapabilities._();
+
+  /// Which of these there are, for who shows whether something can be done.
+  Object get offers => (
+    (invokeCommand != null, compute != null, watchSearch != null),
+    (reload != null, openResource != null, resourceAction != null),
+    (emitEvent != null, fillField != null, watchEvent),
+    (live != null, prepareValue != null),
+  );
 }
 
 @freezed

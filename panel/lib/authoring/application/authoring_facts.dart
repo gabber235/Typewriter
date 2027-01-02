@@ -131,10 +131,12 @@ abstract class AuthoringFacts with _$AuthoringFacts {
 
 /// The facts of each document, which copy all it holds. An edit compares the same
 /// few documents many times.
-final _facts = Expando<AuthoringFacts>();
+final _captured = Expando<AuthoringFacts>();
 
 extension AuthoringDocumentFacts on AuthoringDocument {
-  AuthoringFacts get facts => _facts[this] ??= AuthoringFacts.capture(
+  AuthoringFacts get facts => answer(#facts, (document) => document._facts);
+
+  AuthoringFacts get _facts => _captured[this] ??= AuthoringFacts.capture(
     catalog: catalog,
     resources: resources,
     links: links,

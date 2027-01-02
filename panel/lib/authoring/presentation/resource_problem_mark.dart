@@ -16,8 +16,10 @@ class ResourceProblemMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
-    final findings = ref.watch(resourceIssuesProvider(scope)).value?.findings;
+    final document = ref.watchDocument(scope).value;
+    final findings = ref.watch(
+      resourceIssuesProvider(scope).select((issues) => issues.value?.findings),
+    );
     if (document == null || findings == null) return const SizedBox.shrink();
     final inside = {resource, ...document.ownedBy(resource)};
     final count = findings

@@ -368,7 +368,7 @@ final class PortableSearchInput extends HookWidget {
         },
       ),
     );
-    if (PortableDiagnosticScope.maybeOf(context) != null) return content;
+    if (PortableDiagnosticScope.isAround(context)) return content;
     final document = host.document;
     return _PortableDiagnosticBoundary(
       key: ValueKey(document.catalog.snapshot.generation),
@@ -886,12 +886,7 @@ skir.ResourceAppearance? _resourceAppearance(
   PortablePresentationScope scope,
 ) {
   final resource = value.authoredLink?.target.resource;
-  final host = switch (scope.host) {
-    final PortableCollectionProjectionHost projection => projection,
-    _ => null,
-  };
-  if (resource == null || host == null) return null;
-  return host.projectResource(resource, context: scope.invocation)?.appearance;
+  return resource == null ? null : scope.shownAppearanceOf(resource);
 }
 
 /// Keeps keyboard navigation visible while the query retains focus.

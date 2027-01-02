@@ -43,20 +43,21 @@ abstract class AuthoringResourceIdentifier extends SelectableIdentifier
 
   @override
   AsyncValue<Selectable> create(Ref ref) {
-    final source = ref.watch(workingAuthoringDocumentProvider(scope));
+    final source = ref.watchDocument(scope);
     if (source.mapUnready<Selectable>() case final pending?) return pending;
     final document = source.requireValue;
     final workspace = ref.watch(realmEditingProvider(scope));
     final commands = ref.watch(authoredResourceCommandsProvider(scope));
-    final resource = document.entry(resourceId);
-    if (resource == null) {
+    final configuration = document.configurationOf(resourceId);
+    final appearance = document.appearanceOf(resourceId);
+    if (configuration == null || appearance == null) {
       return AsyncError(SelectableNotFoundException(this), StackTrace.current);
     }
     return AsyncData(
       AuthoringSelectableResource(
         id: this,
-        resource: resource,
-        appearance: document.catalog.appearanceOf(resource.content),
+        configuration: configuration,
+        appearance: appearance,
         workspace: workspace,
         commands: commands,
       ),
@@ -68,7 +69,7 @@ final class AuthoringSelectableResource
     extends InspectableSelectable<AuthoringResourceIdentifier> {
   const AuthoringSelectableResource({
     required this.id,
-    required this.resource,
+    required this.configuration,
     required this.appearance,
     required this.workspace,
     required this.commands,
@@ -76,7 +77,7 @@ final class AuthoringSelectableResource
 
   @override
   final AuthoringResourceIdentifier id;
-  final skir.AuthoringResource resource;
+  final skir.TypeSelection configuration;
 
   /// How the resource names and marks itself, from its declared display.
   final skir.ResourceAppearance appearance;
@@ -91,7 +92,7 @@ final class AuthoringSelectableResource
 
   @override
   bool get hasInspection => workspace.document.catalog.selectPresentation(
-    resource.content.configuration,
+    configuration,
     skir.PresentationRole.inspector,
   ) is! MissingEditorPresentation;
 
@@ -154,9 +155,23 @@ final class AuthoringSelectableResource
     );
   }
 
+  /// One with the same looks is the same selection, so an edit of anything
+  /// else leaves alone who shows what is selected.
+  @override
+  bool operator ==(Object other) =>
+      other is AuthoringSelectableResource &&
+      other.id == id &&
+      other.configuration == configuration &&
+      other.appearance == appearance &&
+      identical(other.workspace, workspace) &&
+      identical(other.commands, commands);
+
+  @override
+  int get hashCode => Object.hash(id, configuration, appearance);
+
   /// The name, which the header shows and changes.
   skir.ValueLocation? get _titledField => switch (workspace.document.catalog
-      .nameFieldOf(resource.content.configuration)) {
+      .nameFieldOf(configuration)) {
     final field? => skir.ValueLocation(resource: id.resourceId, path: field),
     null => null,
   };
