@@ -40,38 +40,69 @@ class ActionRow extends ConsumerWidget {
         .where((action) => action.command.reach == CommandReach.everywhere)
         .length;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.space4,
-        context.spacing.space1,
-        context.spacing.space4,
-        context.spacing.space2,
-      ),
-      child: _ActionRowLayout(
-        leading: everywhere,
-        kept: {
-          for (final (index, action) in actions.indexed)
-            if (isHeld(action) ||
-                action.command == GeneralCommands.showShortcuts)
-              index,
-        },
-        children: [
-          for (final (index, action) in actions.indexed)
-            if (index < everywhere)
-              _ActionShortcutButton(
-                key: ValueKey(action.command),
-                action: action,
-                quiet: true,
-              )
-            else
-              _Arrival(
-                key: ValueKey(action.command),
-                child: _ActionShortcutButton(
+    return _StepsBack(
+      needed: held != null,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          context.spacing.space4,
+          context.spacing.space1,
+          context.spacing.space4,
+          context.spacing.space2,
+        ),
+        child: _ActionRowLayout(
+          leading: everywhere,
+          kept: {
+            for (final (index, action) in actions.indexed)
+              if (isHeld(action) ||
+                  action.command == GeneralCommands.showShortcuts)
+                index,
+          },
+          children: [
+            for (final (index, action) in actions.indexed)
+              if (index < everywhere)
+                _ActionShortcutButton(
+                  key: ValueKey(action.command),
                   action: action,
-                  held: isHeld(action) ? held : null,
+                  quiet: true,
+                )
+              else
+                _Arrival(
+                  key: ValueKey(action.command),
+                  child: _ActionShortcutButton(
+                    action: action,
+                    held: isHeld(action) ? held : null,
+                  ),
                 ),
-              ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the row in the background of the work, until the pointer comes to it
+/// or it is [needed] to show how far a held action is.
+class _StepsBack extends HookWidget {
+  const _StepsBack({required this.needed, required this.child});
+
+  static const _back = 0.6;
+
+  final bool needed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final near = useState(false);
+    final full = near.value || needed || MediaQuery.highContrastOf(context);
+    return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
+      onEnter: (_) => near.value = true,
+      onExit: (_) => near.value = false,
+      child: AnimatedOpacity(
+        opacity: full ? 1 : _back,
+        duration: context.motion(full ? 140.ms : 320.ms),
+        curve: Curves.easeOutCubic,
+        child: child,
       ),
     );
   }

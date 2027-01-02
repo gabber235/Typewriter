@@ -121,6 +121,22 @@ void main() {
 
       expect(find.text("Move"), findsNothing);
     });
+
+    testWidgets("steps back until the pointer comes to it", (tester) async {
+      await show(tester);
+      expect(_strength(tester), lessThan(1));
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byType(ActionRow)));
+      await tester.pumpAndSettle();
+      expect(_strength(tester), 1);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(_strength(tester), lessThan(1));
+    });
   });
 
   group("keys that must be held", () {
@@ -162,6 +178,7 @@ void main() {
       expect(runs, isEmpty);
       expect(find.text("Hold to delete HELLO"), findsOneWidget);
       expect(find.text("You can undo this."), findsOneWidget);
+      expect(_strength(tester), 1);
       await wait(tester, 800);
       expect(runs, ["delete"]);
 
@@ -301,3 +318,15 @@ void main() {
     });
   });
 }
+
+/// How strongly the whole row shows, once it came to rest.
+double _strength(WidgetTester tester) => tester
+    .widget<AnimatedOpacity>(
+      find
+          .descendant(
+            of: find.byType(ActionRow),
+            matching: find.byType(AnimatedOpacity),
+          )
+          .first,
+    )
+    .opacity;
