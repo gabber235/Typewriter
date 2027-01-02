@@ -21,7 +21,6 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     this.onStatus,
     this.enabled = true,
     this.readOnly = false,
-    this.fillAvailableSpace = false,
     this.surroundings = const {},
     super.key,
   });
@@ -52,7 +51,6 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   final ValueChanged<String>? onStatus;
   final bool enabled;
   final bool readOnly;
-  final bool fillAvailableSpace;
 
   /// What belongs to the resource without being one of its fields, by the slot
   /// it stands in. What the layout has no slot for stands below all of it.
@@ -335,7 +333,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         "${presentation.namespace} does not work. Update that extension.",
       ),
     };
-    if (scope == null) return presentation;
+    final everything = surroundings.isEmpty || selected == null
+        ? presentation
+        : _amongSurroundings(presentation, host);
+    if (scope == null) return everything;
     return PortableLocationRevealScope(
       presentation: role,
       controller: ref.watch(realmLocationRevealProvider(scope)),
@@ -345,7 +346,26 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
           resource: resource,
           path: skir.ValuePath(segments: const []),
         ),
-        child: presentation,
+        child: everything,
+      ),
+    );
+  }
+
+  /// [presentation], with what its layout leaves no place for below it. That is
+  /// all of it when there is no layout.
+  Widget _amongSurroundings(
+    Widget presentation,
+    AuthoredPresentationHost? host,
+  ) {
+    final placed = {...?host?.material.layout.placedSlots};
+    return Builder(
+      builder: (context) => StepColumn(
+        gap: context.spacing.space4,
+        children: [
+          _Surroundings(shown: surroundings, child: presentation),
+          for (final MapEntry(key: slot, value: child) in surroundings.entries)
+            if (!placed.contains(slot)) child,
+        ],
       ),
     );
   }
@@ -369,7 +389,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       key: ValueKey(resource),
       host: host,
       hostContext: hostContext,
-      fillAvailableSpace: fillAvailableSpace,
+      // A card is as large as the place it has.
+      fillAvailableSpace: role == skir.PresentationRole.item,
       onStatus: onStatus,
       scopeBuilder:
           ({
@@ -401,7 +422,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             host: host,
           ),
     );
-    final editor = authoringScope == null
+    return authoringScope == null
         ? renderer
         : AuthoredResourcesInteractions(
             authoringScope: authoringScope,
@@ -409,18 +430,6 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             prepareValue: commands?.prepareValue,
             child: renderer,
           );
-    if (surroundings.isEmpty) return editor;
-    final placed = {...host.material.layout.placedSlots};
-    return Builder(
-      builder: (context) => StepColumn(
-        gap: context.spacing.space4,
-        children: [
-          _Surroundings(shown: surroundings, child: editor),
-          for (final MapEntry(key: slot, value: child) in surroundings.entries)
-            if (!placed.contains(slot)) child,
-        ],
-      ),
-    );
   }
 }
 

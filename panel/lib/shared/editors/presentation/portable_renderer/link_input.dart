@@ -58,8 +58,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
       childScope,
       location,
       collectionWithFocus(
-        sourceScope: childScope,
-        mutationScope: childScope,
+        scope: childScope,
         reference: control.control.binding,
         removalKind: _CollectionRemovalKind.none,
         renderedOrder: [for (final item in items) item.id],

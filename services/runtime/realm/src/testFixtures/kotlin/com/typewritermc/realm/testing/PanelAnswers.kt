@@ -26,6 +26,8 @@ import skirout.editor.v1.formula.DisplayFormulaResponse
 import skirout.editor.v1.formula.ExplainFormulaRequest
 import skirout.editor.v1.formula.ExplainFormulaResponse
 import skirout.editor.v1.formula.FormulaCompletionKind
+import skirout.editor.v1.resource_operations.InspectResourceRequest
+import skirout.editor.v1.resource_operations.InspectResourceResult
 import skirout.editor.v1.resource_operations.OperationInvocation
 import skirout.editor.v1.resource_operations.OperationOrigin
 import skirout.editor.v1.resource_operations.OperationResourceUpsert
@@ -59,12 +61,13 @@ class PanelAnswers(
     val operations: List<PanelAnswer<ResolveResourceOperationsRequest, ResolveResourceOperationsResult>>,
     val drops: List<PanelAnswer<ResolveDropCandidatesRequest, ResolveDropCandidatesResult>>,
     val contentTypes: List<PanelAnswer<ResolveContentTypesRequest, ResolveContentTypesResponse>>,
+    val inspections: List<PanelAnswer<InspectResourceRequest, InspectResourceResult>>,
 )
 
 /**
  * Asks this Realm what a panel asks of each saved resource: what every formula in it reads as and means, what can be
  * written where a formula starts and after the dot of each value offered there, which operations it takes, where it can
- * be dropped, and what the types mean that its content decides. A field that holds a plain value is also asked as the formula a creator can turn it into.
+ * be dropped, what the types mean that its content decides, and what the realm shares with it. A field that holds a plain value is also asked as the formula a creator can turn it into.
  */
 fun RealmFixture.panelAnswers(): PanelAnswers = PanelInterview(this).answers()
 
@@ -93,6 +96,7 @@ private class PanelInterview(
                     operations = joined(asked.map { it.resolved }),
                     drops = joined(asked.map { it.drops }),
                     contentTypes = joined(asked.map { it.types }),
+                    inspections = joined(asked.map { it.inspections }),
                 )
             }
 
@@ -104,6 +108,7 @@ private class PanelInterview(
         val resolved = Answers<ResolveResourceOperationsRequest, ResolveResourceOperationsResult>()
         val drops = Answers<ResolveDropCandidatesRequest, ResolveDropCandidatesResult>()
         val types = Answers<ResolveContentTypesRequest, ResolveContentTypesResponse>()
+        val inspections = Answers<InspectResourceRequest, InspectResourceResult>()
 
         fun ask(
             id: ResourceId,
@@ -124,6 +129,11 @@ private class PanelInterview(
                 contentTypes
                     .resolve(ResolveContentTypesRequest(generation = generation, context = context(), resources = listOf(id)))
                     .also { check(it is ResolveContentTypesResponse.ResolvedWrapper) { "No types for $id: $it" } }
+            inspections[InspectResourceRequest.partial(subject = id)] =
+                operations
+                    .inspect(
+                        InspectResourceRequest(subject = id, catalog = generation, context = context(), revision = 0, expand = null),
+                    ).also { check(it is InspectResourceResult.ResolvedWrapper) { "Nothing is shared with $id: $it" } }
             record.sites(id).forEach(::read)
             val computed = record.copy(fields = record.fields.map { it.copy(value = it.value.computed()) })
             val places = computed.sites(id)

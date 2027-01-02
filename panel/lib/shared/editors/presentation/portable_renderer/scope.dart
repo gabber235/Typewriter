@@ -82,9 +82,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       for (final presentation in initialPresentationIds)
         ActivePresentation(
           presentation: presentation,
-          at:
-              bindings[configuredValueBindingId]?.location ??
-              bindings[configuredValueBindingId]?.savedAt,
+          at: bindings[configuredValueBindingId]?.location,
         ),
     }),
     activeFieldPresentations: Set.unmodifiable(activeFieldPresentations),
@@ -414,30 +412,6 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
           );
   }
 
-  /// The position at [at] in a draft of the saved value that holds it.
-  PortablePosition? _draftPosition(
-    CheckedEditorCatalog checked,
-    skir.ValueLocation at,
-  ) {
-    for (final binding
-        in host?.document.bindings.values ??
-            const <PortablePresentationBinding>[]) {
-      final base = binding.savedAt;
-      if (base == null || base.resource != at.resource) continue;
-      if (!at.path.isAtOrBelow(base.path)) continue;
-      if (binding.schema case CompletePortablePresentationBinding(:final use)) {
-        return checked.positionIn(
-          use,
-          skir.ValuePath(
-            segments: at.path.segments.skip(base.path.segments.length),
-          ),
-          binding.value,
-        );
-      }
-    }
-    return null;
-  }
-
   /// Whether the field [event] asks a server to fill takes what it would give.
   /// The presentation of an open type also shows a field of one kind alone,
   /// which takes no other. A field whose type is not known here counts as one
@@ -447,9 +421,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     final given = event.filledType;
     final checked = queries?.catalog ?? catalog;
     if (into == null || given == null || checked == null) return true;
-    final position =
-        _savedPosition(checked, into) ?? _draftPosition(checked, into);
-    final declared = position?.declared;
+    final declared = _savedPosition(checked, into)?.declared;
     if (declared == null || checked.isReadableAs(given, declared)) return true;
     final plain = switch (declared.withoutNullableWrappers) {
       skir.TypeUse_namedWrapper(:final value)
@@ -720,15 +692,13 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     if (!source.has(reference.path) && expectedType(reference) == null) {
       return null;
     }
-    skir.ValueLocation? below(skir.ValueLocation? base) => base == null
-        ? null
-        : skir.ValueLocation(
-            resource: base.resource,
-            path: skir.ValuePath(
-              segments: [...base.path.segments, ...reference.path.segments],
-            ),
-          );
-    final location = below(source.location);
+    final location = switch (source.location) {
+      final base? => skir.ValueLocation(
+        resource: base.resource,
+        path: base.path.followedBy(reference.path),
+      ),
+      null => null,
+    };
     final originalWriter = projectedWriters[reference.bindingId];
     final nextWriters = {...projectedWriters}..remove(id);
     if (originalWriter != null || source.location == null) {
@@ -760,7 +730,6 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         id: source.below(
           reference.path,
           location: location,
-          savedAt: below(source.savedAt),
           schema:
               declared ??
               (reference.path.segments.isEmpty
@@ -869,8 +838,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   }
 
   skir.ValueLocation? get _configuredLocation =>
-      bindings[configuredValueBindingId]?.location ??
-      bindings[configuredValueBindingId]?.savedAt;
+      bindings[configuredValueBindingId]?.location;
 
   PortablePresentationScope withMaterial(skir.PresentationMaterial value) =>
       withMaterialContext(value).withAuthoredLayout(value.layout);

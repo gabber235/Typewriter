@@ -54,6 +54,7 @@ part "portable_renderer/temporal_inputs.dart";
 part "portable_renderer/undecided_input.dart";
 part "portable_renderer/number_steps.dart";
 part "portable_renderer/type_input.dart";
+part "portable_renderer/selection.dart";
 part "portable_renderer/slider_input.dart";
 part "portable_renderer/color_input.dart";
 
@@ -348,6 +349,10 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
               ],
               child: _renderButton(value, scope),
             ),
+    ),
+    skir.PresentationElement_selectionWrapper(:final value) => _renderSelection(
+      value,
+      childScope,
     ),
     skir.PresentationElement_actionsWrapper(:final value) =>
       _renderFieldActions(value, childScope),

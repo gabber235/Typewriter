@@ -22,7 +22,6 @@ final class BoundPresentationBinding {
     this.write,
     this.owner,
     this.control,
-    this.savedAt,
   });
 
   final skir.ExpressionBindingId id;
@@ -33,9 +32,6 @@ final class BoundPresentationBinding {
   /// The backend editor source whose changes invalidate this binding.
   final Listenable? owner;
   final EditControl? control;
-
-  /// Where the value is saved that this binding edits a separate draft of.
-  final skir.ValueLocation? savedAt;
 
   bool get editable => write != null;
 
@@ -51,7 +47,6 @@ final class BoundPresentationBinding {
         schema: PortablePresentationBindingSchema.complete(use),
         value: readWhole(catalog) ?? skir.DataValue.unfilled,
         editable: editable,
-        savedAt: savedAt,
       );
 }
 

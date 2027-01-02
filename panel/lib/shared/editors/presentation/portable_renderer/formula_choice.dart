@@ -70,9 +70,7 @@ class _FormulaChoice extends HookWidget {
         scope.write(control.binding, left.formulaAgain(position));
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
-          around.descendants
-              .firstWhereOrNull(_FormulaSwitch._isInput)
-              ?.requestFocus();
+          around.firstText?.requestFocus();
         });
         return;
       }

@@ -19,8 +19,11 @@ import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.PresentationNode
 import skirout.editor.v1.presentation.PresentationPartValue
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
+import skirout.editor.v1.presentation.SelectionEffect
+import skirout.editor.v1.presentation.SelectionRule
 import skirout.editor.v1.presentation.WrapChildrenLayout
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.presentation.SelectionReach as WireSelectionReach
 
 internal class RuntimeLayout(
     private val state: PresentationBuildState,
@@ -272,6 +275,54 @@ internal class RuntimeLayout(
                 PresentationElement.createTabs(
                     tabs = items,
                     initiallySelectedTabId = initial,
+                ),
+            )
+    }
+
+    override fun selection(
+        emptyText: String?,
+        rules: SelectionScope.() -> Unit,
+    ) {
+        val items = mutableListOf<SelectionRule>()
+
+        fun add(
+            effect: SelectionEffect,
+            reach: SelectionReach?,
+            body: Layout.() -> Unit,
+        ) {
+            val children = mutableListOf<PresentationNode>()
+            state.withTarget(children) { state.scope(children).body() }
+            val collection = children.singleOrNull()
+            require(collection?.element is PresentationElement.ListInputWrapper || collection?.element is PresentationElement.SetInputWrapper) {
+                "A rule of a selection is one list input or one set input."
+            }
+            items +=
+                SelectionRule(
+                    items = collection,
+                    effect = effect,
+                    reach =
+                        reach?.let {
+                            WireSelectionReach(ends = listOf(it.end.id), through = listOfNotNull(it.below?.id))
+                        },
+                )
+        }
+        object : SelectionScope {
+            override fun takesIn(
+                reach: SelectionReach?,
+                items: Layout.() -> Unit,
+            ) = add(SelectionEffect.TAKES_IN, reach, items)
+
+            override fun leavesOut(
+                reach: SelectionReach?,
+                items: Layout.() -> Unit,
+            ) = add(SelectionEffect.LEAVES_OUT, reach, items)
+        }.rules()
+        require(items.any { it.effect == SelectionEffect.TAKES_IN }) { "A selection needs a collection that takes something in." }
+        target +=
+            state.node(
+                PresentationElement.createSelection(
+                    rules = items,
+                    emptyText = emptyText?.let { state.lower(literal(it), TEXT_SLOT) },
                 ),
             )
     }

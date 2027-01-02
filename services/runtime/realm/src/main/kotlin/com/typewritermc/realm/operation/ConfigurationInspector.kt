@@ -170,7 +170,7 @@ private class ConfigurationInspector(
                         view.facts
                             .value(
                                 at,
-                            )?.let { InspectorLayer(at = at, value = it, during = null, book = null) }
+                            )?.let { InspectorLayer(at = at, value = it, during = null, book = null, owner = null) }
                     }
                 InspectorField(path = path, type = member.type, layers = listOfNotNull(layer), expandable = expandable, canPin = false)
             }
@@ -205,7 +205,15 @@ private class ConfigurationInspector(
             var cursor = start
             while (true) {
                 val source = graph.read(cursor) ?: break
-                add(InspectorLayer(at = source.at, value = requireNotNull(view.facts.value(source.at)), during = null, book = null))
+                add(
+                    InspectorLayer(
+                        at = source.at,
+                        value = requireNotNull(view.facts.value(source.at)),
+                        during = null,
+                        book = null,
+                        owner = view.resources[source.at.resource]?.managedKey()?.target,
+                    ),
+                )
                 cursor = source.inherited.copy(field = start.field)
             }
             val at = ValueLocation(resource = start.sources.section, path = start.field)
@@ -213,7 +221,7 @@ private class ConfigurationInspector(
             if (fallback != null &&
                 fallback != DataValue.UNFILLED
             ) {
-                add(InspectorLayer(at = null, value = fallback, during = null, book = null))
+                add(InspectorLayer(at = null, value = fallback, during = null, book = null, owner = null))
             }
         }
 }

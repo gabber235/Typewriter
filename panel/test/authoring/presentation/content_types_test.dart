@@ -21,8 +21,9 @@ void main() {
     final panel = await _inspect(tester, event);
 
     expect(find.textContaining(_dead), findsNothing);
-    await panel.tapOn(find.byTooltip("Use a formula for Condition"));
-    await panel.field("Condition formula").submit("value >= 10");
+    await panel.tapOn(_choices);
+    await panel.tapOn(find.text("Only when"));
+    await panel.field("Runs formula").submit("value >= 10");
 
     await panel.eventually(
       () => expect(
@@ -41,6 +42,7 @@ void main() {
   testWidgets("a use that fills in nothing gets an empty field, and one that "
       "does shows its value", (tester) async {
     final panel = await _inspect(tester, gate);
+    await panel.tapOn(find.text("Reuse"));
 
     expect(find.text("Uses (2)"), findsOneWidget);
     expect(find.textContaining(_dead), findsNothing);
@@ -99,7 +101,7 @@ void main() {
     );
 
     expect(find.text("Choose a Variable first."), findsWidgets);
-    expect(find.text("Condition"), findsOneWidget);
+    expect(find.text("Runs"), findsOneWidget);
     expect(find.text("Yes"), findsOneWidget, reason: "what is saved shows");
     expect(
       find.textContaining("Inputs"),
@@ -107,7 +109,7 @@ void main() {
       reason: "changes that change nothing have nothing to say",
     );
     expect(find.textContaining(_dead), findsNothing);
-    expect(find.byTooltip("Use a formula for Condition"), findsNothing);
+    expect(_choices, findsNothing);
   });
 
   testWidgets("a type that cannot be worked out says the Realm's reason", (
@@ -144,6 +146,7 @@ void main() {
         type,
       ),
     );
+    await panel.tapOn(find.text("Reuse"));
     final filled = _at(north, ["values", price.value]);
     final saved = panel.document.valueAt(filled);
     expect(panel.field("Gate price of North gate").value, "5");
@@ -175,8 +178,7 @@ void main() {
       waiting.add(Completer());
       return waiting.last.future;
     };
-    final formula = find.byTooltip("Use a formula for Condition");
-    expect(formula, findsOneWidget);
+    expect(_choices, findsOneWidget);
 
     Future<void> ask() async {
       final before = waiting.length;
@@ -186,7 +188,7 @@ void main() {
 
     await ask();
     await ask();
-    expect(formula, findsOneWidget);
+    expect(_choices, findsOneWidget);
     expect(find.textContaining(_dead), findsNothing);
 
     waiting.last.complete(
@@ -194,14 +196,14 @@ void main() {
         _type(event, "T"): skir.ContentTypeMeaning.wrapWaitsFor(variable),
       }),
     );
-    await panel.eventually(() => expect(formula, findsNothing));
+    await panel.eventually(() => expect(_choices, findsNothing));
     waiting.first.complete(
       contentTypesAre({
         _type(event, "T"): skir.ContentTypeMeaning.wrapSameAs(_number),
       }),
     );
     await panel.settle();
-    expect(formula, findsNothing);
+    expect(_choices, findsNothing);
   });
 
   testWidgets("typing asks once it rests, and what is not applied counts", (
@@ -228,6 +230,8 @@ void main() {
       "takes long", (tester) async {
     final waiting = Completer<skir.ResolveContentTypesResponse>();
     final panel = await _inspect(tester, gate, held: (_) => waiting.future);
+    await panel.eventually(() => expect(find.text("Reuse"), findsOneWidget));
+    await tester.tap(find.text("Reuse"));
     await panel.eventually(() => expect(find.text("Uses (2)"), findsOneWidget));
     expect(find.textContaining(_dead), findsNothing);
     expect(find.text("Replace"), findsNothing);
@@ -248,6 +252,9 @@ void main() {
 
 /// What the renderer says of a field it has no way to edit.
 final _dead = RegExp("cannot be shown|cannot be changed");
+
+/// The choices of when an event runs, which stand there once it can be chosen.
+final _choices = find.text("Always");
 
 /// What the price of the toll gate takes.
 final _number = ExampleRealm.document

@@ -153,15 +153,8 @@ void main() {
   late PanelDriver panel;
   late RealmEditing workspace;
 
-  /// Opens [document] for an author who chose Steve. Its gift configures the
-  /// field [configures] too, in an override saved in the gift itself, or in
-  /// none while it is not [overridden].
-  Future<void> open(
-    WidgetTester tester,
-    AuthoringDocument document, {
-    String? configures,
-    bool overridden = true,
-  }) async {
+  /// Opens [document] for an author who chose Steve.
+  Future<void> open(WidgetTester tester, AuthoringDocument document) async {
     panel = await tester.pumpPanel([
       ...adaServing(document),
       playersOnline(const ["Steve"]),
@@ -175,51 +168,6 @@ void main() {
     // The servers here can fill a field. Each test says with what.
     panel.world.requireEngines.answerEdit = (edit) =>
         throw StateError("Nobody said what fills ${edit.ask.event}");
-    if (configures != null) {
-      final at = valueAt("gift", [configures]);
-      final gift = typeUse("Gift");
-      panel.world.requireRealm.answerInspection = (request) async {
-        final value = workspace.document
-            .resource(at.resource)!
-            .authoredField(configures)!;
-        return skir.InspectResourceResult.createResolved(
-          revision: request.revision,
-          sections: [
-            skir.InspectorSection(
-              id: skir.InspectorSectionId(
-                part_: skir.PresentationPartId(
-                  owner: testTypeId("Configurations"),
-                  name: "styles",
-                ),
-                subjectType: gift,
-              ),
-              writer: skir.InspectorWriter.configuration,
-              sources: [at.resource],
-              local: overridden ? at.resource : null,
-              fields: [
-                skir.InspectorField(
-                  path: at.path,
-                  type: workspace.document.catalog
-                      .fields(selectionOfUse(gift))
-                      .firstWhere((field) => field.template.key == configures)
-                      .type!,
-                  expandable: false,
-                  canPin: !overridden,
-                  layers: [
-                    skir.InspectorLayer(
-                      at: overridden ? at : null,
-                      value: value,
-                      during: null,
-                      book: null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        );
-      };
-    }
     await panel.inspect(_spotPlace.resource, workspace);
     await panel.settle();
   }
@@ -493,88 +441,6 @@ void main() {
 
     await panel.undoLastFill();
     expect(saved(), _at(1));
-  });
-
-  Finder inDialog(Finder control) =>
-      find.descendant(of: find.byType(AlertDialog), matching: control);
-
-  testWidgets("a server fills the override itself, and its open draft follows "
-      "until the user changes it", (tester) async {
-    await open(
-      tester,
-      _gift(kinds: const ["Plain"], item: _itemOf("Plain", "Bread")),
-      configures: "spot",
-    );
-    final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Change Spot"));
-    final button = inDialog(find.text("Use position"));
-
-    await panel.activateWithKeyboard(button);
-    await panel.settle();
-    expect(asked, [_spotPlace]);
-    expect(read(_spotPlace), _at(8));
-    expect(double.parse(panel.field("X").value), 8);
-    expect(panel.holdsFocus(button), isTrue);
-
-    await panel.undoLastFill();
-    expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("X").value), 1);
-
-    await panel.field("X").submit("5");
-    await panel.activateWithKeyboard(button);
-    await panel.settle();
-    expect(asked, [_spotPlace]);
-    expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("X").value), 5);
-    expect(
-      inDialog(find.textContaining("You changed this value")),
-      findsWidgets,
-    );
-  });
-
-  testWidgets("a field without an override of its own has nothing to fill", (
-    tester,
-  ) async {
-    await open(
-      tester,
-      _gift(kinds: const ["Plain"], item: _itemOf("Plain", "Bread")),
-      configures: "spot",
-      overridden: false,
-    );
-    final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Set Spot here"));
-
-    expect(
-      inDialog(find.tooltip("Only a field of a saved resource can be filled")),
-      findsOneWidget,
-    );
-    await tester.tap(inDialog(find.text("Use position")), warnIfMissed: false);
-    await panel.settle();
-    expect(asked, isEmpty);
-    expect(read(_spotPlace), _at(1));
-  });
-
-  testWidgets("an override refuses a kind of value it does not take", (
-    tester,
-  ) async {
-    await open(
-      tester,
-      _gift(
-        kinds: const ["Box", "Plain"],
-        item: namedRecordOf(typeUse("Box"), {
-          "content": _itemOf("Plain", "Bread"),
-        }),
-        takes: "Box",
-      ),
-      configures: "item",
-    );
-    await panel.tapOn(find.tooltip("Change Item"));
-
-    expect(
-      inDialog(find.tooltip("This field takes another kind of value")),
-      findsOneWidget,
-    );
-    expect(inDialog(find.text("Use held item")), findsNWidgets(2));
   });
 
   testWidgets("the only kind is edited without choosing it", (tester) async {

@@ -346,4 +346,5 @@ internal fun SetupList<Book>.workshop() =
                 onEnter(listOf(linkTo(rounds)))
             }
         }
+        handle
     }

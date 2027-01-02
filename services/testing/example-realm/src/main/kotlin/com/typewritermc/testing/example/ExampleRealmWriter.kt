@@ -17,6 +17,8 @@ import skirout.editor.v1.formula.DisplayFormulaResponse
 import skirout.editor.v1.formula.ExplainFormulaRequest
 import skirout.editor.v1.formula.ExplainFormulaResponse
 import skirout.editor.v1.publication.PublicationView
+import skirout.editor.v1.resource_operations.InspectResourceRequest
+import skirout.editor.v1.resource_operations.InspectResourceResult
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesRequest
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsRequest
@@ -87,6 +89,7 @@ private fun PanelAnswers.toJson(): String =
             operations.toJson(ResolveResourceOperationsRequest.serializer, ResolveResourceOperationsResult.serializer),
         "ResolveDropCandidates" to drops.toJson(ResolveDropCandidatesRequest.serializer, ResolveDropCandidatesResult.serializer),
         "ResolveContentTypes" to contentTypes.toJson(ResolveContentTypesRequest.serializer, ResolveContentTypesResponse.serializer),
+        "InspectResource" to inspections.toJson(InspectResourceRequest.serializer, InspectResourceResult.serializer),
     ).joinToString(",", "{", "}") { (method, answers) -> "\"$method\":$answers" }
 
 private fun <Q, A> List<PanelAnswer<Q, A>>.toJson(

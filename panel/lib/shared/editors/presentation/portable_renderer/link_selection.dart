@@ -71,7 +71,25 @@ Future<void> _chooseLink({
     ),
   );
   if (selected == null || !context.mounted) return;
-  final reference = control.control.binding;
+  await _connectLink(
+    scope: scope,
+    host: linkHost,
+    reference: control.control.binding,
+    plan: selected.plan,
+    target: selected.target,
+    counterpart: selected.counterpart!,
+  );
+}
+
+/// Writes the planned link, and tells at [reference] how that went.
+Future<void> _connectLink({
+  required PortablePresentationScope scope,
+  required PortableLinkHost host,
+  required skir.BindingRef reference,
+  required PortableLinkPlan plan,
+  required PortableLinkTargetChoice target,
+  required PortableLinkCounterpartRequest counterpart,
+}) async {
   final address = scope.diagnosticTarget(reference);
   await scope.operations.run(
     key: PortableOperationKey.write(address),
@@ -79,10 +97,10 @@ Future<void> _chooseLink({
       target: address,
       value: scope.read(reference),
     ),
-    operation: () => linkHost.connectLink(
-      plan: selected.plan,
-      target: selected.target,
-      counterpart: selected.counterpart!,
+    operation: () => host.connectLink(
+      plan: plan,
+      target: target,
+      counterpart: counterpart,
       context: scope.invocation,
     ),
   );

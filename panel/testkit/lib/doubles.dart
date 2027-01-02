@@ -1,6 +1,7 @@
 library;
 
 export "src/doubles/appearance.dart";
+export "src/doubles/configurations.dart";
 export "src/doubles/engines.dart";
 export "src/doubles/local_storage.dart";
 export "src/doubles/members.dart";

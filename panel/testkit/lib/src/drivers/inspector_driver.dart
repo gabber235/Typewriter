@@ -107,9 +107,15 @@ final class InspectorDriver extends ComponentDriver {
     await settle();
   }
 
-  /// Holds the operation button [label] until it runs.
-  Future<void> holdOperation(String label) =>
-      tester.holdAt(_button(label).screenRect.center);
+  /// Holds the operation [label] until it runs, in the menu beside the name when
+  /// it is not a button of its own.
+  Future<void> holdOperation(String label) async {
+    if (operations.contains(label)) {
+      return tester.holdAt(_button(label).screenRect.center);
+    }
+    await openMenu();
+    await tester.holdAt(ContextMenuDriver(tester).rectOf(label).center);
+  }
 }
 
 /// An inspector beside a page on a desktop.

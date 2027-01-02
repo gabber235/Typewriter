@@ -336,6 +336,15 @@ interface Layout :
         body: TabsScope.() -> Unit,
     )
 
+    /**
+     * Shows several collections of links that say together which resources count as one list. [emptyText] says what to do
+     * while they hold nothing.
+     */
+    fun selection(
+        emptyText: String? = null,
+        rules: SelectionScope.() -> Unit,
+    )
+
     fun adaptiveLeading(configure: AdaptiveLeadingScope.() -> Unit)
 
     fun slot(id: String)

@@ -93,6 +93,17 @@ final class RealmAnswers {
           ))
             question.resources.single: value.types.toList(),
       },
+      shared: {
+        for (final (question, answer) in pairs(
+          "InspectResource",
+          skir.InspectResourceRequest.serializer,
+          skir.InspectResourceResult.serializer,
+        ))
+          if (answer case skir.InspectResourceResult_resolvedWrapper(
+            :final value,
+          ))
+            question.subject: value.sections.toList(),
+      },
     );
   }
 
@@ -104,6 +115,7 @@ final class RealmAnswers {
     required this._operations,
     required this.drops,
     required this._types,
+    required this._shared,
   });
 
   /// The content the Realm was asked about.
@@ -132,6 +144,18 @@ final class RealmAnswers {
 
   /// What the Realm said the types mean that each saved resource names.
   final Map<skir.ResourceId, List<skir.ResolvedContentType>> _types;
+
+  /// What the Realm said it shares with each saved resource.
+  final Map<skir.ResourceId, List<skir.InspectorSection>> _shared;
+
+  /// What the Realm shares with [resource] of [document], before any change.
+  List<skir.InspectorSection> sharedWith(
+    skir.ResourceId resource,
+    AuthoringDocument document,
+  ) =>
+      _shared[resource] ??
+      _shared[_ofType[_typeOf(resource, document)]] ??
+      const [];
 
   /// What the types mean that the saved content of [resources] decides.
   Map<skir.TypeDefinitionId, skir.ContentTypeMeaning> contentTypes(

@@ -34,9 +34,6 @@ abstract class PortablePresentationBinding with _$PortablePresentationBinding {
     required skir.DataValue value,
     @Default(false) bool editable,
     skir.ValueLocation? location,
-
-    /// Where the value is saved that a host edits a separate draft of.
-    skir.ValueLocation? savedAt,
   }) = _PortablePresentationBinding;
 }
 

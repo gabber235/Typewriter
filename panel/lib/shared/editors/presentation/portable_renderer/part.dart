@@ -220,8 +220,7 @@ final class _SameStanding implements Equality<PortableExpressionBinding> {
   ) => left.standsLike(right);
 
   @override
-  int hash(PortableExpressionBinding binding) =>
-      Object.hash(binding.location, binding.savedAt);
+  int hash(PortableExpressionBinding binding) => binding.location.hashCode;
 
   @override
   bool isValidKey(Object? object) => object is PortableExpressionBinding;

@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// or a chance.
 ///
 /// In a [SteppedField] they show once a person turns to it, so a page full of
-/// numbers stays calm and every value has the whole field.
+/// numbers stays calm and every value has the whole field. The keyboard has the
+/// arrows up and down instead, so a field stays one stop.
 class StepButtons extends StatelessWidget {
   const StepButtons({
     required this.onLess,
@@ -27,6 +28,8 @@ class StepButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Nobody may change it, so there is nothing to press.
+    if (onLess == null && onMore == null) return const SizedBox.shrink();
     if (_StepRoom.isNarrow(context)) {
       // Too small for a finger. A person types there, or drags what stands
       // before the value.
@@ -115,6 +118,7 @@ class _SmallStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     button: true,
     enabled: onPressed != null,
     label: label,

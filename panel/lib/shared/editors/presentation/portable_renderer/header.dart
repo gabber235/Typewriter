@@ -216,7 +216,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                           ),
                           for (final item in before) item.widget,
                           for (final item in supplied)
-                            if (item.command is _ReorderCommand)
+                            if (item.leads || item.command is _ReorderCommand)
                               item.build(context),
                         ],
                         title: ConstrainedBox(
@@ -245,7 +245,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                         after: [
                           for (final item in after) item.widget,
                           for (final item in supplied)
-                            if (item.command is! _ReorderCommand)
+                            if (!item.leads && item.command is! _ReorderCommand)
                               if (boxed && item.command != null)
                                 Revealed.makingRoom(child: item.build(context))
                               else

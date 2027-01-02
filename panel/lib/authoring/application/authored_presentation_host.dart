@@ -503,6 +503,21 @@ final class AuthoredPresentationHost extends ChangeNotifier
   List<String> placeOf(skir.ResourceId resource) => authored.placeOf(resource);
 
   @override
+  Set<skir.ResourceId> whatLinksTo(
+    skir.ResourceId target, {
+    required Iterable<skir.EndpointId> ends,
+    required Iterable<skir.EndpointId> through,
+  }) => {
+    ...authored.resourcesMatching(
+      skir.ResourceFilter.createLinks(
+        ends: ends,
+        target: target,
+        through: through,
+      ),
+    ),
+  };
+
+  @override
   PortableLinkTargets? openLinkTargets(
     skir.ValueLocation source, {
     required skir.PublishedCollection? collection,

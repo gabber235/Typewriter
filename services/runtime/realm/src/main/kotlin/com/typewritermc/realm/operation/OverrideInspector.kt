@@ -66,9 +66,9 @@ private fun AuthoringView.layered(
         overrides.mapNotNull { override ->
             val at = VariableOverrideFields.result.path.on(override)
             val during = facts.value(VariableOverrideFields.during.path.on(override))
-            facts.value(at)?.let { InspectorLayer(at = at, value = it, during = during, book = bookOf(override)) }
+            facts.value(at)?.let { InspectorLayer(at = at, value = it, during = during, book = bookOf(override), owner = null) }
         }
-    val saved = facts.value(part.default)?.let { InspectorLayer(at = part.default, value = it, during = null, book = null) }
+    val saved = facts.value(part.default)?.let { InspectorLayer(at = part.default, value = it, during = null, book = null, owner = null) }
     return InspectorField(
         path = ValuePath.root.field(part.name.ifEmpty { VALUE }),
         type = part.type,

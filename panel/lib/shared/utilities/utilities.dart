@@ -13,6 +13,7 @@ export "color.dart";
 export "context.dart";
 export "duration_text.dart";
 export "error_titles.dart";
+export "focus.dart";
 export "globals.dart";
 export "identifier_input_formatter.dart";
 export "nearest_in_direction.dart";

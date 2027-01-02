@@ -80,8 +80,7 @@ extension _PortableCollectionInputRendering
       ),
     );
     final rendered = collectionWithFocus(
-      sourceScope: childScope,
-      mutationScope: childScope,
+      scope: childScope,
       reference: control.binding,
       removalKind: _CollectionRemovalKind.listItem,
       renderedOrder: [for (final item in items) item.id],
@@ -302,8 +301,7 @@ extension _PortableCollectionInputRendering
       return _diagnostic("The map binding is unavailable");
     }
     return collectionWithFocus(
-      sourceScope: childScope,
-      mutationScope: childScope,
+      scope: childScope,
       reference: control.control.binding,
       removalKind: _CollectionRemovalKind.mapRow,
       renderedOrder: [for (final row in rows) row.id],

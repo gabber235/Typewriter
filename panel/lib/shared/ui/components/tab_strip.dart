@@ -70,13 +70,7 @@ class TabStrip extends HookWidget {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final tab = keys.elementAtOrNull(index)?.currentContext;
         if (tab == null || !tab.mounted) return;
-        unawaited(
-          Scrollable.ensureVisible(
-            tab,
-            duration: still ? Duration.zero : const Duration(milliseconds: 200),
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ),
-        );
+        glideToMiddle(tab);
       });
       return null;
     }, [index]);
@@ -174,17 +168,28 @@ class TabStrip extends HookWidget {
                     spacing: 6,
                     children: [
                       ?entry.icon,
-                      Text(entry.label),
-                      if (said != null)
-                        Tooltip(
-                          message: said,
-                          excludeFromSemantics: true,
-                          child: ProblemSign(
-                            severe: entry.severe,
-                            size: 15,
-                            on: open_ ? page : Surface.colorOf(context),
-                          ),
-                        ),
+                      // The sign stands in the room beside the name, so the
+                      // tabs stay where they are when a problem comes or goes.
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Text(entry.label),
+                          if (said != null)
+                            PositionedDirectional(
+                              end: -12,
+                              top: -4,
+                              child: Tooltip(
+                                message: said,
+                                excludeFromSemantics: true,
+                                child: ProblemSign(
+                                  severe: entry.severe,
+                                  size: 12,
+                                  on: open_ ? page : Surface.colorOf(context),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

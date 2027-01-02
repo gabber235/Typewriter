@@ -43,7 +43,7 @@ void main() {
   );
 
   testWidgets(
-    "browsing an unused style creates nothing until an override is accepted",
+    "opening an unused style creates nothing until a value is set there",
     (tester) async {
       final fixture = InspectorFixture(applied: false);
       final panel = await tester.pumpPanel([
@@ -54,27 +54,9 @@ void main() {
       await panel.inspect(fixture.subject, workspace);
       await tester.pumpAndSettle();
       expect(workspace.document.resource(fixture.local), isNull);
-      await tester.tap(find.text("Change shared values here"));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text("Dialogue"));
-      await tester.pumpAndSettle();
+      await panel.tapOn(find.text("Dialogue"));
       expect(find.text("Hello"), findsOneWidget);
       expect(workspace.hasPendingWork, isFalse);
-      await tester.tap(find.byTooltip("Set Prefix here"));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text("Cancel"));
-      await tester.pumpAndSettle();
-      expect(workspace.hasPendingWork, isFalse);
-      await tester.tap(find.byTooltip("Set Prefix here"));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(EditableText),
-        ),
-        "Beware",
-      );
-      await tester.pump();
       final realm = panel.world.requireRealm;
       final prepare = realm.answerPrepareAction;
       realm.answerPrepareAction = (_) async =>
@@ -88,19 +70,13 @@ void main() {
               ),
             ],
           );
-      await tester.tap(find.text("Set it here"));
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text("Review this prefix"),
-        ),
-        findsOneWidget,
-      );
+      await panel.tapOn(find.byTooltip("Set Prefix here"));
+      expect(find.textContaining("Review this prefix"), findsOneWidget);
       expect(workspace.hasPendingWork, isFalse);
       realm.answerPrepareAction = prepare;
-      await tester.tap(find.text("Set it here"));
-      await tester.pumpAndSettle();
+      await panel.tapOn(find.byTooltip("Set Prefix here"));
+      await tester.enterText(find.byType(EditableText), "Beware");
+      await panel.settle();
       expect(
         workspace.document.resource(fixture.local)!.authoredField("prefix"),
         textValue("Beware"),
@@ -117,7 +93,7 @@ void main() {
   );
 
   testWidgets(
-    "the inspector pins a shared value and resets it without changing its source",
+    "a shared value is set here and let go of without changing its source",
     (tester) async {
       final fixture = InspectorFixture();
       final panel = await tester.pumpPanel([
@@ -131,16 +107,12 @@ void main() {
       expect(find.text("Welcome"), findsOneWidget);
       await tester.tap(find.byTooltip("Go to where Prefix is set"));
       expect(opened, [fixture.shared]);
-      Focus.of(tester.element(find.byIcon(Icons.push_pin_outlined)))
-          .requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await panel.tapOn(find.byTooltip("Set Prefix here"));
       expect(
         workspace.document.resource(fixture.local)!.authoredField("prefix"),
         textValue("Welcome"),
       );
-      expect(find.text("Set here"), findsOneWidget);
+      expect(find.byType(EditableText), findsOneWidget);
       await tester.tap(find.byIcon(Icons.restart_alt));
       await tester.pumpAndSettle();
       expect(workspace.document.resource(fixture.local), isNull);
@@ -174,7 +146,7 @@ void main() {
 
     final answer = realm.answerInspection!;
     realm.answerInspection = (_) async => throw StateError("The realm is away");
-    await panel.tapOn(find.byTooltip("Keep this Prefix here"));
+    await panel.tapOn(find.byTooltip("Set Prefix here"));
     await panel.eventually(
       () => expect(find.text("The realm is away"), findsOneWidget),
     );
@@ -182,7 +154,9 @@ void main() {
 
     realm.answerInspection = answer;
     await panel.tapOn(find.text("Try again"));
-    await panel.eventually(() => expect(find.text("Set here"), findsOneWidget));
+    await panel.eventually(
+      () => expect(find.byIcon(Icons.restart_alt), findsOneWidget),
+    );
     expect(find.text("The realm is away"), findsNothing);
   });
 
@@ -204,7 +178,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(workspace.document.resource(fixture.local), isNull);
     expect(find.text("Hello"), findsOneWidget);
-    expect(find.text("The standard value"), findsOneWidget);
   });
 
   testWidgets(

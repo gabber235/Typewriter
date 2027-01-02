@@ -413,29 +413,34 @@ internal class RuntimeCollectionAddContent(
             way: AdditionWay,
             label: String,
             icon: String,
+            about: String?,
         ) {
             additions +=
                 CollectionAddition(
                     label = state.lower(literal(label), TEXT_SLOT),
                     icon = state.lower(literal(icon), TEXT_SLOT),
                     way = way,
+                    about = about?.let { state.lower(literal(it), TEXT_SLOT) },
                 )
         }
         object : AdditionsScope {
             override fun plain(
                 label: String,
                 icon: String,
-            ) = add(AdditionWay.PLAIN, label, icon)
+                about: String?,
+            ) = add(AdditionWay.PLAIN, label, icon, about)
 
             override fun existing(
                 label: String,
                 icon: String,
-            ) = add(AdditionWay.EXISTING, label, icon)
+                about: String?,
+            ) = add(AdditionWay.EXISTING, label, icon, about)
 
             override fun created(
                 label: String,
                 icon: String,
-            ) = add(AdditionWay.CREATED, label, icon)
+                about: String?,
+            ) = add(AdditionWay.CREATED, label, icon, about)
         }.body()
         require(additions.isNotEmpty()) { "Name at least one way to add an item." }
         target.additions = additions

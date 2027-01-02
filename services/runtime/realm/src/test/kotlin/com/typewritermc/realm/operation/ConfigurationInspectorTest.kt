@@ -249,6 +249,7 @@ val ConfigurationInspectorTest by testSuite {
             val panel = result.sections.single()
             val field = panel.fields.single { it.path == x }
             field.layers.map { it.value } shouldBe listOf(nine, DataValue.IntegerWrapper("4"))
+            field.layers.map { it.owner } shouldBe listOf(owner, null)
             field.layers
                 .first()
                 .at

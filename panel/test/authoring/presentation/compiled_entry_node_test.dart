@@ -59,7 +59,6 @@ void main() {
                   maxSteps: 10000,
                   maxCollectionItems: 1000,
                 ),
-                fillAvailableSpace: true,
               ),
             ),
           ),

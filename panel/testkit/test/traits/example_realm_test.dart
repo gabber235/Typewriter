@@ -261,7 +261,19 @@ void main() {
     expect(copied, hasLength(originals.length));
     expect(copied.intersection(originals), isEmpty);
     expect(within(after, copied), within(document, originals));
-    expect(after.linkedWith([copies.single]), document.linkedWith([book]));
+    bool isOnlyFor(skir.ResourceId configuration, skir.ResourceId owner) =>
+        document
+            .resource(configuration)
+            ?.authoredField("scope")
+            ?.authoredField("target")
+            ?.authoredLink
+            ?.target
+            .resource ==
+        owner;
+    expect(
+      after.linkedWith([copies.single]),
+      document.linkedWith([book])..removeWhere((it) => isOnlyFor(it, book)),
+    );
     expect(held(after, book), originals);
   });
 

@@ -54,14 +54,12 @@ final class PortableExpressionBinding {
   const PortableExpressionBinding({
     required skir.DataValue this._value,
     this.location,
-    this.savedAt,
     this.schema,
   }) : _reads = null;
 
   const PortableExpressionBinding._remembered(
     _BindingReads this._reads, {
     required this.location,
-    required this.savedAt,
     required this.schema,
   }) : _value = null;
 
@@ -94,19 +92,16 @@ final class PortableExpressionBinding {
   PortableExpressionBinding below(
     skir.ValuePath path, {
     required skir.ValueLocation? location,
-    required skir.ValueLocation? savedAt,
     required PortablePresentationBindingSchema? schema,
   }) => switch (_reads) {
     final reads? => PortableExpressionBinding._remembered(
       reads.below(path),
       location: location,
-      savedAt: savedAt,
       schema: schema,
     ),
     null => PortableExpressionBinding(
       value: readAt(path, _valueOrUnfilled),
       location: location,
-      savedAt: savedAt,
       schema: schema,
     ),
   };
@@ -120,20 +115,13 @@ final class PortableExpressionBinding {
   ) => PortableExpressionBinding._remembered(
     _BindingReads(reads, key, now, skir.ValuePath(segments: const [])),
     location: location,
-    savedAt: savedAt,
     schema: schema,
   );
 
   /// Whether [other] is for the same place and type, whatever its value is.
   bool standsLike(PortableExpressionBinding other) =>
-      location == other.location &&
-      savedAt == other.savedAt &&
-      schema == other.schema;
+      location == other.location && schema == other.schema;
   final skir.ValueLocation? location;
-
-  /// Where the value is saved that this one is a separate draft of. Only an
-  /// event that fills a field names it: reads and writes stay in the draft.
-  final skir.ValueLocation? savedAt;
   final PortablePresentationBindingSchema? schema;
 
   @override
@@ -145,7 +133,7 @@ final class PortableExpressionBinding {
           _value == other._value;
 
   @override
-  int get hashCode => Object.hash(location, savedAt, _reads);
+  int get hashCode => Object.hash(location, _reads);
 }
 
 skir.NamedTypeUse? _actualType(skir.DataValue value, skir.ValuePath _) =>
@@ -443,10 +431,7 @@ final class PortableExpressionEvaluator {
           skir.PortableFailures.unknownExpressionBinding,
           "Unknown expression binding ${input.binding.value}.",
         );
-    final location = _below(
-      binding.location ?? binding.savedAt,
-      input.path.segments,
-    );
+    final location = _below(binding.location, input.path.segments);
     return location == null || location.path.segments.isEmpty
         ? const _Unavailable([])
         : _Available(location.toBoundPath(_closeType(expression.type)));

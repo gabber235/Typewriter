@@ -229,6 +229,10 @@ Iterable<skir.PresentationNode> _presentationBodyNodes(
         yield tab.child;
         if (tab.icon case final child?) yield child;
       }
+    case skir.PresentationElement_selectionWrapper(:final value):
+      for (final rule in value.rules) {
+        yield rule.items;
+      }
     case skir.PresentationElement_typedFieldWrapper(:final value):
       if (value.presentation case final child?) yield child;
     case skir.PresentationElement_conditionalWrapper(:final value):

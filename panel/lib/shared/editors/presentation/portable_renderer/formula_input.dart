@@ -503,14 +503,13 @@ class _FormulaSwitch extends HookWidget {
           ? left.valueInstead(position, catalog!)
           : left.formulaInstead(position);
       final wasInside = around.hasFocus;
-      final typed = _isInput(FocusManager.instance.primaryFocus);
+      final typed = FocusManager.instance.primaryFocus?.isText ?? false;
       scope.write(reference, next);
       if (!wasInside) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted || around.hasFocus) return;
-        final inputs = typed ? around.descendants.where(_isInput) : null;
-        (inputs?.firstOrNull ?? around.traversalDescendants.firstOrNull)
-            ?.requestFocus();
+        final text = typed ? around.firstText : null;
+        (text ?? around.traversalDescendants.firstOrNull)?.requestFocus();
       });
     }
 
@@ -553,9 +552,6 @@ class _FormulaSwitch extends HookWidget {
       ),
     );
   }
-
-  static bool _isInput(FocusNode? node) =>
-      node?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
 }
 
 /// What one position held on the side of the switch that is not shown.

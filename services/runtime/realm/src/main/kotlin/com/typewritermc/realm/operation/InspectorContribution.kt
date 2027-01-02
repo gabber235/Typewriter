@@ -69,7 +69,7 @@ internal fun AuthoringView.readOnlySection(
         paths.map { path ->
             val at = ValueLocation(resource = resource, path = path)
             val (declared, value) = requireNotNull(record.storedAt(resource, path, catalog.checked))
-            val layer = InspectorLayer(at = at.takeIf { facts.value(it) != null }, value = value, during = null, book = null)
+            val layer = InspectorLayer(at = at.takeIf { facts.value(it) != null }, value = value, during = null, book = null, owner = null)
             InspectorField(path = path, type = declared, layers = listOf(layer), expandable = false, canPin = false)
         }
     return InspectorSection(

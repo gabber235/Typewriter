@@ -409,10 +409,7 @@ void main() {
       await panel.press(LogicalKeyboardKey.escape);
       expect(fixture.value, skir.DataValue.wrapFloat(1.26));
       await field.focus();
-      await panel.press(LogicalKeyboardKey.tab);
-      await panel.press(LogicalKeyboardKey.tab);
-      expect(panel.hasFocusOn("Increase"), isTrue);
-      await panel.press(LogicalKeyboardKey.enter);
+      await panel.press(LogicalKeyboardKey.arrowUp);
       expect(fixture.value, skir.DataValue.wrapFloat(1.51));
     },
   );

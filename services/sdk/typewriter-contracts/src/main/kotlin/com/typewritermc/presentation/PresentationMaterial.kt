@@ -552,6 +552,10 @@ private fun PresentationNode.bodyChildren(): List<PresentationNode> =
                 element.value.tabs.mapTo(this) { it.child }
             }
 
+            is PresentationElement.SelectionWrapper -> {
+                element.value.rules.mapTo(this) { it.items }
+            }
+
             is PresentationElement.ConditionalWrapper -> {
                 add(element.value.whenTrue)
                 element.value.whenFalse?.let(::add)

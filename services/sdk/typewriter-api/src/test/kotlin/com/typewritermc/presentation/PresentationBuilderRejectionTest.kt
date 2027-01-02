@@ -52,6 +52,13 @@ val PresentationBuilderRejectionTest by testSuite {
             ),
         "a tab with a blank id" to
             ({ buildPresentation { tabs { tab(" ", literal("Details")) {} } } } to "Tab identifiers must be nonempty and unique."),
+        "a selection of something that holds no items" to
+            (
+                { buildPresentation { selection { takesIn { text(literal("Books")) } } } } to
+                    "A rule of a selection is one list input or one set input."
+            ),
+        "a selection that takes nothing in" to
+            ({ buildPresentation { selection {} } } to "A selection needs a collection that takes something in."),
         "a minimum width above the maximum" to
             ({ buildPresentation { size(minimumWidth = 20.0, maximumWidth = 10.0) {} } } to "A minimum width cannot exceed its maximum."),
         "a minimum height above the maximum" to

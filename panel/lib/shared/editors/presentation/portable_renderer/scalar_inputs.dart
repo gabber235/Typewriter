@@ -62,7 +62,10 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   child: _semanticInput(
                     control,
                     scope,
-                    ValidatedTextField<skir.DataValue>(
+                    buttons: steps != null,
+                    (label, hint) => ValidatedTextField<skir.DataValue>(
+                      semanticLabel: label,
+                      semanticHint: hint,
                       key: ValueKey("${node.nodeId}.input"),
                       value: current == skir.DataValue.unfilled
                           ? null
@@ -155,7 +158,9 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   _semanticInput(
                     input.control,
                     scope,
-                    EditorTextField(
+                    (label, hint) => EditorTextField(
+                      semanticLabel: label,
+                      semanticHint: hint,
                       key: ValueKey("${node.nodeId}.input"),
                       text: shown,
                       displayText: current == null

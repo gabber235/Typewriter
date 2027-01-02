@@ -31,6 +31,9 @@ abstract class _SuppliedHeaderControl with _$SuppliedHeaderControl {
     required WidgetBuilder build,
     _CollectionCommand? command,
 
+    /// Whether it stands before the title.
+    @Default(false) bool leads,
+
     /// Whether it tells that the collection holds nothing.
     @Default(false) bool saysEmpty,
   }) = __SuppliedHeaderControl;
@@ -325,6 +328,7 @@ class _CollectionAdditions extends StatelessWidget {
       for (final (index, (:says, :add)) in additions.indexed)
         Button(
           label: _actionText(scope, says.label)!,
+          tooltip: _actionText(scope, says.about),
           icon: Icones(_actionText(scope, says.icon)),
           size: ButtonSize.small,
           strength: index == 0 ? ButtonStrength.soft : ButtonStrength.plain,
@@ -772,8 +776,7 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
 
 extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
   Widget collectionWithFocus({
-    required PortablePresentationScope sourceScope,
-    required PortablePresentationScope mutationScope,
+    required PortablePresentationScope scope,
     required skir.BindingRef reference,
     required _CollectionRemovalKind removalKind,
     required List<skir.ItemId> renderedOrder,
@@ -790,8 +793,8 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
     Map<skir.AdditionWay, void Function(BuildContext)> ways = const {},
     Widget Function(_ScopedCollectionHeader, Widget)? headerBuilder,
   }) => _MountedCollectionInteraction(
-    key: ValueKey(sourceScope.authoredAliases.resolve(reference)),
-    scope: sourceScope,
+    key: ValueKey(scope.authoredAliases.resolve(reference)),
+    scope: scope,
     reference: reference,
     removalKind: removalKind,
     renderedOrder: renderedOrder,
@@ -810,7 +813,7 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
       ];
       final addControl = _collectionAdd(
         allowAdd: allowAdd && additions.isEmpty,
-        mutationScope: mutationScope,
+        mutationScope: scope,
         content: content,
         fallbackLabel: addLabel,
         fallbackIcon: addIcon,
@@ -829,14 +832,14 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
                   SizedBox(height: context.spacing.space2),
                   _CollectionAdditions(
                     additions: additions,
-                    scope: mutationScope,
+                    scope: scope,
                     firstFocus: interaction.addFocus,
                   ),
                 ],
               );
         final scopedHeader = _ScopedCollectionHeader(
           header: sourceHeader?.header,
-          scope: sourceHeader?.scope ?? sourceScope,
+          scope: sourceHeader?.scope ?? scope,
           controls: [
             _SuppliedHeaderControl(
               command: null,

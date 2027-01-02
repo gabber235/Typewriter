@@ -45,12 +45,14 @@ skir.InspectorSection _layeredSection(InspectorFixture of) =>
               value: textValue("Halt"),
               during: textValue("raid"),
               book: of.subject,
+              owner: null,
             ),
             skir.InspectorLayer(
               at: skir.ValueLocation(resource: of.subject, path: of.path),
               value: textValue("Welcome"),
               during: null,
               book: null,
+              owner: null,
             ),
           ],
         ),
@@ -106,67 +108,87 @@ final class InspectorFixture extends Trait {
       else
         "prefix": prefix,
     }, type: typeUse("Dialogue")).content;
-    final document = authoredDoc(
-      [
-        authoredRecord(subject, {
-          "title": textValue("At the gate"),
-        }, type: typeUse("Message")),
-        authoredRecord(section, {
-          "sets": typedValue(
-            "Sets",
-            skir.DataValue.createListValue(items: [if (nested) item]),
-          ),
-        }, type: typeUse("Configurations")),
-        if (nested)
-          skir.AuthoringResource(id: local, content: style(textValue("Local"))),
-        if (applied)
-          skir.AuthoringResource(
-            id: shared,
-            content: style(textValue("Welcome")),
-          ),
-      ],
-      catalog: authoredCatalog(
-        [
-          declaredRecord("Message", fields: {"title": skir.ScalarKind.text}),
-          declaredRecord(
-            "Dialogue",
-            fields: {
-              if (nested)
-                "speech": "Speech"
-              else
-                "prefix": skir.ScalarKind.text,
-            },
-          ),
-          declaredRecord("Speech", fields: {"prefix": skir.ScalarKind.text}),
-          declaredRecord("Configurations", fields: {"sets": "Sets"}),
-          declaredCollection("Sets", "SetLink"),
-          declaredLink(
-            "SetLink",
-            endpoint: "configurations.sets",
-            target: "Dialogue",
-          ),
-        ],
-        relations: [
-          declaredRelation(
-            "configurations.sets",
-            endpointOf(
-              "configurations.sets",
-              "Configurations",
-              cardinality: skir.EndpointCardinality.many,
-            ),
-            endpointOf("set.section", "Dialogue"),
-          ),
-        ],
-        endpoints: [
-          endpointBinding(
-            "configurations.sets",
-            resource: "Configurations",
-            path: ["sets", skir.FieldPatternSegment.items],
-            target: "Dialogue",
-          ),
-        ],
-      ),
-    ).document;
+    // The realm has an inspector for every configuration.
+    final look = inspectorDescriptor("dialogue", testTypeId("Dialogue"));
+    final catalog = CheckedEditorCatalog(
+      (authoredCatalog(
+              [
+                declaredRecord(
+                  "Message",
+                  fields: {"title": skir.ScalarKind.text},
+                ),
+                declaredRecord(
+                  "Dialogue",
+                  fields: {
+                    if (nested)
+                      "speech": "Speech"
+                    else
+                      "prefix": skir.ScalarKind.text,
+                  },
+                ),
+                declaredRecord(
+                  "Speech",
+                  fields: {"prefix": skir.ScalarKind.text},
+                ),
+                declaredRecord("Configurations", fields: {"sets": "Sets"}),
+                declaredCollection("Sets", "SetLink"),
+                declaredLink(
+                  "SetLink",
+                  endpoint: "configurations.sets",
+                  target: "Dialogue",
+                ),
+              ],
+              relations: [
+                declaredRelation(
+                  "configurations.sets",
+                  endpointOf(
+                    "configurations.sets",
+                    "Configurations",
+                    cardinality: skir.EndpointCardinality.many,
+                  ),
+                  endpointOf("set.section", "Dialogue"),
+                ),
+              ],
+              endpoints: [
+                endpointBinding(
+                  "configurations.sets",
+                  resource: "Configurations",
+                  path: ["sets", skir.FieldPatternSegment.items],
+                  target: "Dialogue",
+                ),
+              ],
+            ).snapshot.toMutable()
+            ..presentations = [look]
+            ..presentationMaterials = [
+              inspectorMaterial(look, [
+                presentationNode(
+                  "remaining",
+                  skir.PresentationElement.wrapRemainingFields(
+                    skir.RemainingFieldsElement.defaultInstance,
+                  ),
+                ),
+              ]),
+            ])
+          .toFrozen(),
+    );
+    final document = authoredDoc([
+      authoredRecord(subject, {
+        "title": textValue("At the gate"),
+      }, type: typeUse("Message")),
+      authoredRecord(section, {
+        "sets": typedValue(
+          "Sets",
+          skir.DataValue.createListValue(items: [if (nested) item]),
+        ),
+      }, type: typeUse("Configurations")),
+      if (nested)
+        skir.AuthoringResource(id: local, content: style(textValue("Local"))),
+      if (applied)
+        skir.AuthoringResource(
+          id: shared,
+          content: style(textValue("Welcome")),
+        ),
+    ], catalog: catalog).document;
     world.realm = RealmSeed(name: "Main", saved: document);
     world.onStart((started) {
       final realm = started.requireRealm;
@@ -237,6 +259,7 @@ final class InspectorFixture extends Trait {
                           value: override,
                           during: null,
                           book: null,
+                          owner: null,
                         ),
                       if (applied)
                         skir.InspectorLayer(
@@ -244,12 +267,14 @@ final class InspectorFixture extends Trait {
                           value: textValue("Welcome"),
                           during: null,
                           book: null,
+                          owner: null,
                         ),
                       skir.InspectorLayer(
                         at: null,
                         value: textValue("Hello"),
                         during: null,
                         book: null,
+                        owner: null,
                       ),
                     ],
                   ),

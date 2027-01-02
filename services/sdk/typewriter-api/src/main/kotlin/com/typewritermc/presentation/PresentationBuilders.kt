@@ -2,6 +2,7 @@ package com.typewritermc.presentation
 
 import com.typewritermc.authoring.BoundPath
 import com.typewritermc.capability.RealmComputationCapabilityRef
+import com.typewritermc.dsl.TypewriterDsl
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactory
 import com.typewritermc.expression.Handled
@@ -11,6 +12,7 @@ import com.typewritermc.expression.literal
 import com.typewritermc.types.Icon
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.CollectionGraphDirection
 import skirout.editor.v1.presentation.CrossAxisAlignment
@@ -200,6 +202,34 @@ interface TabsScope {
         body: Layout.() -> Unit,
     )
 }
+
+/**
+ * The collections of a selection. Each body holds the list or set input of one collection, whose items hold one link each
+ * and whose `additions` say how one is added. What is left out stays out, whoever takes it in.
+ */
+@TypewriterDsl
+interface SelectionScope {
+    /** The items name what counts, or with [reach] what stands for it. */
+    fun takesIn(
+        reach: SelectionReach? = null,
+        items: Layout.() -> Unit,
+    )
+
+    /** The items name what never counts, or with [reach] what stands for it. */
+    fun leavesOut(
+        reach: SelectionReach? = null,
+        items: Layout.() -> Unit,
+    )
+}
+
+/**
+ * An item that stands for every resource that links to its target through [end], such as the books that have a tag. With
+ * [below], that also counts for the targets below it: those that link to it through [below], and so on.
+ */
+data class SelectionReach(
+    val end: EndpointDefinition,
+    val below: EndpointDefinition? = null,
+)
 
 interface RichTextScope {
     fun run(

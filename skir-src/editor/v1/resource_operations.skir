@@ -258,6 +258,8 @@ struct InspectorLayer(84220029) {
   during: DataValue? = 2;
   /// The book the layer comes from, where that says something.
   book: ResourceId? = 3;
+  /// What the resource the layer is kept in belongs to, when it says something about that one alone.
+  owner: ResourceId? = 4;
 }
 
 /// The path is relative to the contributed record. Layers are ordered with the winner first.

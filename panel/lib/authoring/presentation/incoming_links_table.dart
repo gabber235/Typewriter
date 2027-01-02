@@ -163,7 +163,7 @@ final class _LinkCell extends HookWidget {
       if (await change is EditStageRejected) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        value.traversalDescendants.firstOrNull?.requestFocus();
+        value.goInside();
       });
     }
 

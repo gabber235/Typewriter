@@ -469,6 +469,51 @@ void main() {
     expect(find.text("Discard"), findsNothing);
   });
 
+  testWidgets("a tag shows the books it brings in, and each can be left out "
+      "there and used again", (tester) async {
+    final panel = await _inspect(tester, "Book: Beyond the walls");
+    List<String?> leftOut() => [
+      for (final item
+          in panel.world.requireRealm.document
+              .resource(_named("Book: Beyond the walls"))!
+              .authoredField("imports")!
+              .authoredField("excludedBooks")!
+              .authoredItems!)
+        item.value.authoredLink?.target.resource.value,
+    ];
+    final market = _named("Book: Market days").value;
+    final story = _named("Book: The drowned lighthouse").value;
+    await panel.tapOn(find.text("Imports"));
+    expect(find.text("Brings in 1"), findsOneWidget);
+
+    await panel.tapOn(find.text("World"));
+    await panel.tapOn(find.byTooltip("Leave out The drowned lighthouse"));
+    await panel.eventually(() => expect(leftOut(), [market, story]));
+    expect(find.text("Brings in nothing"), findsOneWidget);
+
+    await panel.tapOn(find.byTooltip("Use Market days again"));
+    await panel.eventually(() => expect(leftOut(), [story]));
+    expect(find.text("Brings in 1"), findsOneWidget);
+  });
+
+  testWidgets("a book sets a value of its own over a shared one and lets it go "
+      "again", (tester) async {
+    final panel = await _inspect(tester, "Book: Beyond the walls");
+    await panel.tapOn(find.text("Configuration"));
+    await panel.eventually(
+      () => expect(find.text("Harbour chat"), findsOneWidget),
+    );
+
+    await panel.tapOn(find.byTooltip("Set Prefix here"));
+    final stop = find.byTooltip("Stop setting Prefix here");
+    await panel.eventually(() => expect(stop, findsOneWidget));
+    expect(find.text("Otherwise"), findsWidgets);
+
+    await panel.tapOn(stop);
+    await panel.eventually(() => expect(stop, findsNothing));
+    expect(find.byTooltip("Set Prefix here"), findsOneWidget);
+  });
+
   testWidgets("a configuration says what its scope is about", (tester) async {
     await _inspect(
       tester,

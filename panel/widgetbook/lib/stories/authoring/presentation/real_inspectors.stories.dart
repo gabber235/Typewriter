@@ -248,6 +248,25 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
   },
 );
 
+/// What a book takes in and what it leaves out, in one list: a tag opens to the
+/// books it brings in, and each of those can be left out there.
+@widgetbook.UseCase(
+  name: "What a book imports",
+  type: InspectorScaffold,
+  path: "Inspector/Links and uses",
+)
+Widget importsUseCase(BuildContext context) => _inspecting(
+  context,
+  options: {
+    "A book, and a tag without one of its books": "Book: Beyond the walls",
+    "Nothing yet": "Book: Toll gate",
+  },
+  // A narrow window keeps the fields in a sheet that a person pulls up first.
+  presses: [
+    if (StoryWindow.of(context) == StoryWindow.desktop) Press.on("Imports"),
+  ],
+);
+
 /// Fields whose type follows from something else, such as the variable an event
 /// is about or the book that is used: once that is known, before it is, while
 /// the Realm looks, and where it cannot tell. While it looks, a shape stands

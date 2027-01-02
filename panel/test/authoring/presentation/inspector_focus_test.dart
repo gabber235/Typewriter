@@ -5,77 +5,45 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  testWidgets("pinning a value and resetting it keeps focus on its row", (
-    tester,
-  ) async {
+  testWidgets("focus goes into the editor of a value that is set here, and "
+      "back to the value when it no longer is", (tester) async {
     final inspector = await _Inspector.show(tester);
-    await inspector.focus(_pin);
+    await inspector.focus(_prefix);
 
     await inspector.panel.press(LogicalKeyboardKey.enter);
-    expect(find.text("Set here"), findsOneWidget);
-    expect(inspector.hasFocusOn(_reset), isTrue);
-
-    await inspector.panel.press(LogicalKeyboardKey.enter);
-    expect(find.text("Set here"), findsNothing);
-    expect(inspector.hasFocusOn(_pin), isTrue);
-  });
-
-  testWidgets("focus stays on editing a value while the control before it "
-      "comes and goes", (tester) async {
-    final inspector = await _Inspector.show(
-      tester,
-      (_, sections) => [
-        for (final section in sections)
-          _withFields(section, [
-            for (final field in section.fields)
-              _field(field, field.layers.toList()),
-          ]),
-      ],
-    );
-    expect(_pin, findsNothing);
-    await inspector.focus(_edit);
-
-    await inspector.panel.press(LogicalKeyboardKey.enter);
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(EditableText),
-      ),
-      "Beware",
-    );
-    await inspector.panel.tapOn(find.text("Set it here"));
-    expect(find.text("Beware"), findsOneWidget);
-    expect(inspector.hasFocusOn(_edit), isTrue);
+    expect(_prefix, findsNothing);
+    final editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.focusNode.hasPrimaryFocus, isTrue);
 
     await inspector.focus(_reset);
     await inspector.panel.press(LogicalKeyboardKey.enter);
     expect(_reset, findsNothing);
-    expect(inspector.hasFocusOn(_edit), isTrue);
+    expect(inspector.hasFocusOn(_prefix), isTrue);
   });
 
   for (final (name, control) in [
     ("link to the source", find.byIcon(Icons.arrow_outward_rounded)),
-    ("list of sources", find.textContaining("other value")),
+    ("list of sources", find.textContaining("more below that")),
   ]) {
-    testWidgets("focus moves to editing the value when its $name goes", (
-      tester,
-    ) async {
+    testWidgets("focus moves to the value when its $name goes", (tester) async {
       final inspector = await _Inspector.show(
         tester,
         (changed, sections) => [
           for (final section in sections)
             _withFields(section, [
               for (final field in section.fields)
-                _field(field, field.layers.skip(changed ? 1 : 0).toList()),
+                _field(field, [
+                  if (!changed) ...field.layers,
+                  field.layers.last,
+                ]),
             ]),
         ],
       );
       await inspector.focus(control);
 
       await inspector.changeSubject();
-      expect(find.text("The standard value"), findsOneWidget);
       expect(control, findsNothing);
-      expect(inspector.hasFocusOn(_edit), isTrue);
+      expect(inspector.hasFocusOn(_prefix), isTrue);
     });
   }
 
@@ -98,16 +66,16 @@ void main() {
               value: textValue("Good day"),
               during: null,
               book: null,
+              owner: null,
             ),
           ], name: "greeting"),
         ],
       );
       return changed ? [other, ...sections] : [...sections, other];
     }, answered.future);
-    final greeting = _iconOf("Set Greeting here");
-    final prefix = _iconOf("Set Prefix here");
+    final greeting = _valueOf("Greeting");
     bool greetingIsFirst() =>
-        tester.getTopLeft(greeting).dy < tester.getTopLeft(prefix).dy;
+        tester.getTopLeft(greeting).dy < tester.getTopLeft(_prefix).dy;
     expect(greetingIsFirst(), isFalse);
     await inspector.focus(greeting);
     const usable = (
@@ -127,7 +95,7 @@ void main() {
       tappable: false,
     ));
     await inspector.panel.press(LogicalKeyboardKey.enter);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(EditableText), findsNothing);
 
     answered.complete();
     await inspector.panel.settle();
@@ -137,12 +105,14 @@ void main() {
   });
 }
 
-final _pin = find.byIcon(Icons.push_pin_outlined);
+final _prefix = _valueOf("Prefix");
 final _reset = find.byIcon(Icons.restart_alt);
-final _edit = find.byIcon(Icons.edit_outlined);
 
-Finder _iconOf(String tooltip) =>
-    find.descendant(of: find.byTooltip(tooltip), matching: find.byType(Icon));
+/// The value of [field] while it is set elsewhere, which pressing sets here.
+Finder _valueOf(String field) => find.descendant(
+  of: find.byTooltip("Set $field here"),
+  matching: find.byType(Text),
+);
 
 typedef _Answer = List<skir.InspectorSection> Function(
   bool changed,

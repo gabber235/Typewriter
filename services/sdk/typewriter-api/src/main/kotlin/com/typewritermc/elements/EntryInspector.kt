@@ -16,6 +16,7 @@ import com.typewritermc.expression.not
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.shortcuts.trim
 import com.typewritermc.formula.Var
+import com.typewritermc.library.inspectorLayout
 import com.typewritermc.presentation.Control
 import com.typewritermc.presentation.Layout
 import com.typewritermc.presentation.PlainChoice
@@ -132,7 +133,7 @@ object EntryInspectorPresentation : Authoring {
                     }
                 }
                 tab("configuration", literal("Configuration")) {
-                    steps(spacing = Spacing(14.0)) {
+                    inspectorLayout {
                         section { page { label("Page") } }
                         slot(CONFIGURATION)
                     }

@@ -25,7 +25,11 @@ final class _InspectorSections extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final workspace = useListenable(binding.workspace);
-    final revision = workspace.workspace.revision;
+    // A closed tab keeps what it showed, and catches up when it opens.
+    final visible = TickerMode.valuesOf(context).enabled;
+    final seen = useRef(workspace.workspace.revision);
+    if (visible) seen.value = workspace.workspace.revision;
+    final revision = seen.value;
     final retry = useState(0);
     final opened = useState(<skir.InspectorSectionId>{});
     // A reset can remove the last source. Keep its section open at the
@@ -49,7 +53,31 @@ final class _InspectorSections extends HookWidget {
     final latest = useRef<List<skir.InspectorSection>?>(null);
     final done = response.connectionState == ConnectionState.done;
     if (done) latest.value = response.data ?? latest.value;
-    final all = latest.value ?? const <skir.InspectorSection>[];
+    return useMemoized(
+      () => _content(
+        context,
+        latest: latest.value,
+        opened: opened.value,
+        reveal: reveal,
+        error: done ? response.error : null,
+        done: done,
+        retry: () => retry.value++,
+      ),
+      [if (visible) Object() else response, opened.value, context.theme],
+    );
+  }
+
+  /// What [latest] says, or why nothing newer came.
+  Widget _content(
+    BuildContext context, {
+    required List<skir.InspectorSection>? latest,
+    required Set<skir.InspectorSectionId> opened,
+    required ValueChanged<skir.InspectorSectionId> reveal,
+    required Object? error,
+    required bool done,
+    required VoidCallback retry,
+  }) {
+    final all = latest ?? const <skir.InspectorSection>[];
     final styles = [
       for (final section in all)
         if (section.writer == skir.InspectorWriter.newConfiguration) section.id,
@@ -62,14 +90,14 @@ final class _InspectorSections extends HookWidget {
                     section.writer != skir.InspectorWriter.newConfiguration,
               )
               .toList();
-    final error = done ? response.error : null;
     if (error == null && sections.isEmpty && styles.isEmpty) {
-      return done && latest.value != null && !creationOnly && expand == null
+      return done && latest != null && !creationOnly && expand == null
           ? Block(
               child: SizedBox(
                 width: double.infinity,
                 child: Text(
-                  "There are no shared values to change here.",
+                  "Nothing that is shared applies to this, so there is "
+                  "nothing to configure.",
                   style: helperTextStyleOf(context).resolve({}),
                 ),
               ),
@@ -82,12 +110,10 @@ final class _InspectorSections extends HookWidget {
           (section) =>
               section.writer == skir.InspectorWriter.configuration &&
               section.sources.isEmpty &&
-              !opened.value.contains(section.id),
+              !opened.contains(section.id),
         )
         .toList();
-    String title(skir.InspectorSectionId id) => binding.document
-        .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
-        .sentenceCase();
+    _Style look(skir.InspectorSectionId id) => _Style.of(binding.document, id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space3,
@@ -107,7 +133,7 @@ final class _InspectorSections extends HookWidget {
                 label: "Try again",
                 icon: const Icon(Icons.refresh),
                 strength: ButtonStrength.plain,
-                onPressed: () => retry.value++,
+                onPressed: retry,
               ),
             ],
           ),
@@ -120,11 +146,7 @@ final class _InspectorSections extends HookWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: context.spacing.space3,
                 children: [
-                  if (expand == null)
-                    Text(
-                      title(section.id),
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+                  if (expand == null) _StyleTitle(look(section.id)),
                   for (final field in section.fields)
                     if (field.expandable)
                       _FoldedFields(
@@ -165,31 +187,25 @@ final class _InspectorSections extends HookWidget {
               ),
             ),
         if (expand == null && unused.isNotEmpty)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ContextMenuRegion(
-              enableGestures: false,
-              items: [
+          Block(
+            room: EdgeInsets.all(context.spacing.space1),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 for (final section in unused)
-                  MenuItem(
-                    label: title(section.id),
-                    onPressed: () => reveal(section.id),
+                  _UnusedStyle(
+                    key: ValueKey(section.id),
+                    style: look(section.id),
+                    onPressed: ready ? () => reveal(section.id) : null,
                   ),
               ],
-              builder: (context, menu, _) => Button(
-                label: "Change shared values here",
-                icon: const Icon(Icons.add),
-                strength: ButtonStrength.plain,
-                size: ButtonSize.small,
-                onPressed: ready ? ContextMenuRegion.onPress(menu) : null,
-              ),
             ),
           ),
         if (styles.isNotEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: _NewConfigurationButton(
-              styles: {for (final style in styles) style: title(style)},
+              styles: {for (final style in styles) style: look(style).name},
               onCreate: ready && !binding.blocked
                   ? (style, request) => binding.changeConfiguration(
                       commands,
@@ -203,6 +219,86 @@ final class _InspectorSections extends HookWidget {
       ],
     );
   }
+}
+
+/// How a kind of configuration presents itself.
+@immutable
+final class _Style {
+  const _Style({required this.name, required this.about, required this.icon});
+
+  factory _Style.of(AuthoringDocument document, skir.InspectorSectionId id) {
+    final display = document.catalog.typeDisplay(id.subjectType.definition);
+    return _Style(
+      name: document
+          .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
+          .sentenceCase(),
+      about: display?.description.trim() ?? "",
+      icon: display?.icon.iconValue,
+    );
+  }
+
+  final String name;
+
+  /// What it is for, or empty.
+  final String about;
+  final IconValue? icon;
+}
+
+class _StyleTitle extends StatelessWidget {
+  const _StyleTitle(this.style);
+
+  final _Style style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: context.spacing.space2,
+    children: [
+      if (style.icon case final icon?) Icones.value(icon, size: 18),
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(style.name, style: context.theme.textTheme.labelLarge),
+        ),
+      ),
+    ],
+  );
+}
+
+/// A kind of configuration nothing sets yet. Pressing it opens its values.
+class _UnusedStyle extends StatelessWidget {
+  const _UnusedStyle({required this.style, required this.onPressed, super.key});
+
+  final _Style style;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    label: "Configure ${style.name}",
+    onPressed: onPressed,
+    child: Padding(
+      padding: EdgeInsets.all(context.spacing.space2),
+      child: Row(
+        spacing: context.spacing.space3,
+        children: [
+          if (style.icon case final icon?) Icones.value(icon, size: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(style.name, style: context.theme.textTheme.labelLarge),
+                if (style.about.isNotEmpty)
+                  Text(
+                    style.about,
+                    style: helperTextStyleOf(context).resolve({}),
+                  ),
+              ],
+            ),
+          ),
+          const Icon(Icons.add_rounded, size: 18),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The block a shared section lies on, unless it is part of another one.
@@ -233,11 +329,17 @@ extension on skir.InspectorField {
         case final expression?) {
       return expression;
     }
+    // What can also be a formula keeps its own value one step further in.
+    if (stored.authoredField("value") case final held?
+        when value is skir.DataValue_recordWrapper &&
+            value.value.fields.length == 1) {
+      return summary(document, held);
+    }
     return switch (value) {
       skir.DataValue.unfilled => "Not filled in yet",
       skir.DataValue.null_ => "None",
       skir.DataValue_stringValueWrapper(:final value) =>
-        value.isEmpty ? "Empty text" : value,
+        value.trim().isEmpty ? "Empty text" : value.withoutMarkup.trim(),
       skir.DataValue_integerWrapper(:final value) => value,
       skir.DataValue_floatWrapper(:final value) => value.toString(),
       skir.DataValue_decimalWrapper(:final value) => value,
@@ -431,6 +533,29 @@ final class _FoldedFields extends HookWidget {
   }
 }
 
+/// Keeps the focus on [child] while it is only disabled until an answer comes.
+class _KeepsFocus extends StatelessWidget {
+  const _KeepsFocus({required this.pending, required this.child, super.key});
+
+  final bool pending;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      // Flutter takes focus from a disabled control, except in directional
+      // navigation.
+      data: pending
+          ? media.copyWith(navigationMode: NavigationMode.directional)
+          : media,
+      child: child,
+    );
+  }
+}
+
+/// One value of a configuration. While it is set elsewhere it tells where, and
+/// pressing it sets it here, in the editor every other field of its type has.
 final class _InspectorField extends HookWidget {
   const _InspectorField({
     required this.binding,
@@ -455,354 +580,265 @@ final class _InspectorField extends HookWidget {
   final bool waiting;
   final VoidCallback onChange;
 
-  String source(skir.InspectorLayer? layer) {
-    if (layer == null) return "Not set anywhere";
+  String _source(skir.InspectorLayer layer) {
     final id = layer.at?.resource;
-    if (id == null) return "The standard value";
-    if (id == section.local) return "Set here";
+    if (id == null) return "Standard";
     final record = binding.document.resource(id);
-    return record == null
-        ? "From a shared configuration"
-        : "From ${binding.document.catalog.appearanceOf(record).name}";
+    if (record == null) return "A shared configuration";
+    // One that belongs to a single owner goes by that owner.
+    return binding.document.nameOf(layer.owner ?? id);
   }
 
-  /// Whether [layer] comes from another resource that can be opened.
-  bool _links(skir.InspectorLayer? layer) {
-    final id = layer?.at?.resource;
-    return id != null && id != section.local && openResource != null;
+  /// Where [layer] is set, when that is another resource to go to.
+  skir.ResourceId? _elsewhere(skir.InspectorLayer? layer) =>
+      switch (layer?.at?.resource) {
+        null => null,
+        final id when id == section.local => null,
+        final id => layer!.owner ?? id,
+      };
+
+  /// What setting it here starts with. A formula from elsewhere can read what
+  /// is below it there, which is something else here.
+  skir.ConfigurationChange get _start {
+    final shown = field.layers.firstOrNull;
+    if (shown == null) return skir.ConfigurationChange.wrapSet(_nothing);
+    if (field.canPin) return skir.ConfigurationChange.wrapPin(shown.value);
+    return skir.ConfigurationChange.wrapSet(
+      shown.at == null ? shown.value : _nothing,
+    );
   }
+
+  static final _nothing = skir.DataValue.unfilled;
 
   @override
   Widget build(BuildContext context) {
     final busy = useState(false);
     final expanded = useState(false);
     final first = field.layers.firstOrNull;
-    final local = section.local != null && first?.at?.resource == section.local;
-    final editable = section.writer == skir.InspectorWriter.configuration;
-    final linked = _links(first);
-    final resettable = editable && (local || field.canPin);
-    final theme = Theme.of(context);
+    final own = section.local != null && first?.at?.resource == section.local
+        ? first!.at
+        : null;
+    final others = field.layers.skip(1).toList();
+    final pending = waiting || busy.value;
 
-    // Another source can take away the control that has focus. The row itself
-    // stays, so focus moves to the control every editable row has.
-    final edit = useFocusNode();
-    final originLink = useFocusNode();
+    final line = useFocusNode();
+    final editor = useFocusNode(
+      canRequestFocus: false,
+      skipTraversal: true,
+      debugLabel: "value of ${field.label}",
+    );
     final reset = useFocusNode();
-    final sources = useFocusNode();
-    final leaving = [
-      if (!linked) originLink,
-      if (!resettable) reset,
-      if (field.layers.length < 2) sources,
-    ];
+    final origin = useFocusNode();
+    final more = useFocusNode();
+    // The value moves between a line and an editor, and each has its own focus.
+    final moving = useRef(false);
+    final had = useRef(false)
+      ..value =
+          moving.value ||
+          line.hasFocus ||
+          editor.hasFocus ||
+          reset.hasFocus ||
+          (origin.hasFocus && _elsewhere(first) == null) ||
+          (more.hasFocus && others.isEmpty);
     useEffect(() {
-      if (editable && leaving.any((node) => node.hasFocus)) edit.requestFocus();
+      if (!had.value) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        moving.value = false;
+        if (own == null) {
+          line.requestFocus();
+        } else {
+          editor.goInside();
+        }
+      });
       return null;
-    });
+    }, [own, _elsewhere(first) == null, others.isEmpty]);
 
-    Future<EditStageResult> change(skir.ConfigurationChange action) async {
+    Future<void> change(skir.ConfigurationChange action) async {
       busy.value = true;
+      moving.value = true;
       onChange();
       try {
-        return await binding.changeConfiguration(
+        final result = await binding.changeConfiguration(
           commands,
           section.id,
           field.path,
           action,
         );
+        if (result case EditStageRejected(:final message)) {
+          moving.value = false;
+          binding.reportStatus(message);
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
     }
 
-    Widget action({
-      required FocusNode focus,
-      required String tooltip,
-      required IconData icon,
-      required VoidCallback onPressed,
-    }) {
-      final pending = waiting || busy.value;
-      final media = MediaQuery.of(context);
-      return MediaQuery(
-        key: ObjectKey(focus),
-        // Flutter takes focus from a disabled button, except in directional
-        // navigation. A pending button is only disabled until the answer, so
-        // it keeps its focus.
-        data: pending
-            ? media.copyWith(navigationMode: NavigationMode.directional)
-            : media,
-        child: Button.icon(
-          focusNode: focus,
-          size: ButtonSize.small,
-          label: tooltip,
-          icon: Icon(icon),
-          onPressed: enabled && !pending ? onPressed : null,
-        ),
-      );
-    }
-
-    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) => _SourceLink(
-      label: source(layer),
+    final quiet = helperTextStyleOf(context).resolve({});
+    Widget from(skir.InspectorLayer layer, {FocusNode? focus}) => _SourceLink(
+      label: _source(layer),
       field: field.label,
       focusNode: focus,
-      onPressed: _links(layer) ? () => openResource!(layer.at!.resource) : null,
+      onPressed: switch (_elsewhere(layer)) {
+        final id? when openResource != null => () => openResource!(id),
+        _ => null,
+      },
     );
 
-    final others = field.layers.skip(1).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space1,
+    return StepColumn(
+      gap: context.spacing.space1,
       children: [
-        Text(field.label, style: theme.textTheme.labelMedium),
-        Well(
-          enabled: editable,
-          reacts: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: controlHeight),
-            child: Row(
-              children: [
-                SizedBox(width: context.spacing.space3),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 24),
+          child: Row(
+            spacing: context.spacing.space2,
+            children: [
+              Expanded(
+                child: Text(
+                  field.label,
+                  style: context.theme.textTheme.labelMedium,
+                ),
+              ),
+              if (own != null)
+                _KeepsFocus(
+                  key: ObjectKey(reset),
+                  pending: pending,
+                  child: Button.icon(
+                    focusNode: reset,
+                    size: ButtonSize.small,
+                    label: "Stop setting ${field.label} here",
+                    icon: const Icon(Icons.restart_alt),
+                    onPressed: enabled && !pending
+                        ? () => change(skir.ConfigurationChange.unset)
+                        : null,
+                  ),
+                )
+              else if (first != null)
                 Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: from(first, focus: origin),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (own != null)
+          Focus(
+            focusNode: editor,
+            canRequestFocus: false,
+            skipTraversal: true,
+            child: AuthoredResourceInspection(
+              key: ValueKey(own),
+              resource: own.resource,
+              part: ResourcePart(own.path, name: field.label),
+              workspace: binding.workspace,
+              commands: commands,
+              openResource: openResource,
+              conflictShownElsewhere: true,
+            ),
+          )
+        else
+          Well(
+            reacts: enabled,
+            child: _KeepsFocus(
+              pending: pending,
+              child: Pressable(
+                focusNode: line,
+                label: "Set ${field.label} here",
+                tooltip: "Set ${field.label} here",
+                onPressed: enabled && !pending ? () => change(_start) : null,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: controlHeight),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.space3,
                       vertical: context.spacing.space1,
                     ),
-                    // A value from elsewhere is quieter than one set here.
-                    child: Text(
-                      field.summary(binding.document, first?.value),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: local
-                            ? null
-                            : Surface.secondaryForegroundOf(context),
-                      ),
+                    child: Row(
+                      spacing: context.spacing.space2,
+                      children: [
+                        Expanded(
+                          // A value from elsewhere is quieter than one set here.
+                          child: Text(
+                            field.summary(binding.document, first?.value),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.theme.textTheme.bodyMedium?.copyWith(
+                              color: Surface.secondaryForegroundOf(context),
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 16,
+                          color: Surface.secondaryForegroundOf(context),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                if (resettable)
-                  action(
-                    focus: reset,
-                    tooltip: local
-                        ? "Stop setting ${field.label} here"
-                        : "Keep this ${field.label} here",
-                    icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
-                    onPressed: () => change(
-                      local
-                          ? skir.ConfigurationChange.unset
-                          : skir.ConfigurationChange.wrapPin(first!.value),
-                    ),
-                  ),
-                if (editable)
-                  action(
-                    focus: edit,
-                    tooltip: local
-                        ? "Change ${field.label}"
-                        : "Set ${field.label} here",
-                    icon: Icons.edit_outlined,
-                    onPressed: () => _edit(context, change),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            if (first != null)
-              Flexible(child: origin(first, focus: originLink)),
-            const Spacer(),
-            if (others.isNotEmpty)
-              Button(
-                focusNode: sources,
-                label: expanded.value
-                    ? "Hide the rest"
-                    : others.length == 1
-                    ? "1 other value"
-                    : "${others.length} other values",
-                strength: ButtonStrength.plain,
-                size: ButtonSize.small,
-                onPressed: () => expanded.value = !expanded.value,
               ),
-          ],
-        ),
-        if (expanded.value && others.isNotEmpty) ...[
-          Text(
-            "Used in this order when nothing above is set",
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: Surface.secondaryForegroundOf(context),
             ),
           ),
-          for (final layer in others)
+        for (final (index, layer) in others.indexed)
+          if (index == 0 || expanded.value)
             Row(
               spacing: context.spacing.space2,
               children: [
+                if (index == 0) Text("Otherwise", style: quiet),
                 Expanded(
                   child: Text(
                     field.summary(binding.document, layer.value),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
+                    style: context.theme.textTheme.bodySmall,
                   ),
                 ),
-                Flexible(child: origin(layer)),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: from(layer),
+                  ),
+                ),
               ],
             ),
-        ],
+        if (others.length > 1)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Semantics(
+              expanded: expanded.value,
+              child: Pressable(
+                focusNode: more,
+                radius: 4,
+                onPressed: () => expanded.value = !expanded.value,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: context.spacing.space1,
+                  children: [
+                    Text(
+                      expanded.value
+                          ? "Show less"
+                          : others.length == 2
+                          ? "1 more below that"
+                          : "${others.length - 1} more below that",
+                      style: context.theme.textTheme.bodySmall?.copyWith(
+                        color: Surface.secondaryForegroundOf(context),
+                      ),
+                    ),
+                    Icon(
+                      expanded.value
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 14,
+                      color: Surface.secondaryForegroundOf(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
-  }
-
-  Future<void> _edit(
-    BuildContext context,
-    Future<EditStageResult> Function(skir.ConfigurationChange) change,
-  ) async {
-    // A shared formula would bind inherited to a different source here.
-    final own = field.layers.firstWhereOrNull(
-      (layer) => section.local != null && layer.at?.resource == section.local,
-    );
-    final initial = own ?? (field.canPin ? field.layers.firstOrNull : null);
-    final draft = OperationInputDraft(
-      catalog: binding.document.catalog,
-      type: field.type,
-      value: initial?.value ?? skir.DataValue.unfilled,
-    );
-    // A server fills the override itself. Without one there is nothing saved
-    // here to fill, and a shared source is never filled from this field.
-    final followed = switch (own?.at) {
-      final at? => FollowedDraft(
-        editing: binding.workspace,
-        draft: draft,
-        at: at,
-      ),
-      null => null,
-    };
-    final capabilities = PortablePresentationCapabilities(
-      prepareValue: commands.prepareValue,
-      watchSearch: commands.watchSearch,
-      openResource: openResource,
-    );
-    final host = draft.createHost(
-      savedAt: own?.at,
-      reported: (type) => RealmReportedRows(
-        editing: binding.workspace,
-        read: commands.readCollection,
-        type: type,
-      ),
-      capabilities: capabilities,
-    );
-    try {
-      await showAdvancedDialog<void>(
-        context: context,
-        builder: (dialog) => HookConsumer(
-          builder: (editor, ref, _) {
-            final sending = useState(false);
-            final filling = useState(false);
-            final error = useState<String?>(null);
-            final scope = ref.watch(selectedAuthoringScopeProvider);
-            final engines = scope == null
-                ? null
-                : EngineActions.watch(editor, ref, scope);
-            final availabilityOf = useMemoized(() => engines?.availabilityOf, [
-              engines?.events,
-              engines?.destination,
-            ]);
-            Future<PortablePresentationWriteResult> fill(
-              skir.DataValue event,
-              skir.ValueLocation into,
-            ) async {
-              error.value = null;
-              if (followed == null || !followed.showsSaved) {
-                return PortablePresentationWriteResult.rejected([
-                  PortablePresentationDiagnostic(
-                    code: "override_changed",
-                    message:
-                        "You changed this value. Set it here first, or cancel, "
-                        "and then take it from the server.",
-                    severity: skir.DiagnosticSeverity.error,
-                  ),
-                ]);
-              }
-              filling.value = true;
-              try {
-                return await engines!.fill(event, into);
-              } finally {
-                if (editor.mounted) filling.value = false;
-              }
-            }
-
-            host.capabilities = capabilities.copyWith(
-              emitEvent: engines?.emit,
-              fillField: engines == null ? null : fill,
-              watchEvent: availabilityOf,
-            );
-            return PopScope(
-              canPop: !sending.value,
-              child: AlertDialog(
-                title: Text("${field.label}, only here"),
-                content: SizedBox(
-                  width: 420,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AbsorbPointer(
-                          absorbing: sending.value,
-                          child: ExcludeFocus(
-                            excluding: sending.value,
-                            child: PortablePresentationRenderer(
-                              host: host,
-                              hostContext:
-                                  engines?.hostContext() ?? HostContext.empty,
-                              onStatus: (message) => error.value = message,
-                            ),
-                          ),
-                        ),
-                        if (error.value case final message?) Text(message),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  Button(
-                    label: "Cancel",
-                    strength: ButtonStrength.plain,
-                    onPressed: sending.value
-                        ? null
-                        : () => Navigator.pop(dialog),
-                  ),
-                  Button(
-                    label: "Set it here",
-                    strength: ButtonStrength.solid,
-                    onPressed: sending.value || filling.value
-                        ? null
-                        : () async {
-                            if (!context.mounted) {
-                              error.value = "This field is no longer available. Copy your changes before closing.";
-                              return;
-                            }
-                            sending.value = true;
-                            final result = await change(
-                              skir.ConfigurationChange.wrapSet(draft.value),
-                            );
-                            if (!dialog.mounted) return;
-                            if (result case EditStageRejected(:final message)) {
-                              error.value = message;
-                              sending.value = false;
-                            } else {
-                              Navigator.pop(dialog);
-                            }
-                          },
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      );
-    } finally {
-      followed?.dispose();
-      host.dispose();
-      draft.dispose();
-    }
   }
 }

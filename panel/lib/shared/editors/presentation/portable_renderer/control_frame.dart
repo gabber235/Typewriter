@@ -186,18 +186,26 @@ String? _inputSemanticLabel(
     scope.associationFor(control).semanticLabel ??
     _PortableHeaderTitle.maybeOf(context);
 
-/// Labels one native editor whose decoration contains only display content.
-/// Authored actions and other editable controls remain siblings of this child.
+/// Names one native editor, and reads what decorates it along with its text.
+///
+/// One with [buttons] in it names only its text, so that each button keeps a
+/// name of its own.
 Widget _semanticInput(
   skir.BoundControl control,
   PortablePresentationScope scope,
-  Widget child,
-) => Builder(
-  builder: (context) => MergeSemantics(
-    child: Semantics(
-      label: _inputSemanticLabel(context, control, scope) ?? "",
-      hint: scope.associationFor(control).description,
-      child: child,
-    ),
-  ),
+  Widget Function(String? label, String? hint) field, {
+  bool buttons = false,
+}) => Builder(
+  builder: (context) {
+    final label = _inputSemanticLabel(context, control, scope);
+    final hint = scope.associationFor(control).description;
+    if (buttons) return field(label, hint);
+    return MergeSemantics(
+      child: Semantics(
+        label: label ?? "",
+        hint: hint,
+        child: field(null, null),
+      ),
+    );
+  },
 );

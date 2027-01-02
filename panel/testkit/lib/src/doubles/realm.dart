@@ -681,6 +681,21 @@ final class FakeRealm {
     );
   }
 
+  /// The saved document with the unsaved edits of [context] over it. Its links
+  /// are the saved ones.
+  AuthoringDocument _workingOn(skir.OperationWorkingContext context) =>
+      document.copyWith(
+        entries: {
+          for (final MapEntry(:key, :value) in document.entries.entries)
+            if (!context.overlay.removals.contains(key)) key: value,
+          for (final upsert in context.overlay.upserts)
+            upsert.resource: skir.AuthoringResource(
+              id: upsert.resource,
+              content: upsert.content,
+            ),
+        },
+      );
+
   /// Null where the Realm refuses the read, since there is no link to make.
   Set<skir.ResourceId>? _linkTargets(
     skir.LinkTargetCollection source,
@@ -1046,12 +1061,16 @@ final class FakeRealm {
     reload: () async {},
     inspectResource: (request) =>
         answerInspection?.call(request) ??
-        _answer(
-          () => skir.InspectResourceResult.createResolved(
+        _answer(() {
+          final working = _workingOn(request.context);
+          return skir.InspectResourceResult.createResolved(
             revision: request.revision,
-            sections: const [],
-          ),
-        ),
+            sections: working.currentConfigurations(
+              request.subject,
+              answers?.sharedWith(request.subject, working) ?? const [],
+            ),
+          );
+        }),
     resolveResourceOperations: (request) =>
         answerResourceOperations?.call(request) ??
         _answer(
@@ -1094,6 +1113,19 @@ final class FakeRealm {
     prepareAuthoringAction: (request) =>
         answerPrepareAction?.call(request) ??
         _answer(() {
+          if (request.action case skir.AuthoringAction_configurationWrapper(
+            value: final change,
+          )) {
+            final edit = AuthoringEdit.fromDocument(_workingOn(request.context))
+              ..changeConfiguration(request.invocation.targets.single, change);
+            return skir.AuthoringActionResult.createPreview(
+              invocationId: request.invocation.invocationId,
+              inputRevision: request.inputRevision,
+              edit: edit.prepare(),
+              consequence: null,
+              selection: skir.OperationSelectionEffect.unchanged,
+            );
+          }
           final action =
               (request.action as skir.AuthoringAction_operationWrapper).value;
           final operation = _operations.firstWhere(

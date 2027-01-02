@@ -50,25 +50,28 @@ interface CollectionAddContentScope {
     fun additions(body: AdditionsScope.() -> Unit)
 }
 
-/** The ways to add an item, each with a button of its own. */
+/** The ways to add an item, each with a button of its own. What adding one means goes in `about`. */
 @TypewriterDsl
 interface AdditionsScope {
     /** Adds an item that starts as its type says. */
     fun plain(
         label: String,
         icon: String = "material-symbols:add-rounded",
+        about: String? = null,
     )
 
     /** Lets the creator choose what the new item links to first. Only for items that hold one link each. */
     fun existing(
         label: String,
         icon: String = "material-symbols:add-link-rounded",
+        about: String? = null,
     )
 
     /** Creates something the new item links to, beside what holds the items. Only for items that hold one link each. */
     fun created(
         label: String,
         icon: String = "material-symbols:add-rounded",
+        about: String? = null,
     )
 }
 

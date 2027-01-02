@@ -152,6 +152,14 @@ abstract interface class PortableLinkHost {
   /// book and the chapter of a page. Empty for what lies in nothing.
   List<String> placeOf(skir.ResourceId resource);
 
+  /// Every resource that links through one of [ends] to [target] or to one
+  /// below it. One is below another that it links to through one of [through].
+  Set<skir.ResourceId> whatLinksTo(
+    skir.ResourceId target, {
+    required Iterable<skir.EndpointId> ends,
+    required Iterable<skir.EndpointId> through,
+  });
+
   /// Searches the resources the link at [source] can select, which may be an
   /// item not written yet. [collection] keeps what that collection lets a
   /// creator choose. Null when no Realm can be asked.
