@@ -2,11 +2,11 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A made up panel: its bar, its sidebar and an open page. It is only read for
 /// its shapes, while nothing of the real one is known.
-class PanelSample extends StatelessWidget {
+class PanelSample extends ConsumerWidget {
   const PanelSample({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final space = context.spacing;
     final wide = !context.isMobile;
     return ColoredBox(
@@ -16,7 +16,10 @@ class PanelSample extends StatelessWidget {
           SizedBox(
             height: 56,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.space5),
+              padding: EdgeInsets.only(
+                left: (ref.watch(windowBarProvider) ?? 0) + space.space5,
+                right: space.space5,
+              ),
               child: Row(
                 spacing: space.space4,
                 children: [

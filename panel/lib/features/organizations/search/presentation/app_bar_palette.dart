@@ -184,8 +184,12 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
       if (asked != null) _search(asked);
     });
     final ring = context.isMobile ? 0.0 : _ring;
+    // In a title bar it stands in line with the buttons of the window.
+    final margin = ref.watch(windowBarProvider) == null
+        ? _margin
+        : (WindowBar.height - _height) / 2 - ring;
     final rest =
-        MediaQuery.paddingOf(context).top + _margin + 2 * ring + _height;
+        MediaQuery.paddingOf(context).top + margin + 2 * ring + _height;
     return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
@@ -202,7 +206,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
               top: 0,
               left: 0,
               right: 0,
-              child: _bar(context, shell.biggest),
+              child: _bar(context, shell.biggest, margin),
             ),
             // The workspace keeps its place and size in the layout and is
             // only painted lower, so nothing in it changes while the palette
@@ -236,7 +240,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
     );
   }
 
-  Widget _bar(BuildContext context, Size shell) {
+  Widget _bar(BuildContext context, Size shell, double margin) {
     final rest = context.colors.ground;
     final open = context.colors.surfaceContainer;
     final radius = context.shapes.mediumBorderRadius;
@@ -247,7 +251,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
         id: "appbar",
         // The ring below follows the bar, not the folded results under it.
         highlightOnFocus: false,
-        margin: const EdgeInsets.fromLTRB(_margin, _margin, _margin, 0),
+        margin: EdgeInsets.fromLTRB(_margin, margin, _margin, 0),
         borderRadius: null,
         child: _BarRing(
           // While open, the ring around the query takes its place.
@@ -365,11 +369,12 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   Widget _stripOf(BuildContext context) => LayoutBuilder(
     key: _strip,
     builder: (context, constraints) {
-      final full = Rect.fromLTWH(
-        8,
+      final controls = ref.watch(windowBarProvider) ?? 0;
+      final full = Rect.fromLTRB(
+        controls + 8,
         (constraints.maxHeight - 40) / 2,
-        constraints.maxWidth - 16,
-        40,
+        constraints.maxWidth - 8,
+        (constraints.maxHeight + 40) / 2,
       );
       final session = _session;
       return Stack(
@@ -380,8 +385,9 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
               child: _inert(
                 when: _open,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.space2,
+                  padding: EdgeInsets.only(
+                    left: controls + context.spacing.space2,
+                    right: context.spacing.space2,
                   ),
                   child: Row(
                     spacing: context.spacing.space1,
