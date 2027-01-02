@@ -14,9 +14,6 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   # Flutter beta: the upstream release archive behind a launcher (devenv.nix).
-  # Held at Flutter 3.51.0-0.1.pre: from 3.52.0-0.2.pre, `dart.library.html` is false in browsers, so
-  # adaptive_number 1.0.0 (below oidc, through ed25519_edwards) loads its stub and web sign in fails
-  # on Ed25519 tokens. Lift it once oidc verifies them without that package or it is fixed.
   flutter-overlay:
     url: github:gabber235/flutter-overlay
     inputs:
