@@ -18,12 +18,8 @@ void main() {
         asked.add(call.method);
         return call.method == "controls" ? 78.0 : null;
       });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
+      addTearDown(WindowBar.prepare);
+      await WindowBar.prepare();
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
@@ -82,6 +78,20 @@ void main() {
       await tester.tapAt(const Offset(200, 20));
       await tester.pump(const Duration(seconds: 1));
       expect(asked, isEmpty, reason: "two slow clicks are no double click");
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets("is known before anything is drawn", (tester) async {
+      await show(tester);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          child: const MaterialApp(home: Scaffold(body: PanelSample())),
+        ),
+      );
+      final name = tester.getRect(find.text("Riverside"));
+      expect(name.left, greaterThan(78));
+      expect(name.center.dy, closeTo(WindowBar.height / 2, 1));
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets("gives its room back on a full screen", (tester) async {

@@ -14,20 +14,25 @@ class WindowBar extends _$WindowBar {
 
   static const _channel = MethodChannel("typewriter/window_bar");
 
-  @override
-  double? build() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return null;
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == "controls") state = call.arguments as double?;
-    });
-    ref.onDispose(() => _channel.setMethodCallHandler(null));
-    unawaited(_ask());
-    return null;
+  static double? _controls;
+
+  /// Asks the window before the first frame, which would otherwise draw behind
+  /// its buttons.
+  static Future<void> prepare() async {
+    final replaces = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    _controls = replaces
+        ? await _channel.invokeMethod<double>("controls")
+        : null;
   }
 
-  Future<void> _ask() async {
-    final controls = await _channel.invokeMethod<double>("controls");
-    if (ref.mounted) state = controls;
+  @override
+  double? build() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method != "controls") return;
+      state = _controls = call.arguments as double?;
+    });
+    ref.onDispose(() => _channel.setMethodCallHandler(null));
+    return _controls;
   }
 
   /// Lets the window follow the pointer that is down now.

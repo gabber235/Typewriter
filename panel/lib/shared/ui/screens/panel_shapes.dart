@@ -9,15 +9,16 @@ class PanelSample extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final space = context.spacing;
     final wide = !context.isMobile;
+    final controls = ref.watch(windowBarProvider);
     return ColoredBox(
       color: context.colors.ground,
       child: Column(
         children: [
           SizedBox(
-            height: 56,
+            height: controls == null ? 56 : WindowBar.height,
             child: Padding(
               padding: EdgeInsets.only(
-                left: (ref.watch(windowBarProvider) ?? 0) + space.space5,
+                left: (controls ?? 0) + space.space5,
                 right: space.space5,
               ),
               child: Row(

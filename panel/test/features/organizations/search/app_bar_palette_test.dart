@@ -29,9 +29,12 @@ void main() {
     "the bar and the query leave room for the buttons of a Mac window",
     (tester) async {
       const channel = MethodChannel("typewriter/window_bar");
-      final messenger = tester.binding.defaultBinaryMessenger
-        ..setMockMethodCallHandler(channel, (_) async => 78.0);
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => 78.0,
+      );
+      addTearDown(WindowBar.prepare);
+      await WindowBar.prepare();
       final panel = await tester._showRealm();
       expect(
         tester.getRect(find.byType(AppBarPlaces)).left,
