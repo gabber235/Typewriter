@@ -69,24 +69,28 @@ void main() {
         );
 
     /// A page around a focused item, each with its actions.
-    Future<void> show(WidgetTester tester, {double width = 1000}) =>
-        tester.pumpPanel(
-          const [],
-          at: PanelLocation.component(
-            ManagedActionSet(
-              shortcuts: [
-                offers(GeneralCommands.search, "Search", priority: -12),
-                offers(GeneralCommands.showShortcuts, "All", priority: -11),
-                offers(ItemCommands.create, "New book", priority: 100),
-                offers(ItemCommands.copy, "Copy selection", priority: 100),
-                offers(BoardCommands.moveItems, "Move", priority: 100),
-              ],
-              child: ActionSurface([
-                offers(ItemCommands.delete, "Details"),
-              ], rowWidth: width),
-            ),
-          ),
-        );
+    Future<void> show(
+      WidgetTester tester, {
+      double width = 1000,
+      bool motion = false,
+    }) => tester.pumpPanel(
+      const [],
+      motion: motion,
+      at: PanelLocation.component(
+        ManagedActionSet(
+          shortcuts: [
+            offers(GeneralCommands.search, "Search", priority: -12),
+            offers(GeneralCommands.showShortcuts, "All", priority: -11),
+            offers(ItemCommands.create, "New book", priority: 100),
+            offers(ItemCommands.copy, "Copy selection", priority: 100),
+            offers(BoardCommands.moveItems, "Move", priority: 100),
+          ],
+          child: ActionSurface([
+            offers(ItemCommands.delete, "Details"),
+          ], rowWidth: width),
+        ),
+      ),
+    );
 
     testWidgets("puts what is closest to the user furthest to the right", (
       tester,
@@ -122,20 +126,56 @@ void main() {
       expect(find.text("Move"), findsNothing);
     });
 
-    testWidgets("steps back until the pointer comes to it", (tester) async {
-      await show(tester);
-      expect(_strength(tester), lessThan(1));
+    testWidgets("steps back until the pointer comes, each way from the left", (
+      tester,
+    ) async {
+      await show(tester, motion: true);
+      await tester.pumpAndSettle();
+      final back = _strengths(tester);
+      expect(back.toSet(), hasLength(1));
+      expect(back.first, lessThan(1));
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(tester.getCenter(find.byType(ActionRow)));
+      await _frames(tester, 12);
+      final coming = _strengths(tester);
+      expect(coming, [...coming]..sort((a, b) => b.compareTo(a)));
+      expect(coming.first, greaterThan(coming.last));
       await tester.pumpAndSettle();
-      expect(_strength(tester), 1);
+      expect(_strengths(tester).toSet(), {1});
 
       await mouse.moveTo(Offset.zero);
+      await _frames(tester, 12);
+      final going = _strengths(tester);
+      expect(going, [...going]..sort());
+      expect(going.first, lessThan(going.last));
       await tester.pumpAndSettle();
-      expect(_strength(tester), lessThan(1));
+      expect(_strengths(tester), back);
+    });
+
+    testWidgets("goes on to the right when the pointer only passes", (
+      tester,
+    ) async {
+      await show(tester, motion: true);
+      await tester.pumpAndSettle();
+      final back = _strengths(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+
+      await mouse.moveTo(tester.getCenter(find.byType(ActionRow)));
+      await _frames(tester, 8);
+      await mouse.moveTo(Offset.zero);
+      final last = <double>[];
+      for (var frame = 0; frame < 30; frame++) {
+        await _frames(tester, 1);
+        last.add(_strengths(tester).last);
+      }
+      expect(last.max, greaterThan(back.last), reason: "it still comes by");
+      await tester.pumpAndSettle();
+      expect(_strengths(tester), back);
     });
   });
 
@@ -178,7 +218,7 @@ void main() {
       expect(runs, isEmpty);
       expect(find.text("Hold to delete HELLO"), findsOneWidget);
       expect(find.text("You can undo this."), findsOneWidget);
-      expect(_strength(tester), 1);
+      expect(_strengths(tester).toSet(), {1});
       await wait(tester, 800);
       expect(runs, ["delete"]);
 
@@ -319,14 +359,20 @@ void main() {
   });
 }
 
-/// How strongly the whole row shows, once it came to rest.
-double _strength(WidgetTester tester) => tester
-    .widget<AnimatedOpacity>(
-      find
-          .descendant(
-            of: find.byType(ActionRow),
-            matching: find.byType(AnimatedOpacity),
-          )
-          .first,
+Future<void> _frames(WidgetTester tester, int count) async {
+  for (var frame = 0; frame < count; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+/// How strongly each action of the row is drawn, from left to right.
+List<double> _strengths(WidgetTester tester) => tester
+    .renderObject(
+      find.byWidgetPredicate((it) => "${it.runtimeType}" == "_ActionRowLayout"),
     )
-    .opacity;
+    .toDiagnosticsNode()
+    .getProperties()
+    .whereType<IterableProperty<double>>()
+    .singleWhere((it) => it.name == "strengths")
+    .value!
+    .toList();
