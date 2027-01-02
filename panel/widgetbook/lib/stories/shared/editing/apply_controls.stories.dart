@@ -2,49 +2,47 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
-import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
-/// A text field whose change waits for Apply or Discard.
+/// Text fields whose change waits for Apply or Discard: one that is changed,
+/// one with nothing to save, one among a named group of changes, and one whose
+/// answer never comes back. Press Apply on each.
 @widgetbook.UseCase(
   name: "Apply and Discard",
   type: ApplyControls,
   path: "Inspector/Actions",
 )
-Widget applyControlsUseCase(BuildContext context) {
-  final reply = context.knobs.object.segmented(
-    label: "Save reply",
-    options: const ["Confirmed", "Lost"],
-    initialOption: "Confirmed",
-  );
-  final changed = context.knobs.boolean(
-    label: "Unsaved change",
-    initialValue: true,
-  );
-  final group = context.knobs.boolean(label: "Named group of changes");
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      SizedBox(
-        width: 420,
-        child: _ApplyScenario(
-          key: ValueKey(changed),
-          uncertain: reply == "Lost",
-          changed: changed,
-          group: group,
-        ),
-      ),
+Widget applyControlsUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    StoryGroups(
+      width: 420,
+      groups: [
+        for (final (told, changed, group, uncertain) in const [
+          ("Changed", true, false, false),
+          ("Nothing to save", false, false, false),
+          ("A named group of changes", true, true, false),
+          ("The answer to Apply gets lost", true, false, true),
+        ])
+          StoryGroup(told, [
+            _ApplyScenario(
+              uncertain: uncertain,
+              changed: changed,
+              group: group,
+            ),
+          ], stacked: true),
+      ],
     ),
-  );
-}
+  ),
+);
 
 final class _ApplyScenario extends HookWidget {
   const _ApplyScenario({
     required this.uncertain,
     required this.changed,
     required this.group,
-    super.key,
   });
   final bool uncertain;
   final bool changed;

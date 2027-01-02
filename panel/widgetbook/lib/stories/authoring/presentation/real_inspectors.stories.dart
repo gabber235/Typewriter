@@ -149,6 +149,7 @@ const _texts = [
 ];
 
 /// One resource of every type of the town, and of the types it has none of.
+/// Before it arrives, its shape stands in for it.
 @widgetbook.UseCase(
   name: "Every type",
   type: InspectorScaffold,
@@ -169,80 +170,72 @@ Widget everyTypeUseCase(BuildContext context) {
       for (final type in types.keys.toList()..sort()) type: types[type]!,
     },
     initial: "Book",
+    traits: context.knobs.traits("What is opened", {
+      "Is here": const [],
+      "Is on its way": const [realmDocumentLoads],
+    }),
   );
 }
 
+/// Texts, numbers, times and places, each in the inspector of something that
+/// needs one.
 @widgetbook.UseCase(
-  name: "Text",
+  name: "Texts, numbers, times and places",
   type: InspectorScaffold,
   path: "Inspector/Fields",
 )
-Widget textFieldsUseCase(BuildContext context) => _inspecting(
+Widget simpleValuesUseCase(BuildContext context) => _inspecting(
   context,
-  adding: _texts,
-  traits: const [formatsText],
+  adding: const [..._texts, ..._timesAndNumbers, ..._places],
+  traits: [
+    formatsText,
+    ...context.knobs.traits("Players", {
+      "Two online": [
+        playersOnline(["Mira", "Jonas"]),
+      ],
+      "Nobody online": const [],
+    }),
+  ],
   options: {
     "A formatted message": "Rich Message Action: keeper_shouts",
     "A short text": "Switch Server Action: sail_away",
     "A message with a value in it": "Simple Message Action: welcome",
-  },
-);
-
-@widgetbook.UseCase(
-  name: "Numbers, durations and dates",
-  type: InspectorScaffold,
-  path: "Inspector/Fields",
-)
-Widget numbersAndTimesUseCase(BuildContext context) => _inspecting(
-  context,
-  adding: _timesAndNumbers,
-  options: {
     "A schedule": "Calendar Event: low_tide",
     "A duration": "Burn Player Action: too_close_to_the_lamp",
     "An effect with a level": "Add Potion Effect Action: see_in_the_dark",
     "Chances": "Random Gate: weather",
-  },
-);
-
-@widgetbook.UseCase(
-  name: "Places",
-  type: InspectorScaffold,
-  path: "Inspector/Fields",
-)
-Widget placesUseCase(BuildContext context) => _inspecting(
-  context,
-  adding: _places,
-  traits: context.knobs.traits("Players", {
-    "Two online": [
-      playersOnline(["Mira", "Jonas"]),
-    ],
-    "Nobody online": const [],
-  }),
-  options: {
     "Where a player goes": "Teleport Action: to_the_lamp_room",
     "Who is somewhere": "Trigger Audience: in_the_harbour",
   },
 );
 
+/// Values that are one of several kinds, from the slot of a player to an item
+/// with a lot on it. Some kinds hold nothing else, such as a book that runs
+/// once.
 @widgetbook.UseCase(
-  name: "Items",
+  name: "Items and other kinds",
   type: InspectorScaffold,
   path: "Inspector/Fields",
 )
-Widget itemsUseCase(BuildContext context) => _inspecting(
+Widget itemsAndKindsUseCase(BuildContext context) => _inspecting(
   context,
-  adding: _items,
+  adding: const [..._items, ..._kinds],
   options: {
     "An item with a lot on it": "Give Item Action: give_oil",
     "An item at a place": "Drop Item Action: wreckage",
     "Which items count": "Remove Item Action: pay_the_toll",
+    "A long list, on an item": "Give Item Action: sturdy_wings",
+    "Which slot of a player": "Remove Item From Slot Action: hat_off",
+    "What starts an event": "Variable Event: coins_changed",
+    "A book that is reused": "Book: Toll gate",
+    "A book that runs once": "Book: Market days",
   },
 );
 
 @widgetbook.UseCase(
   name: "Links, tags and lists",
   type: InspectorScaffold,
-  path: "Inspector/Fields",
+  path: "Inspector/Links and uses",
 )
 Widget linksAndListsUseCase(BuildContext context) => _inspecting(
   context,
@@ -251,31 +244,14 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
     "What happens next": "Simple Message Action: ask_about_the_light",
     "One of several": "Random Gate: weather",
     "What changes": "Simple Action: pay_reward",
-  },
-);
-
-/// Values that are one of several kinds. Some kinds hold nothing else, such as
-/// a book that runs once.
-@widgetbook.UseCase(
-  name: "One of several kinds",
-  type: InspectorScaffold,
-  path: "Inspector/Fields",
-)
-Widget oneOfSeveralKindsUseCase(BuildContext context) => _inspecting(
-  context,
-  adding: _kinds,
-  options: {
-    "A book that is reused": "Book: Toll gate",
-    "A book that runs once": "Book: Market days",
-    "A long list, on an item": "Give Item Action: sturdy_wings",
-    "Which slot of a player": "Remove Item From Slot Action: hat_off",
-    "What starts an event": "Variable Event: coins_changed",
+    "A condition": "Event: says_the_light_burns",
   },
 );
 
 /// Fields whose type follows from something else, such as the variable an event
 /// is about or the book that is used: once that is known, before it is, while
-/// the Realm looks, and where it cannot tell.
+/// the Realm looks, and where it cannot tell. While it looks, a shape stands
+/// where the field comes.
 @widgetbook.UseCase(
   name: "Types that follow from something else",
   type: InspectorScaffold,
@@ -284,9 +260,9 @@ Widget oneOfSeveralKindsUseCase(BuildContext context) => _inspecting(
 Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
   context,
   options: {
+    "A use with a value of its own": "Use Book: north_gate",
     "An event about a number": "Variable Event: visits_changed",
     "A book and its uses": "Book: Toll gate",
-    "A use with a value of its own": "Use Book: north_gate",
     "A use that leaves it to the book": "Use Book: south_gate",
   },
   traits: context.knobs.traits("The Realm", {
@@ -304,7 +280,9 @@ Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
         ),
       ),
     ],
-    "Is still looking": [_stillLooking],
+    "Is still looking": [
+      contentTypes((_) => Completer<skir.ResolveContentTypesResponse>().future),
+    ],
     "Cannot tell": [
       contentTypes(
         (request) async => _meaning(
@@ -319,27 +297,6 @@ Widget typesThatFollowUseCase(BuildContext context) => _inspecting(
     ],
     "Now says text": [contentTypes((request) async => _meaningText(request))],
   }),
-);
-
-/// The uses of a book while the Realm looks up what each of them asks for. A
-/// shape stands where the field comes, since nothing of its type is known yet.
-///
-/// It has a story of its own because the test that renders every story turns one
-/// knob at a time, and two lead here in "Types that follow from something else".
-@widgetbook.UseCase(
-  name: "A type that is still looked up",
-  type: InspectorScaffold,
-  path: "Inspector/Fields",
-)
-Widget typeStillLookedUpUseCase(BuildContext context) => _inspecting(
-  context,
-  options: const {"A book and its uses": "Book: Toll gate"},
-  traits: [_stillLooking],
-);
-
-/// The Realm never says what a type means.
-final _stillLooking = contentTypes(
-  (_) => Completer<skir.ResolveContentTypesResponse>().future,
 );
 
 /// The Realm's answer in which every type means [meaning].
@@ -369,105 +326,72 @@ skir.ResolveContentTypesResponse _meaningText(
 );
 
 /// Elements the Realm found problems in: each stands at its field, and the
-/// header counts them.
+/// header counts them. The last two hold values nobody filled in yet.
 @widgetbook.UseCase(
   name: "Problems",
   type: InspectorScaffold,
   path: "Inspector/Problems and conflicts",
 )
-Widget unfinishedValuesUseCase(BuildContext context) => _inspecting(
-  context,
-  content: ExampleRealm.troubled,
-  options: {
+Widget unfinishedValuesUseCase(BuildContext context) {
+  const unfilled = {
+    "Where a player goes, nothing filled in": "Teleport Action: nowhere_yet",
+    "A server, nothing filled in": "Switch Server Action: which_server",
+  };
+  const troubled = {
     "A formula that is half written": "Simple Action: pays_the_toll",
     "A name nobody made": "Simple Message Action: reads_the_sign",
     "Another message": "Simple Message Action: lights_a_fire",
     "An event": "Event: asks_the_way",
-  },
-);
+  };
+  return _inspecting(
+    context,
+    options: {...troubled, ...unfilled},
+    adding: const [
+      ExampleResource("Teleport Action", "nowhere_yet"),
+      ExampleResource("Switch Server Action", "which_server"),
+    ],
+    contentOf: (opened) =>
+        troubled.containsKey(opened) ? ExampleRealm.troubled : null,
+  );
+}
 
-/// Values nobody filled in yet.
-@widgetbook.UseCase(
-  name: "Nothing filled in",
-  type: InspectorScaffold,
-  path: "Inspector/Whole inspector",
-)
-Widget nothingFilledInUseCase(BuildContext context) => _inspecting(
-  context,
-  adding: const [
-    ExampleResource("Teleport Action", "nowhere_yet"),
-    ExampleResource("Switch Server Action", "which_server"),
-  ],
-  options: {
-    "Where a player goes": "Teleport Action: nowhere_yet",
-    "Which server": "Switch Server Action: which_server",
-  },
-);
-
-/// Someone else changes the message at the same moment: the notice above the
-/// fields shows both, with the choice which one to keep.
+/// Two people change the same thing at the same moment: the notice above the
+/// fields shows both, with the choice which one to keep. Where that is the page
+/// itself, the notice stands above its canvas too.
 @widgetbook.UseCase(
   name: "Changed by someone else",
   type: InspectorScaffold,
   path: "Inspector/Problems and conflicts",
 )
 Widget changedBySomeoneElseUseCase(BuildContext context) {
-  const message = "Simple Message Action: ask_about_the_light";
-  final resource = _named(ExampleRealm.document, message);
+  final changed = context.knobs.object.segmented(
+    label: "Changed",
+    options: const ["A message", "The page"],
+    initialOption: "A message",
+  );
+  final (named, field, mine, theirs) = changed == "The page"
+      ? (
+          "Sequence: The keeper's request",
+          const ["name"],
+          "The keeper asks",
+          "A favour for the keeper",
+        )
+      : (
+          "Simple Message Action: ask_about_the_light",
+          const ["message", "value"],
+          "Ask the keeper who put the light out.",
+          "Ask the keeper about the dark lamp.",
+        );
+  final resource = _named(ExampleRealm.document, named);
+  void Function(AuthoringEdit) to(String text) =>
+      (edit) => edit.set(
+        authoredFieldLocation(resource, field),
+        skir.DataValue.wrapStringValue(text),
+      );
   return _inspecting(
     context,
-    options: {message: message},
-    traits: [
-      bothChange(
-        resource,
-        mine: (edit) => edit.set(
-          authoredFieldLocation(resource, ["message", "value"]),
-          skir.DataValue.wrapStringValue(
-            "Ask the keeper who put the light out.",
-          ),
-        ),
-        theirs: (edit) => edit.set(
-          authoredFieldLocation(resource, ["message", "value"]),
-          skir.DataValue.wrapStringValue("Ask the keeper about the dark lamp."),
-        ),
-      ),
-    ],
-  );
-}
-
-/// Two people change the page itself at the same moment: the notice stands
-/// above the canvas of the page too, with the room the page gives around it.
-@widgetbook.UseCase(
-  name: "Page changed by someone else",
-  type: ResourceSurface,
-  path: "Inspector/Problems and conflicts",
-)
-Widget pageChangedBySomeoneElseUseCase(BuildContext context) {
-  const page = "Sequence: The keeper's request";
-  final resource = _named(ExampleRealm.document, page);
-  return Story(
-    [
-      signedIn(ada, organization: acme),
-      exampleRealm(),
-      selected([AuthoringResourceIdentifier.inScope(showcaseScope, resource)]),
-      bothChange(
-        resource,
-        mine: (edit) => edit.set(
-          authoredFieldLocation(resource, ["name"]),
-          skir.DataValue.wrapStringValue("The keeper asks"),
-        ),
-        theirs: (edit) => edit.set(
-          authoredFieldLocation(resource, ["name"]),
-          skir.DataValue.wrapStringValue("A favour for the keeper"),
-        ),
-      ),
-    ],
-    at: PanelLocation.route(
-      const RealmRouteTree().surface(
-        showcaseScope,
-        SurfaceTarget.resource(routed: resource),
-      ),
-    ),
+    options: {changed: named},
+    traits: [bothChange(resource, mine: to(mine), theirs: to(theirs))],
   );
 }
 
@@ -505,18 +429,6 @@ Widget severalSelectedUseCase(BuildContext context) {
     ],
   );
 }
-
-/// What is selected has not arrived yet, so its shape stands in for it.
-@widgetbook.UseCase(
-  name: "On its way",
-  type: InspectorScaffold,
-  path: "Inspector/Whole inspector",
-)
-Widget onItsWayUseCase(BuildContext context) => _inspecting(
-  context,
-  options: const {"A message": "Simple Message Action: ask_about_the_light"},
-  traits: const [realmDocumentLoads],
-);
 
 /// Choosing what a link goes to, from the inspector it stands in: what fits by
 /// its name, or why nothing does.
@@ -586,7 +498,8 @@ skir.ResourceId _named(AuthoringDocument document, String name) =>
     ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
 
 /// The whole panel with one of the [options] open, or [several] at once, the
-/// way a click on it shows it.
+/// way a click on it shows it. The Realm holds [contentOf] what is opened, or
+/// the town with what [adding] says.
 Widget _inspecting(
   BuildContext context, {
   required Map<String, String> options,
@@ -595,27 +508,26 @@ Widget _inspecting(
   List<Trait> traits = const [],
   List<Press> presses = const [],
   String? initial,
-  ExampleContent? content,
+  ExampleContent? Function(String opened)? contentOf,
   AuthoringDocument? document,
 }) {
-  document ??= content?.document ?? exampleRealmWith(adding);
-  final names = [
-    ...several,
-    if (several.isEmpty)
-      if (options.length == 1)
-        options.values.single
-      else
-        options[context.knobs.object.dropdown(
+  final opened = several.isNotEmpty
+      ? null
+      : options.length == 1
+      ? options.keys.single
+      : context.knobs.object.dropdown(
           label: "Opens",
           options: options.keys.toList(),
           initialOption: initial ?? options.keys.first,
-        )]!,
-  ];
-  final resources = [for (final name in names) _named(document, name)];
+        );
+  final content = opened == null ? null : contentOf?.call(opened);
+  final shown = document ?? content?.document ?? exampleRealmWith(adding);
+  final names = [...several, if (opened != null) options[opened]!];
+  final resources = [for (final name in names) _named(shown, name)];
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(content: document, review: content?.review),
+      exampleRealm(content: shown, review: content?.review),
       selected([
         for (final resource in resources)
           AuthoringResourceIdentifier.inScope(showcaseScope, resource),
@@ -625,12 +537,12 @@ Widget _inspecting(
     presses: presses,
     // What has a page of its own shows its inspector where it is listed.
     at: PanelLocation.route(
-      const RealmRouteTree().surface(showcaseScope, switch (document.open(
+      const RealmRouteTree().surface(showcaseScope, switch (shown.open(
         resources.first,
       )) {
         final target when target.selected != null => target,
-        _ => document.open(
-          document.relations.parents[resources.first]?.singleOrNull ??
+        _ => shown.open(
+          shown.relations.parents[resources.first]?.singleOrNull ??
               resources.first,
         ),
       }),

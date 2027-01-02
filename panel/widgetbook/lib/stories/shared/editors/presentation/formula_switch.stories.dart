@@ -9,12 +9,7 @@ Widget formulaSwitchUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
-      width: context.knobs.double.slider(
-        label: "Editor width",
-        initialValue: 480,
-        min: 320,
-        max: 900,
-      ),
+      width: 480,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: _FormulaSwitchEditor(

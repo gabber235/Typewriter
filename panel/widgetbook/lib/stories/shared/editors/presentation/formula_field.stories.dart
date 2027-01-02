@@ -1,3 +1,5 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
@@ -8,6 +10,7 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The formula of a field, with a Realm that knows the harbour town and
 /// follows Ada. Type a name, rest the mouse on a part or open the large editor.
+/// Below a formula stands what can be done about a problem in it.
 @widgetbook.UseCase(
   name: "Writing a formula",
   type: FormulaField,
@@ -26,7 +29,7 @@ Widget formulaFieldUseCase(BuildContext context) {
       SizedBox(
         width: 400,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 360),
+          padding: const EdgeInsets.only(top: 16, bottom: 360),
           child: _Written(key: ValueKey(shown), shown: shown),
         ),
       ),
@@ -35,7 +38,8 @@ Widget formulaFieldUseCase(BuildContext context) {
 }
 
 /// The large editor over the field it belongs to. Close it and the caret is
-/// where it was.
+/// where it was. A phone gets the signs its keyboard hides in a row of their
+/// own.
 @widgetbook.UseCase(
   name: "Large formula editor",
   type: FormulaWorkshop,
@@ -64,7 +68,19 @@ enum _Shown {
   suggesting("While typing a name", "Reward", "Int", "keeper_reward * 2"),
   calling("While writing a call", "Reward", "Int", "max(coins, )"),
   explained("Mouse on a name", "Reward", "Int", "keeper_reward * 2"),
-  empty("Nothing yet", "Reward", "Int", "");
+  empty("Nothing yet", "Reward", "Int", ""),
+  sometimes(
+    "Values only some ways bring",
+    "Reward",
+    "Int",
+    "start.bounty + tip",
+  ),
+  nobodyLooked(
+    "The same, and nobody could look",
+    "Reward",
+    "Int",
+    "start.bounty + tip",
+  );
 
   const _Shown(this.label, this.title, this.wanted, this.source);
 
@@ -82,6 +98,25 @@ enum _Shown {
     ],
     calling => [Press.first<EditableText>(), Press.typing("max(coins, ")],
     explained => [Press.resting<EditableText>(from: 40)],
+    // What can be done shows while a person is in the field.
+    sometimes || nobodyLooked => [Press.first<EditableText>()],
+  };
+
+  FormulaHelp get help => switch (this) {
+    sometimes => _uncertain(
+      (_) async => [
+        _fix(
+          "bounty",
+          "Adds the input `bounty` to Pay. The formula then reads "
+              "`bounty + tip`. Still to fill in on the link from Thief.",
+        ),
+        _fix("tip", "Reads the input `tip`, which is there already."),
+      ],
+    ),
+    nobodyLooked => _uncertain(
+      (_) async => throw StateError("The realm is away"),
+    ),
+    _ => const HarbourFormulas().help,
   };
 }
 
@@ -103,10 +138,31 @@ class _Written extends HookWidget {
           title: shown.title,
           semanticLabel: "${shown.title} formula",
           wanted: shown.wanted,
-          help: const HarbourFormulas().help,
+          help: shown.help,
           onChanged: (text) => source.value = text,
         ),
       ],
     );
   }
 }
+
+/// The help for a formula that reads `bounty`, which only some ways bring.
+FormulaHelp _uncertain(FormulaFixer fix) => FormulaHelp(
+  explain: (source) async => skir.FormulaExplanation(
+    problems: [
+      if (source.startsWith("start.bounty"))
+        skir.FormulaTextProblem(
+          span: skir.FormulaTextSpan(start: 0, end: 12),
+          code: "formula_output_sometimes",
+          message: "Only some ways to get here bring `bounty`",
+          needsInput: true,
+        ),
+    ],
+    parts: const [],
+    notes: const [],
+  ),
+  fix: fix,
+);
+
+FormulaFix _fix(String name, String detail) =>
+    FormulaFix(label: "Ask for $name", detail: detail, apply: () => true);

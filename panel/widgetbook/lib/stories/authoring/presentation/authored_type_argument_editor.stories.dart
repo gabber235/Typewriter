@@ -33,6 +33,8 @@ enum _Step {
   };
 }
 
+/// Choosing what kind of value a variable holds, and the review of what that
+/// changes elsewhere.
 @widgetbook.UseCase(
   name: "Kind of value",
   type: AuthoredTypeArgumentEditor,
@@ -72,12 +74,7 @@ Widget authoredTypeArgumentEditorUseCase(BuildContext context) {
           label: "Realm connected",
           initialValue: true,
         ),
-        width: context.knobs.double.slider(
-          label: "Width",
-          initialValue: 480,
-          min: 320,
-          max: 720,
-        ),
+        width: 480,
       ),
     ),
   );
