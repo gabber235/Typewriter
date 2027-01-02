@@ -11,33 +11,17 @@ import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
-const _path = "Library and pages/Page canvas";
+const _page = "Library and pages/Page";
+const _xRay = "Library and pages/X-ray";
 
 /// Made once: the largest takes a moment, and every knob starts a new world.
 final _pages = <int, AuthoringDocument>{};
 
 AuthoringDocument _pageOf(int entries) => _pages[entries] ??= busyPage(entries);
 
-Widget _page(
-  int entries, {
-  List<Trait> traits = const [],
-  WorldStates? states,
-}) => Story(
-  [
-    signedIn(ada, organization: acme),
-    exampleRealm(content: _pageOf(entries)),
-    ...traits,
-  ],
-  states: states,
-  at: PanelLocation.route(
-    const RealmRouteTree().surface(
-      showcaseScope,
-      _pageOf(entries).open(arrivalPage),
-    ),
-  ),
-);
-
-@widgetbook.UseCase(name: "A page of entries", type: Graph, path: _path)
+/// A page with few or many entries on its canvas. The buttons below it are what
+/// somebody else does to them at the same time.
+@widgetbook.UseCase(name: "A page of entries", type: Graph, path: _page)
 Widget pageOfEntriesUseCase(BuildContext context) {
   final entries = context.knobs.object.segmented(
     label: "Entries",
@@ -45,19 +29,36 @@ Widget pageOfEntriesUseCase(BuildContext context) {
     initialOption: 40,
     labelBuilder: (count) => "$count",
   );
-  return _page(entries);
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(content: _pageOf(entries)),
+    ],
+    // Less than these entries have nothing for somebody else to change.
+    states: entries < 5
+        ? null
+        : WorldStates(
+            names: const [
+              "Nobody else",
+              "They move one",
+              "They rename one",
+              "They add one",
+              "They delete one",
+            ],
+            current: (_) => 0,
+            go: (world, state) {
+              if (state == 0) return;
+              world.requireRealm.remoteChange(_changes[state - 1]);
+            },
+          ),
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        _pageOf(entries).open(arrivalPage),
+      ),
+    ),
+  );
 }
-
-@widgetbook.UseCase(name: "Somebody else edits too", type: Graph, path: _path)
-Widget editedTogetherUseCase(BuildContext context) => _page(
-  5,
-  states: WorldStates(
-    names: const ["They move", "They rename", "They add", "They delete"],
-    current: (_) => 0,
-    go: (world, state) =>
-        world.requireRealm.remoteChange((edit) => _changes[state](edit)),
-  ),
-);
 
 skir.ValueLocation _nameOf(skir.ResourceId entry) =>
     skir.ValueLocation(resource: entry, path: editorRootPath.field("name"));
@@ -91,115 +92,55 @@ final _changes = <void Function(AuthoringEdit edit)>[
   },
 ];
 
-AuthoringDocument? _troubled;
+const _plays = "Plays on this page";
 
-/// [document] with cards on [page] that have nothing wrong.
-AuthoringDocument _amongSound(
-  AuthoringDocument document,
-  skir.ResourceId page,
-) {
-  final edit = AuthoringEdit.fromDocument(document);
-  final sound = <skir.ResourceId>[];
-  for (final (index, name) in const [
-    "follows_the_coast",
-    "crosses_the_bridge",
-    "meets_the_ferryman",
-    "waits_for_the_tide",
-    "asks_for_the_way_back",
-    "rests_at_the_inn",
-  ].indexed) {
-    final id = skir.ResourceId(value: "entry:sound_$index");
-    edit
-      ..create(id, blankOf(exampleResource(": calm_sea")))
-      ..set(_nameOf(id), skir.DataValue.wrapStringValue(name))
-      ..moveGraphPlacement(id, index % 3 * 5, index < 3 ? -2 : 2);
-    sound.add(id);
-  }
-  edit.linkDropped(
-    skir.ValueLocation(resource: page, path: editorRootPath.field("elements")),
-    sound,
-  );
-  return edit.toDocument();
-}
-
-/// What the review of the realm finds shows on the cards, near and far. Some
-/// cards of the same colors have nothing wrong, and must not look as if.
-@widgetbook.UseCase(name: "Entries with problems", type: Graph, path: _path)
-Widget entriesWithProblemsUseCase(BuildContext context) {
-  final content = ExampleRealm.troubled;
-  final page = content.named
-      .firstWhere((it) => it.$1.endsWith(": The fork in the road"))
-      .$2;
-  final document = _troubled ??= _amongSound(content.document, page);
+/// What the chosen player does, over the page. What is so now is lit, and what
+/// happened keeps an outline, the newest path brightest. Everything the player
+/// can do here happens with a button below the page, and the time runs on.
+@widgetbook.UseCase(name: "Following a player", type: XRayCard, path: _xRay)
+Widget xRayOnCanvasUseCase(BuildContext context) {
+  final plays =
+      context.knobs.object.segmented(
+        label: "The player",
+        options: const [_plays, "Went many ways before"],
+        initialOption: _plays,
+      ) ==
+      _plays;
+  final document = plays ? harbourPage : _pageOf(300);
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(content: document, review: content.review),
+      exampleRealm(content: document),
+      playersOnline(const ["Steve"]),
+      remembersPlayer("Steve"),
+      if (plays)
+        harbourPlays
+      else
+        playerSeen((_) => _seen[document] ??= manyPaths(document, 20)),
     ],
+    states: plays
+        ? WorldStates(
+            names: [for (final act in HarbourAct.values) act.label],
+            current: (ref) => ref.watch(harbourAct).index,
+            go: (world, state) => world.container
+                .read(harbourGame.notifier)
+                .act(HarbourAct.values[state]),
+          )
+        : null,
     at: PanelLocation.route(
-      const RealmRouteTree().surface(showcaseScope, document.open(page)),
+      const RealmRouteTree().surface(showcaseScope, document.open(arrivalPage)),
     ),
   );
 }
 
-/// The panel has nothing for these types: the shape, the price and the sign
-/// post all come from the extension.
-@widgetbook.UseCase(
-  name: "Cards an extension makes",
-  type: ResourceCardFrame,
-  path: _path,
-)
-Widget cardsOfAnExtensionUseCase(BuildContext context) {
-  final content = ExampleRealm.conformance.content;
-  final page = content.named
-      .firstWhere((it) => it.$1.endsWith(": Everything the extension adds"))
-      .$2;
-  return Story(
-    [
-      signedIn(ada, organization: acme),
-      exampleRealm(definitions: ExampleRealm.conformance),
-    ],
-    at: PanelLocation.route(
-      const RealmRouteTree().surface(
-        showcaseScope,
-        content.document.open(page),
-      ),
-    ),
-  );
-}
-
-/// Everything a player can do on this page happens with a button below it, and
-/// the time runs on. What is so now is lit. What happened keeps an outline.
-@widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)
-Widget xRayOnCanvasUseCase(BuildContext context) => Story(
-  [
-    signedIn(ada, organization: acme),
-    exampleRealm(content: harbourPage),
-    playersOnline(const ["Steve"]),
-    remembersPlayer("Steve"),
-    harbourPlays,
-  ],
-  states: WorldStates(
-    names: [for (final act in HarbourAct.values) act.label],
-    current: (ref) => ref.watch(harbourAct).index,
-    go: (world, state) => world.container
-        .read(harbourGame.notifier)
-        .act(HarbourAct.values[state]),
-  ),
-  at: PanelLocation.route(
-    const RealmRouteTree().surface(
-      showcaseScope,
-      harbourPage.open(arrivalPage),
-    ),
-  ),
-);
+final _seen = Expando<PlayerXRay>();
 
 /// Looking back at a run. Replay stands beside Clear below the first card of a
 /// run. What began as the player joined goes on to a second page, and what began
 /// with the bell ends in something that went wrong. The bar has a row for each
 /// page, and on a phone one row that goes by. The buttons below the page let
 /// the same thing happen again meanwhile.
-@widgetbook.UseCase(name: "Replay a run", type: XRayReplayBar, path: _path)
+@widgetbook.UseCase(name: "Replaying a run", type: XRayReplayBar, path: _xRay)
 Widget replayUseCase(BuildContext context) {
   final long = context.knobs.boolean(label: "A run of 200 events");
   return Story(
@@ -235,25 +176,9 @@ Widget replayUseCase(BuildContext context) {
 
 final _lookedBack = <bool, PlayerXRay>{};
 
-/// The newest path reads first, and the others are there for who looks.
-@widgetbook.UseCase(name: "X-ray with many paths", type: XRayKey, path: _path)
-Widget manyPathsUseCase(BuildContext context) {
-  final document = _pageOf(300);
-  return _page(
-    300,
-    traits: [
-      playersOnline(const ["Steve"]),
-      remembersPlayer("Steve"),
-      playerSeen((_) => _seen[document] ??= manyPaths(document, 20)),
-    ],
-  );
-}
-
-final _seen = Expando<PlayerXRay>();
-
 /// All that a card tells to who points at it: what is so now, why something is
 /// not, what happened and by which other paths, and what went wrong.
-@widgetbook.UseCase(name: "X-ray tells of a card", type: XRayStory, path: _path)
+@widgetbook.UseCase(name: "What a card tells", type: XRayStory, path: _xRay)
 Widget xRayTellsUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
@@ -294,50 +219,41 @@ Widget xRayTellsUseCase(BuildContext context) => Story(
   ),
 );
 
+/// A scene with a track for each of its actors. Tall tracks have room for more
+/// of what they say.
 @widgetbook.UseCase(
   name: "A scene on its timeline",
   type: Timeline,
-  path: _path,
+  path: _page,
 )
-Widget sceneUseCase(BuildContext context) => Story(
-  [
-    signedIn(ada, organization: acme),
-    realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_lampGoesOut]),
-    operations(const [RealmOperation.delete()]),
-  ],
-  at: PanelLocation.route(
-    const RealmRouteTree().surface(
-      showcaseScope,
-      SurfaceTarget.resource(routed: _lampGoesOut.sceneId),
+Widget sceneUseCase(BuildContext context) {
+  final tracks = context.knobs.object.segmented(
+    label: "Tracks",
+    options: const ["A few", "Many", "Many, and tall"],
+    initialOption: "A few",
+  );
+  final opened = tracks == "A few" ? _lampGoesOut : _storm;
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [opened]),
+      operations(const [RealmOperation.delete()]),
+    ],
+    presses: tracks == "Many, and tall"
+        ? [for (var press = 0; press < 2; press++) Press.on("Taller tracks")]
+        : const [],
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        SurfaceTarget.resource(routed: opened.sceneId),
+      ),
     ),
-  ),
-);
-
-@widgetbook.UseCase(
-  name: "A scene with many tracks",
-  type: Timeline,
-  path: _path,
-)
-Widget crowdedSceneUseCase(BuildContext context) => Story(
-  [
-    signedIn(ada, organization: acme),
-    realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_storm]),
-    operations(const [RealmOperation.delete()]),
-  ],
-  presses: context.knobs.boolean(label: "Tall tracks")
-      ? [for (var press = 0; press < 2; press++) Press.on("Taller tracks")]
-      : const [],
-  at: PanelLocation.route(
-    const RealmRouteTree().surface(
-      showcaseScope,
-      SurfaceTarget.resource(routed: _storm.sceneId),
-    ),
-  ),
-);
+  );
+}
 
 /// A cutscene that plays for the player: it is lit where it is now, and only for
 /// as long as that lasts.
-@widgetbook.UseCase(name: "X-ray in a scene", type: Timeline, path: _path)
+@widgetbook.UseCase(name: "In a scene", type: Timeline, path: _xRay)
 Widget playingSceneUseCase(BuildContext context) => Story(
   [
     signedIn(ada, organization: acme),

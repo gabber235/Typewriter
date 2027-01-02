@@ -2,53 +2,33 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
-import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(
-  name: "Styled text",
-  type: StyledTextPreview,
-  path: "Inspector/Layout and text",
-)
-Widget styledTextPreviewUseCase(BuildContext context) => Story(
-  const [],
-  at: PanelLocation.component(
-    const StyledTextPreview(
-      runs: [
-        StyledTextRun("Welcome aboard, "),
-        StyledTextRun("Ann", color: Color(0xFFFFAA00), bold: true),
-        StyledTextRun("!\nThe "),
-        StyledTextRun("ferry", color: Color(0xFF55FFFF), italic: true),
-        StyledTextRun(" leaves "),
-        StyledTextRun("late", strikethrough: true),
-        StyledTextRun(" "),
-        StyledTextRun("soon", underlined: true),
-        StyledTextRun(". Password: "),
-        StyledTextRun("hidden", obfuscated: true),
-        StyledTextRun(". Press "),
-        StyledTextRun("key.jump", placeholder: true),
-      ],
-    ),
-  ),
-);
+/// A message with every style there is.
+class StyledMessage extends StatelessWidget {
+  const StyledMessage({super.key});
 
-/// Text the Realm computes, such as the preview of a chat message.
-@widgetbook.UseCase(
-  name: "Text computed by the Realm",
-  type: PortablePresentationRenderer,
-  path: "Inspector/Layout and text",
-)
-Widget computedTextUseCase(BuildContext context) {
-  final answers = context.knobs.boolean(label: "Answers", initialValue: true);
-  return Story(
-    const [],
-    at: PanelLocation.component(_ComputedPreview(answers: answers)),
+  @override
+  Widget build(BuildContext context) => const StyledTextPreview(
+    runs: [
+      StyledTextRun("Welcome aboard, "),
+      StyledTextRun("Ann", color: Color(0xFFFFAA00), bold: true),
+      StyledTextRun("!\nThe "),
+      StyledTextRun("ferry", color: Color(0xFF55FFFF), italic: true),
+      StyledTextRun(" leaves "),
+      StyledTextRun("late", strikethrough: true),
+      StyledTextRun(" "),
+      StyledTextRun("soon", underlined: true),
+      StyledTextRun(". Password: "),
+      StyledTextRun("hidden", obfuscated: true),
+      StyledTextRun(". Press "),
+      StyledTextRun("key.jump", placeholder: true),
+    ],
   );
 }
 
-class _ComputedPreview extends HookWidget {
-  const _ComputedPreview({required this.answers});
+/// Text the Realm works out, or refuses to.
+class ComputedPreview extends HookWidget {
+  const ComputedPreview({required this.answers, super.key});
 
   final bool answers;
 

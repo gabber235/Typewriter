@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 @widgetbook.UseCase(
   name: "In a page",
   type: StandIn,
-  path: "Building blocks/Loading, empty and error",
+  path: "Building blocks/Loading and motion",
 )
 Widget standInUseCase(BuildContext context) => Story(
   const [_StoryRoles()],

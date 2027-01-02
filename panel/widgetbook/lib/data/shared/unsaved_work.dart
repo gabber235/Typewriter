@@ -173,6 +173,7 @@ final class _DraftDriver extends ChangeNotifier implements WorkDriver {
           saving: _state == _DraftState.saving,
           needsAttention: _state == _DraftState.refused,
           needsInput: _draft.needs != null,
+          blocksNavigation: true,
           details: _draft.facts,
         ),
     ],

@@ -7,19 +7,20 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 /// Everything the panel shows from its first moment until it is connected, and
 /// when it loses that connection again.
 ///
-/// Each state is reached the way it is in reality. The first three load the
+/// Each state is reached the way it is in reality. The first four load the
 /// panel again, and the others happen to the panel that is there. While the
 /// server is away every attempt fails after a moment, and "Connected" gives it
 /// back, so the next attempt works.
 @widgetbook.UseCase(
   name: "Connecting to Typewriter",
   type: RequiredNatsConnection,
-  path: "Signing in/Connecting",
+  path: "Signing in/Sign in and connect",
 )
 Widget connectingUseCase(BuildContext context) => const _Connecting();
 
 enum _State {
   start("Starting up"),
+  slow("Takes long"),
   newVersion("New version"),
   broken("Could not start"),
   connected("Connected"),
@@ -33,7 +34,7 @@ enum _State {
 
   /// Whether it can only happen while the panel loads.
   bool get atStart => switch (this) {
-    start || newVersion || broken => true,
+    start || slow || newVersion || broken => true,
     connected || lost || unreachable || refused => false,
   };
 }
@@ -111,7 +112,7 @@ final class _Server extends Trait {
 
   /// Whether this start gets as far as a connection.
   bool get connects => switch (_state) {
-    _State.newVersion || _State.broken => false,
+    _State.slow || _State.newVersion || _State.broken => false,
     _ => true,
   };
 
@@ -128,6 +129,7 @@ final class _Server extends Trait {
   void applyTo(WorldBuilder world) {
     world.overrides.add(
       panelTelemetryProvider.overrideWith((ref) async {
+        if (_state == _State.slow) await Completer<void>().future;
         await Future<void>.delayed(_loads);
         if (_state == _State.broken) throw StateError("Tracing is broken");
         return const NoopPanelTelemetry();

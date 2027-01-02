@@ -20,7 +20,7 @@ enum _Comes {
 @widgetbook.UseCase(
   name: "Sign in page",
   type: AuthPage,
-  path: "Signing in/Account",
+  path: "Signing in/Sign in and connect",
 )
 Widget authPageUseCase(BuildContext context) {
   final comes = context.knobs.object.segmented(
@@ -36,70 +36,50 @@ Widget authPageUseCase(BuildContext context) {
   ], at: const PanelLocation.route(AuthRoute()));
 }
 
-/// Two zombies scare a miner. It sells quests and answers that matter.
-@widgetbook.UseCase(
-  name: "The littlest gatekeeper",
-  type: AuthPage,
-  path: "Signing in/Stories on the page",
-)
-Widget littlestGatekeeperUseCase(BuildContext context) =>
-    _tale(context, const LittlestGatekeeper());
+/// What each of them sells, by the name a person picks it with.
+const _tales = <String, Tale>{
+  // Two zombies scare a miner. It sells quests and answers that matter.
+  "The littlest gatekeeper": LittlestGatekeeper(),
+  // Two people hook each other. It sells cutscenes and building together.
+  "The big one": TheBigOne(),
+  // Somebody tall is afraid of water. It sells a world that is different for
+  // each player.
+  "Ankle deep": AnkleDeep(),
+  // The night ends when everybody sleeps. It sells rules that wait for a group.
+  "One more block": OneMoreBlock(),
+};
 
-/// Two people hook each other. It sells cutscenes and building together.
+/// The stories that the sign in page tells, each once with each answer. Press
+/// an answer in the game to choose it yourself. Where no film can play, such as
+/// in the test that shows every widget, a knob goes to their moments.
 @widgetbook.UseCase(
-  name: "The big one",
+  name: "Stories on the sign in page",
   type: AuthPage,
-  path: "Signing in/Stories on the page",
+  path: "Signing in/Sign in and connect",
 )
-Widget theBigOneUseCase(BuildContext context) =>
-    _tale(context, const TheBigOne());
-
-/// Somebody tall is afraid of water. It sells a world that is different for
-/// each player.
-@widgetbook.UseCase(
-  name: "Ankle deep",
-  type: AuthPage,
-  path: "Signing in/Stories on the page",
-)
-Widget ankleDeepUseCase(BuildContext context) =>
-    _tale(context, const AnkleDeep());
-
-/// The night ends when everybody sleeps. It sells rules that wait for a group.
-@widgetbook.UseCase(
-  name: "One more block",
-  type: AuthPage,
-  path: "Signing in/Stories on the page",
-)
-Widget oneMoreBlockUseCase(BuildContext context) =>
-    _tale(context, const OneMoreBlock());
-
-/// The page with one of its stories, once with each answer. Press an answer in
-/// the game to choose it yourself. Where no film can play, such as in the test
-/// that shows every widget, a knob goes to its moments.
-Widget _tale(BuildContext context, Tale tale) {
-  final answers = tale.question!.answers;
-  final answer = context.knobs.object.segmented(
-    label: "The player answers",
-    options: answers,
-    initialOption: answers.first,
-    labelBuilder: (answer) => answer,
-  );
+Widget talesUseCase(BuildContext context) {
   if (!Film.canPlay) {
-    final moment = context.knobs.object.dropdown(
-      label: "The story is at",
-      options: tale.moments.keys.toList(),
-      initialOption: tale.moments.keys.first,
-      labelBuilder: (moment) => moment,
-    );
+    final moments = {
+      for (final MapEntry(key: name, value: tale) in _tales.entries)
+        for (final MapEntry(key: moment, value: at) in tale.moments.entries)
+          "$name: $moment": (tale, at),
+    };
+    final (tale, at) =
+        moments[context.knobs.object.dropdown(
+          label: "The story is at",
+          options: moments.keys.toList(),
+        )]!;
     return Story([
       const _SignsIn(signedOut: false, fails: false),
-      _StoryIsAt(
-        tale,
-        at: tale.moments[moment]!,
-        answer: answers.indexOf(answer),
-      ),
+      _StoryIsAt(tale, at: at, answer: _answerTo(context, tale)),
     ], at: const PanelLocation.route(AuthRoute()));
   }
+  final tale =
+      _tales[context.knobs.object.dropdown(
+        label: "Story",
+        options: _tales.keys.toList(),
+      )]!;
+  final answers = tale.question!.answers;
   final film = Film(
     seconds: tale.ends * answers.length,
     marks: [
@@ -125,10 +105,22 @@ Widget _tale(BuildContext context, Tale tale) {
   return Story(
     [
       const _SignsIn(signedOut: false, fails: false),
-      _StoryIsAt(tale, answer: answers.indexOf(answer), film: film),
+      _StoryIsAt(tale, answer: _answerTo(context, tale), film: film),
     ],
     at: const PanelLocation.route(AuthRoute()),
     film: film,
+  );
+}
+
+/// Which of the answers the player in [tale] gives.
+int _answerTo(BuildContext context, Tale tale) {
+  final answers = tale.question!.answers;
+  return answers.indexOf(
+    context.knobs.object.segmented(
+      label: "The player answers",
+      options: answers,
+      initialOption: answers.first,
+    ),
   );
 }
 

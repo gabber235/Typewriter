@@ -34,11 +34,12 @@ final _unfinished = DraftLeft(
 
 /// What a person did not save on the other pages of an organization. The button
 /// is only there while there is something: save it, try it again, open where it
-/// was made or hold to throw it away, until it is all gone.
+/// was made or hold to throw it away, until it is all gone. Who signs out before
+/// that is asked first.
 @widgetbook.UseCase(
   name: "Unsaved work",
   type: UnsavedWorkButton,
-  path: "Around every page/App bar",
+  path: "Around every page/App bar and sidebar",
 )
 Widget unsavedWorkUseCase(BuildContext context) {
   final work = <String, List<Trait>>{
@@ -62,18 +63,33 @@ Widget unsavedWorkUseCase(BuildContext context) {
     "Everything saved": const [],
   };
   final traits = context.knobs.traits("Work", work);
-  final details = context.knobs.boolean(label: "Details open");
+  final showing = context.knobs.object.dropdown(
+    label: "Showing",
+    options: const [
+      "The list",
+      "All about one of them",
+      "Signing out",
+      "Only the button",
+    ],
+    initialOption: "The list",
+  );
   final generator = Generator(1);
   return Story(
-    presses: traits.isEmpty
-        ? const []
-        : context.knobs.startsOpen([
-            Press.first<UnsavedWorkButton>(),
-            if (details &&
-                (traits == work["Refused"] ||
-                    traits == work["A bit of everything"]))
-              Press.on(_refused.label),
-          ]),
+    presses: switch (showing) {
+      "Signing out" => [
+        ...pressesInSidebar(context, [Press.first<UserMenu>()]),
+        Press.on("Sign out", held: HoldWeight.light),
+      ],
+      "Only the button" => const [],
+      _ when traits.isEmpty => const [],
+      _ => [
+        Press.first<UnsavedWorkButton>(),
+        if (showing == "All about one of them" &&
+            (traits == work["Refused"] ||
+                traits == work["A bit of everything"]))
+          Press.on(_refused.label),
+      ],
+    },
     [
       signedIn(ada, organization: acme),
       membershipService(

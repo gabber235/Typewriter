@@ -5,193 +5,112 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
+/// The color of a Tag, with the popup that picks one. What a person types,
+/// drags or picks shows in both of them.
 @widgetbook.UseCase(
   name: "Color field",
   type: ColorPickerField,
-  path: "Building blocks/Color and date",
+  path: "Building blocks/Fields",
 )
-Widget colorPickerFieldUseCase(BuildContext context) => Story(
-  const [],
-  at: PanelLocation.component(
-    ColorPickerFieldStory(
-      includeAlpha: context.knobs.boolean(
-        label: "Include alpha",
-        initialValue: true,
-      ),
-      editingFormat: context.knobs.object.dropdown(
-        label: "Editing format",
-        options: ColorFieldFormat.values,
-        initialOption: ColorFieldFormat.hex,
-        labelBuilder: (format) => format.name.toUpperCase(),
-      ),
-      showSwatch: context.knobs.boolean(
-        label: "Show swatch",
-        initialValue: true,
-      ),
-      showFormatSelector: context.knobs.boolean(
-        label: "Show format selector",
-        initialValue: true,
-      ),
-      mixed: context.knobs.boolean(label: "Mixed selection"),
-      field: context.knobs.field(),
-    ),
-  ),
-);
-
-/// Binds a Tag color so text drafts, picker drags and swatches report the
-/// value they would write.
-class ColorPickerFieldStory extends HookWidget {
-  const ColorPickerFieldStory({
-    this.includeAlpha = true,
-    this.editingFormat = ColorFieldFormat.hex,
-    this.showSwatch = true,
-    this.showFormatSelector = true,
-    this.mixed = false,
-    this.field = const FieldKnobs(),
-    super.key,
-  });
-
-  final bool includeAlpha;
-  final ColorFieldFormat editingFormat;
-  final bool showSwatch;
-  final bool showFormatSelector;
-  final bool mixed;
-  final FieldKnobs field;
-
-  static const _offeredSwatches = [0xFFE74C3C, 0xFF3498DB, 0xFF2ECC71];
-
-  @override
-  Widget build(BuildContext context) {
-    final bound = useState<Color?>(const Color(0xCC7C4DFF));
-    final edited = useState(false);
-    final showsMixed = mixed && !edited.value;
-    void changed(Color next) {
-      edited.value = true;
-      bound.value = next;
-    }
-
-    void cleared() {
-      edited.value = true;
-      bound.value = null;
-    }
-
-    return SizedBox(
-      width: field.width,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          const Text("Tag color"),
-          // A mixed selection shows no value until the user edits it; the
-          // display knobs shape the field once it holds a value.
-          if (showsMixed)
-            ColorPickerField(
-              color: null,
-              mixed: true,
-              includeAlpha: includeAlpha,
-              parts: const ColorPickerParts(swatches: _offeredSwatches),
-              enabled: field.enabled,
-              readOnly: field.readOnly,
-              onChanged: changed,
-              onCleared: cleared,
-            )
-          else
-            ColorPickerField(
-              color: bound.value,
-              includeAlpha: includeAlpha,
-              editingFormat: editingFormat,
-              showSwatch: showSwatch,
-              parts: ColorPickerParts(
-                formats: showFormatSelector,
-                swatches: _offeredSwatches,
-              ),
-              enabled: field.enabled,
-              readOnly: field.readOnly,
-              onChanged: changed,
-              onCleared: cleared,
-            ),
-          Text(switch ((showsMixed, bound.value)) {
-            (true, _) => "Bound color: mixed",
-            (_, null) => "Bound color: empty",
-            (_, final color?) =>
-              "Bound color: #${color.argbValue.toRadixString(16).toUpperCase().padLeft(8, "0")}",
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-@widgetbook.UseCase(
-  name: "Color popup",
-  type: ColorPickerSurface,
-  path: "Building blocks/Color and date",
-)
-Widget colorPickerSurfaceUseCase(BuildContext context) {
-  final value = context.knobs.object.dropdown(
-    label: "Color",
-    options: const ["Opaque", "Translucent"],
-    initialOption: "Opaque",
+Widget colorPickerFieldUseCase(BuildContext context) {
+  final value = context.knobs.object.dropdown<String>(
+    label: "Value",
+    options: [..._values.keys, _differs],
+    initialOption: _values.keys.first,
   );
   final written = context.knobs.object.segmented(
     label: "Written as",
-    options: const ["Hex", "RGB", "HSL"],
-    initialOption: "Hex",
+    options: ColorFieldFormat.values,
+    initialOption: ColorFieldFormat.hex,
+    labelBuilder: _named,
   );
+  final field = context.knobs.field();
   return Story(
     const [],
-    presses: [if (written != "Hex") Press.on(written)],
+    presses: field.enabled
+        ? context.knobs.startsOpen([
+            Press.on("Open color picker"),
+            if (written != ColorFieldFormat.hex) Press.on(_named(written)),
+          ])
+        : const [],
     at: PanelLocation.component(
-      ColorPickerSurfaceStory(
-        initial: value == "Opaque"
-            ? const Color(0xff3f51b5)
-            : const Color(0x807c4dff),
+      _TagColor(
+        initial: _values[value],
+        mixed: value == _differs,
+        written: written,
         includeAlpha: context.knobs.boolean(
-          label: "Include alpha",
+          label: "Can be see through",
           initialValue: true,
         ),
-        replacing: context.knobs.boolean(label: "Mixed selection"),
-        showSwatches: context.knobs.boolean(
-          label: "Offer swatches",
-          initialValue: true,
+        plain: context.knobs.boolean(
+          label: "Without a swatch, formats and offered colors",
         ),
+        field: field,
       ),
     ),
   );
 }
 
-/// The open color popup of a Tag color, keeping the color it picks.
-class ColorPickerSurfaceStory extends HookWidget {
-  const ColorPickerSurfaceStory({
+const _values = {
+  "A color": Color(0xff3f51b5),
+  "A see through color": Color(0x807c4dff),
+  "Nothing yet": null,
+};
+
+/// Several Tags are selected, and their colors are not the same.
+const _differs = "Several that differ";
+
+const _offeredSwatches = [0xFFE74C3C, 0xFF3498DB, 0xFF2ECC71];
+
+String _named(ColorFieldFormat format) => switch (format) {
+  ColorFieldFormat.hex => "Hex",
+  ColorFieldFormat.rgb => "RGB",
+  ColorFieldFormat.hsl => "HSL",
+};
+
+class _TagColor extends HookWidget {
+  const _TagColor({
     required this.initial,
+    required this.mixed,
+    required this.written,
     required this.includeAlpha,
-    required this.replacing,
-    required this.showSwatches,
-    super.key,
+    required this.plain,
+    required this.field,
   });
 
-  final Color initial;
+  final Color? initial;
+  final bool mixed;
+  final ColorFieldFormat written;
   final bool includeAlpha;
-  final bool replacing;
-  final bool showSwatches;
+  final bool plain;
+  final FieldKnobs field;
 
   @override
   Widget build(BuildContext context) {
     final color = useState(initial);
+    final differs = useState(mixed);
+    void become(Color? next) {
+      differs.value = false;
+      color.value = next;
+    }
+
     return SizedBox(
-      width: 320,
-      child: ColorPickerSurface(
-        onClose: () {},
+      width: 420,
+      child: ColorPickerField(
+        semanticLabel: "Color",
         color: color.value,
+        mixed: differs.value,
         includeAlpha: includeAlpha,
-        replacing: replacing,
+        editingFormat: written,
+        showSwatch: !plain,
         parts: ColorPickerParts(
-          swatches: showSwatches
-              ? ColorPickerFieldStory._offeredSwatches
-              : const [],
+          formats: !plain,
+          swatches: plain ? const [] : _offeredSwatches,
         ),
-        onChanged: (next) => color.value = next,
+        enabled: field.enabled,
+        readOnly: field.readOnly,
+        onChanged: become,
+        onCleared: () => become(null),
       ),
     );
   }

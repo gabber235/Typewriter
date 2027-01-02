@@ -7,14 +7,16 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
+/// The tags that apply to a book or a tag because of the tags it has, in each
+/// shape their family can take.
 @widgetbook.UseCase(
-  name: "Tag inheritance",
+  name: "Tags that apply",
   type: AuthoredResourceInspection,
   path: "Inspector/Whole inspector",
 )
 Widget tagInheritanceUseCase(BuildContext context) {
   final topology = context.knobs.object.dropdown(
-    label: "Topology",
+    label: "The family",
     options: _topologies.keys.toList(),
     initialOption: "Branching",
   );
@@ -28,12 +30,6 @@ Widget tagInheritanceUseCase(BuildContext context) {
     label: "Text direction",
     options: const ["Left to right", "Right to left"],
     initialOption: "Left to right",
-  );
-  final width = context.knobs.double.slider(
-    label: "Width",
-    initialValue: 520,
-    min: 280,
-    max: 700,
   );
   final (tags, roots) = _topologies[topology]!(long);
   return Story(
@@ -52,7 +48,7 @@ Widget tagInheritanceUseCase(BuildContext context) {
             ? TextDirection.rtl
             : TextDirection.ltr,
         child: SizedBox(
-          width: width,
+          width: 400,
           height: 760,
           child: RealmEditingScene(
             builder: (context, workspace, commands) => SingleChildScrollView(
