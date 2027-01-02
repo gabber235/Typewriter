@@ -10,3 +10,4 @@ export "keyboard_shortcuts.dart";
 export "sidebar.dart";
 export "support_details.dart";
 export "voluntary_sign_out.dart";
+export "window_bar.dart";
