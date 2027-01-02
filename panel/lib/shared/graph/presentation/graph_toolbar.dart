@@ -11,7 +11,7 @@ class GraphToolbar extends StatelessWidget {
     required this.onZoom,
     required this.onShowAll,
     required this.onTidyUp,
-    required this.room,
+    required this.fits,
     required this.tidiesSelection,
     super.key,
   });
@@ -28,8 +28,11 @@ class GraphToolbar extends StatelessWidget {
   /// Whether tidying up only touches what is selected.
   final bool tidiesSelection;
 
-  /// How wide the graph is. A narrow one has only the keys.
-  final double room;
+  /// Whether the graph is at least as wide as [narrowest]. A narrower one has
+  /// only the keys.
+  final bool fits;
+
+  static const narrowest = 280.0;
 
   /// The room it takes above the bottom of the graph.
   static const height = 52.0;
@@ -40,7 +43,7 @@ class GraphToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final phone = context.isMobile;
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2);
-    if (phone && onTidyUp == null || room < 280) return const SizedBox.shrink();
+    if (phone && onTidyUp == null || !fits) return const SizedBox.shrink();
     Widget part({
       required String label,
       required Command command,

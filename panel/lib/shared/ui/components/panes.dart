@@ -625,23 +625,28 @@ class _GlobalPaneNavigatorState extends State<GlobalPaneNavigator> {
     super.dispose();
   }
 
+  /// The same ones each time. Panes move on every frame of one that slides, and
+  /// new shortcuts would build all that shows them again.
+  late final _switching = [
+    ActionShortcut.direction(
+      command: NavigationCommands.switchPane,
+      priority: -10,
+      show: false,
+      onDirection: (_, direction) =>
+          _coordinator.queueNavigation(switch (direction) {
+            TraversalDirection.up => AxisDirection.up,
+            TraversalDirection.down => AxisDirection.down,
+            TraversalDirection.left => AxisDirection.left,
+            TraversalDirection.right => AxisDirection.right,
+          }),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final shortcuts = [
-      if (_coordinator.eligibleCount > 1)
-        ActionShortcut.direction(
-          command: NavigationCommands.switchPane,
-          priority: -10,
-          show: false,
-          onDirection: (_, direction) =>
-              _coordinator.queueNavigation(switch (direction) {
-                TraversalDirection.up => AxisDirection.up,
-                TraversalDirection.down => AxisDirection.down,
-                TraversalDirection.left => AxisDirection.left,
-                TraversalDirection.right => AxisDirection.right,
-              }),
-        ),
-    ];
+    final shortcuts = _coordinator.eligibleCount > 1
+        ? _switching
+        : const <ActionShortcut>[];
     return _PaneCoordinatorScope(
       coordinator: _coordinator,
       child: RegisteredActionShortcuts(
