@@ -106,6 +106,10 @@ class _BarDrag extends PanGestureRecognizer {
   @override
   bool isPointerAllowed(PointerEvent event) =>
       startsIn(event) && super.isPointerAllowed(event);
+
+  /// Two fingers on a trackpad hold nothing, and are for the page to scroll by.
+  @override
+  bool isPointerPanZoomAllowed(PointerPanZoomStartEvent event) => false;
 }
 
 class _BarTap extends TapGestureRecognizer {
