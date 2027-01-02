@@ -298,7 +298,8 @@ abstract class PortablePresentationCapabilities
   /// Which of these there are, for who shows whether something can be done.
   Object get offers => (
     (watchEvent, emitEvent != null, fillField != null),
-    (invokeCommand != null, compute != null, watchSearch != null),
+    // Without `this` it is the function of Flutter with the same name.
+    (invokeCommand != null, this.compute != null, watchSearch != null),
     (reload != null, openResource != null, resourceAction != null),
     (live != null, prepareValue != null),
   );
