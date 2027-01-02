@@ -369,4 +369,19 @@ void main() {
     expect(formula.saved.last, "bonus * 2 + 1");
     expect(formula.field.isFocused, isTrue);
   });
+
+  testWidgets("the large editor suggests what comes next and Enter takes it", (
+    tester,
+  ) async {
+    final formula = await _Formula.show(tester, source: "");
+    await formula.field.focus();
+    await formula.panel.activateWithScreenReader("Write in a larger editor");
+    expect(find.byType(FormulaWorkshop), findsOneWidget);
+
+    await formula.edit("bon");
+    await formula.panel.completions.answered();
+    await formula.panel.press(LogicalKeyboardKey.enter);
+    expect(formula.field.value, "bonus");
+    await formula.rest();
+  });
 }

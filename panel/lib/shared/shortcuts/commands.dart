@@ -291,7 +291,8 @@ enum CommandPlace {
     outline => {list, search, field},
     list => {search, picker, field},
     picker => {field},
-    search || formulaEditor => {field},
+    formulaEditor => {search, field},
+    search => {field},
     board => {timeline, list},
     timeline || field || replay || organizations => const {},
   };
