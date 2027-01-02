@@ -6,6 +6,7 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/busy_page.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 final _content = busyPage(40);
@@ -48,106 +49,74 @@ KeptPlace _keep(skir.ResourceId id) {
   return KeptPlace(place: place, name: PlaceLook.of(_content, place).name);
 }
 
-/// Pinned places above a page, in the real panel.
+/// Places that are no canvas: a grid, a timeline and a form. The board draws
+/// what each looks like.
+final _noCanvas = [
+  for (final (name, open) in [
+    ("Library", libraryId),
+    (_scene.name, _scene.sceneId),
+    (_harbour.name, _harbour.tagId),
+  ])
+    KeptPlace(
+      place: RealmPlace(open: open),
+      name: name,
+    ),
+];
+
+const _differentKinds = "A library, a scene and a tag";
+
+/// The places a person keeps at hand above every page. Pinning one asks which
+/// number it gets, and says what happens to the place that stands there. The
+/// board shows all of them as they look.
 @widgetbook.UseCase(
-  name: "Far places at hand",
+  name: "Pinned places",
   type: PlaceBar,
-  path: "Library and pages/Page canvas",
+  path: "Library and pages/Page",
 )
-Widget farPlacesUseCase(BuildContext context) {
+Widget pinnedPlacesUseCase(BuildContext context) {
   final pins = context.knobs.object.dropdown(
-    label: "Pinned places",
-    options: const ["Four", "None", "One", "Nine", "One was deleted"],
+    label: "Pinned",
+    options: const [
+      "Four",
+      "None",
+      "One",
+      "Nine",
+      "One was deleted",
+      _differentKinds,
+    ],
     initialOption: "Four",
   );
+  final doing = context.knobs.object.dropdown(
+    label: "Doing",
+    options: const ["Reading the page", "Pinning it", "Looking at all of them"],
+  );
+  final kinds = pins == _differentKinds;
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(content: _content),
-      _Kept(_pins(pins)),
+      if (kinds)
+        realm(books: _books, scenes: [_scene], tags: [_harbour])
+      else
+        exampleRealm(content: _content),
+      _Kept(kinds ? _noCanvas : _pins(pins)),
     ],
+    presses: switch (doing) {
+      "Pinning it" => [Press.on("Pin this place")],
+      "Looking at all of them" => [Press.on("Pinned places")],
+      // What these look like only shows on the board.
+      _ when kinds => [Press.on("Pinned places")],
+      _ => const [],
+    },
     at: PanelLocation.route(
-      const RealmRouteTree().surface(showcaseScope, _content.open(arrivalPage)),
-    ),
-  );
-}
-
-/// The numbers a person chooses from when they pin a place, with what each does
-/// to the place that stands there.
-@widgetbook.UseCase(
-  name: "Numbers to pin at",
-  type: PlaceSpots,
-  path: "Library and pages/Page canvas",
-)
-Widget placeSpotsUseCase(BuildContext context) {
-  final pins = _pins(
-    context.knobs.object.dropdown(
-      label: "Pinned places",
-      options: const ["Four", "None", "Nine", "One was deleted"],
-      initialOption: "Four",
-    ),
-  );
-  return Story([
-    signedIn(ada, organization: acme),
-    exampleRealm(content: _content),
-  ], at: PanelLocation.component(_Spots(pins)));
-}
-
-class _Spots extends HookWidget {
-  const _Spots(this.pins);
-
-  final List<KeptPlace> pins;
-
-  @override
-  Widget build(BuildContext context) {
-    final aim = useState<int?>(null);
-    return LayoutBuilder(
-      builder: (context, constraints) => Align(
-        alignment: Alignment.topLeft,
-        child: PlaceSpots(
-          layout: SpotsLayout.of(
-            context,
-            min(constraints.maxWidth, SpotsLayout.widest),
-          ),
-          opening: const AlwaysStoppedAnimation(1),
-          closedHeight: PlaceChip.heightOf(context),
-          incoming: PlaceLook.of(
-            _content,
-            RealmPlace.of(_content, exampleResource(": welcome"))!,
-          ),
-          aim: aim.value,
-          first: 1,
-          onTurned: (index) => aim.value = index,
-          onPressed: (_) {},
-          spots: [
-            for (var index = 0; index < KeptPlaces.most; index++)
-              switch (pins.elementAtOrNull(index)) {
-                null => const PlaceSpot(),
-                final pin => PlaceSpot(
-                  look: PlaceLook.of(_content, pin.place, name: pin.name),
-                  here: index == 0,
-                  does: PinChange.replaces.short,
-                  says: PinChange.replaces.at(index),
-                ),
-              },
-          ],
-        ),
+      const RealmRouteTree().surface(
+        showcaseScope,
+        kinds
+            ? SurfaceTarget.resource(routed: libraryId)
+            : _content.open(arrivalPage),
       ),
-    );
-  }
+    ),
+  );
 }
-
-/// The board with every pinned place, open. The button below opens it again.
-@widgetbook.UseCase(
-  name: "Pinned board, open",
-  type: PlaceBoard,
-  path: "Library and pages/Page canvas",
-)
-Widget placeBoardUseCase(BuildContext context) => Story([
-  signedIn(ada, organization: acme),
-  exampleRealm(content: _content),
-  _Kept(_pins("Nine").take(7).toList()),
-], at: const PanelLocation.component(_OpenBoard()));
 
 final _lighthouse = book("The drowned lighthouse")
     .copyWith(color: const Color(0xff1565c0));
@@ -205,46 +174,6 @@ final _scene = scene(
     ),
   ],
 );
-
-/// The board with places that are no canvas: a grid, a timeline and a form.
-@widgetbook.UseCase(
-  name: "Pinned board, no canvas",
-  type: PlaceSketch,
-  path: "Library and pages/Page canvas",
-)
-Widget placeSketchUseCase(BuildContext context) => Story([
-  signedIn(ada, organization: acme),
-  realm(books: _books, scenes: [_scene], tags: [_harbour]),
-  _Kept([
-    for (final (name, open) in [
-      ("Library", libraryId),
-      (_scene.name, _scene.sceneId),
-      (_harbour.name, _harbour.tagId),
-    ])
-      KeptPlace(
-        place: RealmPlace(open: open),
-        name: name,
-      ),
-  ]),
-], at: const PanelLocation.component(_OpenBoard()));
-
-class _OpenBoard extends HookWidget {
-  const _OpenBoard();
-
-  @override
-  Widget build(BuildContext context) {
-    void open() => unawaited(showPlaceBoard(context, showcaseScope));
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) open();
-      });
-      return null;
-    }, const []);
-    return Center(
-      child: Button(label: "Show pinned places", onPressed: open),
-    );
-  }
-}
 
 /// The person kept these places on this device before.
 final class _Kept extends Trait {

@@ -40,7 +40,8 @@ Widget libraryUseCase(BuildContext context) {
 }
 
 /// A book with its pages beside it. Everything in the tree is real: filter
-/// it, rename, drag, make pages and take it all back.
+/// it, rename, drag, make pages and take it all back. An extension can put the
+/// same tree among its own content.
 @widgetbook.UseCase(
   name: "Inside a book",
   type: ResourceTree,
@@ -52,7 +53,16 @@ Widget insideBookUseCase(BuildContext context) {
     options: _books.keys.toList(),
     initialOption: _books.keys.first,
   );
-  final onBook = context.knobs.boolean(label: "On the book itself");
+  const inContent = "In the content of an extension";
+  final place = context.knobs.object.segmented(
+    label: "The tree",
+    options: const ["Beside the page", "Beside the book itself", inContent],
+    initialOption: "Beside the page",
+  );
+  if (place == inContent) {
+    return _treeInContent(_books[size]!, empty: size == "No pages yet");
+  }
+  final onBook = place == "Beside the book itself";
   final problems = context.knobs.boolean(label: "Problems");
   final doing = context.knobs.object.dropdown(
     label: "At the start",
@@ -98,37 +108,25 @@ Widget insideBookUseCase(BuildContext context) {
   );
 }
 
-/// The tree that an extension puts among its own content, such as the chapters of
-/// a book in an overview. The tree beside an open book is the one above.
-@widgetbook.UseCase(
-  name: "A tree in other content",
-  type: AuthoredResourceNavigator,
-  path: "Library and pages/Realm",
-)
-Widget treeInContentUseCase(BuildContext context) {
-  final empty = context.knobs.boolean(label: "No pages yet");
-  return Story(
-    [
-      signedIn(ada, organization: acme),
-      if (empty) emptyBook else everydayBook,
-      RealmIsOpen(showcaseScope),
-    ],
-    at: PanelLocation.component(
-      Center(
-        child: SizedBox(
-          width: 320,
-          child: SingleChildScrollView(
-            child: AuthoredResourceNavigator(
-              scope: showcaseScope,
-              resource: openBook,
-              routedResource: empty ? null : openPage,
-            ),
+/// The tree that an extension puts among its own content, such as the chapters
+/// of a book in an overview.
+Widget _treeInContent(Trait book, {required bool empty}) => Story(
+  [signedIn(ada, organization: acme), book, RealmIsOpen(showcaseScope)],
+  at: PanelLocation.component(
+    Center(
+      child: SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+          child: AuthoredResourceNavigator(
+            scope: showcaseScope,
+            resource: openBook,
+            routedResource: empty ? null : openPage,
           ),
         ),
       ),
     ),
-  );
-}
+  ),
+);
 
 final _books = {
   "Everyday": everydayBook,
