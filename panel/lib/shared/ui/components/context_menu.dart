@@ -46,7 +46,11 @@ class ContextMenuRegion extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) return child ?? const SizedBox.shrink();
+    // Whoever opens the menu by its own [controller] may only know the entries
+    // by then. Its child must not start over when they come.
+    if (items.isEmpty && this.controller == null) {
+      return child ?? const SizedBox.shrink();
+    }
 
     final controller = this.controller ?? useMenuController();
 
@@ -64,11 +68,12 @@ class ContextMenuRegion extends HookWidget {
 
     final menu = RegisteredActionShortcuts(
       shortcuts: [
-        ActionShortcut(
-          command: ItemCommands.openMenu,
-          priority: 0,
-          onInvoke: (_) => openWithKeyboard(controller),
-        ),
+        if (items.isNotEmpty)
+          ActionShortcut(
+            command: ItemCommands.openMenu,
+            priority: 0,
+            onInvoke: (_) => openWithKeyboard(controller),
+          ),
       ],
       child: anchor,
     );
