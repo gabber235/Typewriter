@@ -136,7 +136,7 @@ class Nats extends _$Nats {
     final connection = NatsConnectionOwner(
       settings: NatsConnectionSettings(
         url: AppConfig.nats.url,
-        token: signedIn.token.token,
+        accessToken: ref.read(authProvider.notifier).accessToken,
         user: signedIn.user,
         sentinel: credentials,
         organization: organization,

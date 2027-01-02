@@ -75,7 +75,7 @@ class AuthConfig {
 
   String get scopes => const String.fromEnvironment(
     "AUTH_SCOPES",
-    defaultValue: "openid profile email entitlements discord",
+    defaultValue: "openid profile email entitlements discord offline_access",
   );
 
   String get redirectUri => const String.fromEnvironment(

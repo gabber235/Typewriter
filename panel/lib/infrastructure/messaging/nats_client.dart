@@ -86,7 +86,7 @@ final class NatsClientConfiguration {
     required this.connectionSession,
     this.jwt,
     this.username,
-    this.password,
+    required this.accessToken,
     this.connectNkey,
   });
 
@@ -102,8 +102,10 @@ final class NatsClientConfiguration {
   /// Optional username presented during connection authentication.
   final String? username;
 
-  /// Optional password presented during connection authentication.
-  final String? password;
+  /// The access token of the actor, asked for at every attempt to connect
+  /// because it ends while the connection goes on. Null when nobody is signed
+  /// in anymore.
+  final Future<String?> Function() accessToken;
 
   /// Optional connect NKey used to qualify the authenticated session.
   final String? connectNkey;

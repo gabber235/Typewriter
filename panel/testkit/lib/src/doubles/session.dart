@@ -45,6 +45,10 @@ final class FakeSession {
   /// The signed in user, or null when nobody is signed in.
   PanelUser? get user => _user;
 
+  /// The access token the identity provider renewed the first one to, or null
+  /// while it renewed none.
+  String? renewedToken;
+
   /// What forgetting the local session fails with; null lets it succeed.
   Object? signOutFailure;
 
@@ -177,6 +181,12 @@ final class _SignedOutManager extends OidcUserManager {
 
   @override
   OidcUser? get currentUser => null;
+
+  @override
+  Future<String?> getAccessToken({
+    Duration minValidity = const Duration(seconds: 30),
+    bool forceRefresh = false,
+  }) async => session.renewedToken ?? currentUser?.token.accessToken;
 
   @override
   Future<void> forgetUser() async {}

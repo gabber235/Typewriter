@@ -5,6 +5,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 const _seed = "SUAKYRHVIOREXV7EUZTBHUHL7NUMHPMAS7QMDU3GTIUWEI5LDNOXD43IZY";
+
+Future<String?> _nobody() async => null;
 const _subject = "allowed.chunked";
 
 /// Small limits, so a few bytes already span several credit windows.
@@ -362,6 +364,7 @@ void main() {
       configuration: const NatsClientConfiguration(
         url: "nats://127.0.0.1:4222",
         seed: _seed,
+        accessToken: _nobody,
         requestInboxPrefix: "_INBOX.unit",
         actorId: "unit-user",
         organizationId: "unit-organization",
