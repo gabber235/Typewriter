@@ -4,102 +4,209 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
-/// How much of the panel one edit rebuilds.
+const _own = "Simple Message Action: calm_sea";
+const _other = "Simple Message Action: storm_warning";
+
+/// An element that [_own] leads to.
+const _linked = "Simple Message Action: ask_about_the_light";
+const _linkedName = "Ask about the light";
+
+/// What one edit draws again of a page with its tree, graph and inspector. Ada
+/// has [_own] selected, so the inspector shows it, and [_other] is beside it on
+/// the same page.
 void main() {
-  testWidgets("measure", (tester) async {
-    final panel = await _open(tester, "Simple Message Action: calm_sea");
-    const own = "Simple Message Action: calm_sea";
-    const other = "Simple Message Action: storm_warning";
-    for (final (name, edit) in [
-      ("name of the inspected element", () => _write(panel, own, "name")),
-      ("name of another element", () => _write(panel, other, "name")),
-      ("message of the inspected element", () => _say(panel, own)),
-      ("message of another element", () => _say(panel, other)),
+  testWidgets("another element", (tester) async {
+    final panel = await _open(tester);
+    for (final edit in [
+      () => panel.rename(_other, "gentle_breeze"),
+      () => panel.reword(_other),
     ]) {
-      final counted = await _Rebuilds.during(tester, edit);
-      debugPrint("=== $name\n$counted");
+      final drawn = await _DrawnAgain.during(tester, edit);
+      expect(drawn.words(ResourceTree), isEmpty);
+      expect(drawn.words(Graph), {"Gentle breeze"});
+      expect(drawn.words(AuthoredResourceEditor, outside: Graph), isEmpty);
+      expect(drawn.fields, isEmpty);
+      expect(drawn.count, lessThan(2000));
     }
+  });
+
+  testWidgets("the inspected element", (tester) async {
+    final panel = await _open(tester);
+    final reworded = await _DrawnAgain.during(tester, () => panel.reword(_own));
+    expect(reworded.words(ResourceTree), isEmpty);
+    expect(reworded.words(Graph), {
+      "Calm sea",
+      "The sea is elsewhere. Too calm.",
+    });
+    expect(reworded.fields.toSet(), {"The sea is elsewhere. Too calm."});
+
+    final renamed = await _DrawnAgain.during(
+      tester,
+      () => panel.rename(_own, "gentle_breeze"),
+    );
+    expect(renamed.words(ResourceTree), isEmpty);
+    expect(renamed.words(Graph), {"Gentle breeze"});
+    expect(renamed.fields.toSet(), {"gentle_breeze"});
+  });
+
+  group("what is shown of another resource follows it:", () {
+    testWidgets("the name of a linked element", (tester) async {
+      final panel = await _open(tester);
+      expect(_shown(AuthoredResourceInspection), contains(_linkedName));
+      final before = _count(AuthoredResourceInspection, _linkedName);
+      expect(before, greaterThan(1), reason: "on its card and in the field");
+
+      panel.rename(_linked, "ask_the_keeper");
+      await panel.settle();
+
+      expect(_count(AuthoredResourceInspection, _linkedName), 0);
+      expect(_count(AuthoredResourceInspection, "Ask the keeper"), before);
+    });
+
+    testWidgets("the name of the page", (tester) async {
+      final panel = await _open(tester);
+      const name = "Arrival at the quay";
+      final parts = [ResourceTree, PlacePath, AuthoredResourceInspection];
+      for (final part in parts) {
+        expect(_shown(part), contains(name), reason: "$part");
+      }
+
+      panel.rename("Sequence: $name", "Landfall");
+      await panel.settle();
+
+      for (final part in parts) {
+        expect(_shown(part), isNot(contains(name)), reason: "$part");
+        expect(_shown(part), contains("Landfall"), reason: "$part");
+      }
+    });
+
+    testWidgets("a linked element that is gone", (tester) async {
+      final panel = await _open(tester);
+      expect(
+        panel.container
+            .read(realmEditingProvider(_scope))
+            .edit(
+              label: "Delete",
+              apply: (edit) => edit.delete(_named(_linked)),
+            ),
+        isA<EditStaged>(),
+      );
+      await panel.settle();
+      expect(_shown(AuthoredResourceInspection), isNot(contains(_linkedName)));
+    });
+
+    testWidgets("a problem", (tester) async {
+      final panel = await _open(tester);
+      final wrong = find.descendant(
+        of: find.byType(Graph),
+        matching: find.byWidgetPredicate(
+          (it) => it is ResourceNode && it.problems.isNotEmpty,
+        ),
+      );
+      expect(wrong, findsNothing);
+
+      panel.empty(_other);
+      await panel.settle();
+      expect(wrong, findsOneWidget);
+    });
   });
 }
 
-/// The widgets that were built again, in the order that happened.
-final class _Rebuilds {
-  final _built = <({List<Type> above, String starter, int frame})>[];
-  var _frame = 0;
+int _count(Type part, String words) =>
+    _shown(part).where((it) => it == words).length;
 
-  static Future<_Rebuilds> during(
+List<String> _shown(Type part) => [
+  for (final element
+      in find
+          .descendant(of: find.byType(part), matching: find.byType(RichText))
+          .evaluate())
+    (element.widget as RichText).text.toPlainText(),
+];
+
+/// The widgets that were there before something happened and were built again
+/// because of it, until nothing moves anymore.
+final class _DrawnAgain {
+  final _built = <({Widget widget, List<Type> around})>[];
+
+  static Future<_DrawnAgain> during(
     WidgetTester tester,
-    void Function() edit,
+    void Function() happens,
   ) async {
-    final rebuilds = _Rebuilds();
-    final starters = <Element, String>{};
+    final drawn = _DrawnAgain();
     final there = tester.allElements.toSet();
     debugOnRebuildDirtyWidget = (element, _) {
       if (!there.contains(element)) return;
-      final above = <Type>[];
-      Element? parent;
+      final around = <Type>[];
       element.visitAncestorElements((it) {
-        // Only these tell that they build.
-        if (it is ComponentElement) parent ??= it;
-        above.add(it.widget.runtimeType);
+        around.add(it.widget.runtimeType);
         return true;
       });
-      final type = element.widget.runtimeType;
-      final starter = starters[element] = element.dirty
-          ? "$type < ${above.where(_ours).take(3).join(" < ")}"
-          : starters[parent] ?? "?? $type";
-      rebuilds._built.add((
-        above: above,
-        starter: starter,
-        frame: rebuilds._frame,
-      ));
+      drawn._built.add((widget: element.widget, around: around));
     };
     try {
-      edit();
-      do {
-        starters.clear();
+      happens();
+      // A save that is confirmed comes after the last frame of the edit.
+      for (
+        var frame = 0;
+        frame < 40 || tester.binding.hasScheduledFrame;
+        frame++
+      ) {
         await tester.pump(const Duration(milliseconds: 16));
-        rebuilds._frame++;
-      } while (tester.binding.hasScheduledFrame || rebuilds._frame < 40);
+      }
     } finally {
       debugOnRebuildDirtyWidget = null;
     }
-    return rebuilds;
+    return drawn;
   }
 
-  int within(Type part) => _built.where((it) => it.above.contains(part)).length;
+  int get count => _built.length;
 
-  @override
-  String toString() => [
-    "all ${_built.length}",
-    "tree ${within(ResourceTree)}",
-    "graph ${within(Graph)}",
-    "inspector ${within(AuthoredResourceInspection)}",
-    for (final MapEntry(key: frame, value: built)
-        in _built.groupListsBy((it) => it.frame).entries) ...[
-      "FRAME $frame: ${built.length}",
-      for (final (starter, count) in [
-        for (final MapEntry(:key, :value)
-            in built.groupListsBy((it) => it.starter).entries)
-          (key, value.length),
-      ].sortedBy<num>((it) => -it.$2))
-        "  $count x $starter",
-    ],
-  ].join("\n");
+  /// The words in [part] that were drawn again.
+  Set<String> words(Type part, {Type? outside}) => {
+    for (final (:widget, :around) in _built)
+      if (around.contains(part) && !around.contains(outside))
+        if (widget case Text(:final data, :final textSpan))
+          data ?? textSpan!.toPlainText(),
+  };
 
-  static bool _ours(Type type) => !const [
-    "Builder",
-    "Semantics",
-    "Padding",
-    "Column",
-    "Row",
-    "Flexible",
-    "Expanded",
-    "KeyedSubtree",
-    "Stack",
-    "Positioned",
-    "SizedBox",
-  ].contains("$type");
+  /// What is in the input fields that were drawn again.
+  List<String> get fields => [
+    for (final (:widget, around: _) in _built)
+      if (widget case EditableText(:final controller)) controller.text,
+  ];
+}
+
+extension on PanelDriver {
+  void rename(String named, String name) =>
+      _set(_at(named, "name"), (_) => skir.DataValue.wrapStringValue(name));
+
+  /// Changes one word of what the element says.
+  void reword(String named) => _set(
+    _at(named, "message"),
+    (said) => skir.DataValue.serializer.fromJsonCode(
+      skir.DataValue.serializer
+          .toJsonCode(said)
+          .replaceFirst(RegExp("calm tonight|the lighthouse"), "elsewhere"),
+    ),
+  );
+
+  /// Takes away what the element says, which it needs.
+  void empty(String named) =>
+      _set(_at(named, "message"), (_) => skir.DataValue.unfilled);
+
+  void _set(
+    skir.ValueLocation at,
+    skir.DataValue Function(skir.DataValue before) change,
+  ) {
+    final before =
+        (working.read(at) as PortablePathValue<skir.DataValue>).value;
+    final after = change(before);
+    expect(after, isNot(before));
+    final staged = container
+        .read(realmEditingProvider(_scope))
+        .edit(label: "Change it", apply: (edit) => edit.set(at, after));
+    expect(staged, isA<EditStaged>());
+  }
 }
 
 skir.ValueLocation _at(String named, String field) => skir.ValueLocation(
@@ -107,51 +214,21 @@ skir.ValueLocation _at(String named, String field) => skir.ValueLocation(
   path: editorRootPath.field(field),
 );
 
-void _set(PanelDriver panel, skir.ValueLocation at, skir.DataValue value) {
-  final result = panel.container
-      .read(realmEditingProvider(_scope))
-      .edit(label: "Change it", apply: (edit) => edit.set(at, value));
-  debugPrint("result: $result ================");
-}
-
-void _write(PanelDriver panel, String named, String field) => _set(
-  panel,
-  _at(named, field),
-  skir.DataValue.wrapStringValue("another_name"),
-);
-
-/// Changes one letter of what the element says.
-void _say(PanelDriver panel, String named) {
-  final at = _at(named, "message");
-  final said =
-      (panel.working.read(at) as PortablePathValue<skir.DataValue>).value;
-  final code = skir.DataValue.serializer.toJsonCode(said);
-  debugPrint("said: $code");
-  _set(
-    panel,
-    at,
-    skir.DataValue.serializer.fromJsonCode(
-      code.replaceFirst(RegExp("calm tonight|the lighthouse"), "elsewhere"),
-    ),
-  );
-}
-
 skir.ResourceId _named(String named) =>
     ExampleRealm.named.firstWhere((it) => it.$1 == named).$2;
 
-Future<PanelDriver> _open(WidgetTester tester, String named) async {
-  final resource = _named(named);
+Future<PanelDriver> _open(WidgetTester tester) async {
   final panel = await tester.pumpPanel(
     [
       signedIn(ada, organization: acme),
       exampleRealm(),
-      selected([AuthoringResourceIdentifier.inScope(_scope, resource)]),
+      selected([AuthoringResourceIdentifier.inScope(_scope, _named(_own))]),
       window(const Size(1800, 1100)),
     ],
     at: PanelLocation.route(
       const RealmRouteTree().surface(
         _scope,
-        ExampleRealm.document.open(resource),
+        ExampleRealm.document.open(_named(_own)),
       ),
     ),
   );

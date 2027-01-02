@@ -236,8 +236,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                   member,
                   problems: problemsOf(member),
                   around: switch (cardPadding) {
-                    final padding? => (child) =>
-                        Padding(padding: padding, child: child),
+                    final padding? => (child) => Padding(
+                      padding: padding,
+                      child: child,
+                    ),
                     null => null,
                   },
                   aroundIs: cardPadding,

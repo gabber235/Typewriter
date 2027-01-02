@@ -71,7 +71,10 @@ class _PortablePartState extends State<PortablePart> {
 extension PortablePresentationParts on PortablePresentationScope {
   /// How [resource] names and marks itself, or null where nobody knows it.
   skir.ResourceAppearance? shownAppearanceOf(skir.ResourceId resource) =>
-      answer((#shownAppearance, resource), () => _projected(resource)?.appearance);
+      answer((
+        #shownAppearance,
+        resource,
+      ), () => _projected(resource)?.appearance);
 
   /// The type of [resource] with its arguments, or null where nobody knows it.
   skir.TypeSelection? shownTypeOf(skir.ResourceId resource) =>
@@ -203,8 +206,10 @@ final class _SameStanding implements Equality<PortableExpressionBinding> {
   const _SameStanding();
 
   @override
-  bool equals(PortableExpressionBinding left, PortableExpressionBinding right) =>
-      left.standsLike(right);
+  bool equals(
+    PortableExpressionBinding left,
+    PortableExpressionBinding right,
+  ) => left.standsLike(right);
 
   @override
   int hash(PortableExpressionBinding binding) =>

@@ -26,10 +26,13 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
     final centers = ref.watch(canvasCentersProvider);
     final selected = useSelected(ref);
     // An edit builds this again, and what it offers stays the same then.
-    return useMemoized(
-      () => _interactions(centers, selected),
-      [authoringScope, binding, prepareValue, centers, selected],
-    ).around(child);
+    return useMemoized(() => _interactions(centers, selected), [
+      authoringScope,
+      binding,
+      prepareValue,
+      centers,
+      selected,
+    ]).around(child);
   }
 
   PortableResourcesInteractionScope _interactions(
@@ -255,6 +258,8 @@ class _AuthoredResourcesLayout extends ConsumerStatefulWidget {
 class _AuthoredResourcesLayoutState
     extends ConsumerState<_AuthoredResourcesLayout> {
   PortablePresentationScope get _scope => widget.view.scope;
+  AuthoredResourcesContext? _resources;
+  bool Function()? _mutates;
 
   bool get canMutate =>
       mounted &&
@@ -268,7 +273,8 @@ class _AuthoredResourcesLayoutState
     final expectedBinding = widget.binding;
     final expectedResource = _scope.resource;
     final expectedScope = widget.authoringScope;
-    final resources = AuthoredResourcesContext(
+    final before = _resources;
+    final resources = _resources = AuthoredResourcesContext(
       authoringScope: widget.authoringScope,
       binding: widget.binding,
       scope: _scope,
@@ -279,6 +285,11 @@ class _AuthoredResourcesLayoutState
           _scope.resource == expectedResource &&
           widget.authoringScope == expectedScope,
     );
+    // What can be done with the selection follows this, so it only is another
+    // one when its answer can be.
+    final mutates = _mutates = before == resources
+        ? _mutates ?? resources.canMutate
+        : resources.canMutate;
     final page = _scope.resource;
     final onCanvas = widget.view.layout == PortableResourcesLayoutKind.graph;
     final onTimeline =
@@ -325,7 +336,7 @@ class _AuthoredResourcesLayoutState
         problems: problems.of,
       ),
       child: ResourceOperationSurface(
-        canMutate: resources.canMutate,
+        canMutate: mutates,
         child: RegisteredActionShortcuts(
           shortcuts: [
             // Read only content keeps the key from deleting what is around it.

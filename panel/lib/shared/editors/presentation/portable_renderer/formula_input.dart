@@ -282,11 +282,10 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
     PortablePresentationScope scope,
     skir.BindingRef source,
   ) => switch ((scope.host, _formulaAt(scope, source))) {
-    (final PortableFormulaValuesHost host, final formula?) =>
-      scope.answer(
-        (#formulaWatcher, formula),
-        () => host.formulaWatcher(formula),
-      ),
+    (final PortableFormulaValuesHost host, final formula?) => scope.answer((
+      #formulaWatcher,
+      formula,
+    ), () => host.formulaWatcher(formula)),
     _ => null,
   };
 
@@ -331,11 +330,10 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
     PortablePresentationScope scope,
     skir.BindingRef source,
   ) => switch ((scope.host, _formulaAt(scope, source))) {
-    (final PortableFormulaDisplayHost host, final formula?) =>
-      scope.answer(
-        (#savedFormula, formula),
-        () => host.savedFormula(formula),
-      ),
+    (final PortableFormulaDisplayHost host, final formula?) => scope.answer((
+      #savedFormula,
+      formula,
+    ), () => host.savedFormula(formula)),
     _ => null,
   };
 

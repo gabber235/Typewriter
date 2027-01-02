@@ -37,7 +37,13 @@ extension PresentationNodeStructure on skir.PresentationNode {
   /// Whether it is drawn again only when something in it changes. What stands
   /// inside the others is so small that following it costs more than it saves.
   bool get followsAlone =>
-      boundControl != null || element is skir.PresentationElement_sectionWrapper;
+      boundControl != null ||
+      switch (element) {
+        skir.PresentationElement_sectionWrapper() ||
+        skir.PresentationElement_buttonWrapper() ||
+        skir.PresentationElement_iconButtonWrapper() => true,
+        _ => false,
+      };
 
   skir.BoundControl? get boundControl => switch (element) {
     skir.PresentationElement_textInputWrapper(:final value) => value.control,

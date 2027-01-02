@@ -77,10 +77,10 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
 
   bool _isChainLink(WidgetRef ref, AuthoringLinkIdentifier link) {
     final document = ref.watchDocument(link.scope).value;
-    return document?.answer(
-          (#isChainLink, link.location),
-          (it) => it.chainRecordOf(link.location) != null,
-        ) ??
+    return document?.answer((
+          #isChainLink,
+          link.location,
+        ), (it) => it.chainRecordOf(link.location) != null) ??
         false;
   }
 }

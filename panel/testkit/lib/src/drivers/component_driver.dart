@@ -37,11 +37,16 @@ abstract class ComponentDriver {
   /// and replies already due.
   Future<void> settle() async {
     await tester.pump();
-    await tester.pumpAndSettle(
-      const Duration(milliseconds: 100),
-      EnginePhase.sendSemanticsUpdate,
-      const Duration(seconds: 5),
-    );
+    // What the last frame asked a service is answered after it, which can move
+    // the panel once more.
+    do {
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
+      await tester.pump(Duration.zero);
+    } while (tester.binding.hasScheduledFrame);
   }
 
   /// Taps [target] and lets the panel react.

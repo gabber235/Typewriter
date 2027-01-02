@@ -145,10 +145,10 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
   for (final (:plan, :target, :name) in offered) {
     final inlet = target.inlet;
     final place = byName[name]! > 1
-        ? scope.answer(
-            (#placeOf, target.resource),
-            () => host.placeOf(target.resource),
-          )
+        ? scope.answer((
+            #placeOf,
+            target.resource,
+          ), () => host.placeOf(target.resource))
         : const <String>[];
     final configuration = scope.shownTypeOf(target.resource);
     final base = _AuthoredLinkChoice(

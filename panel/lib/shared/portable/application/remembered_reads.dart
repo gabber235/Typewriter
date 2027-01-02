@@ -55,9 +55,7 @@ final class RememberedReads<S> {
     if (identical(before, next)) return true;
     _now = next;
     final answers = <Object?>[];
-    for (final MapEntry(:key, value: note) in _notes.entries) {
-      // TEMPORARY
-      if (note.holds == null) debugPrint("CHANGED ${"$key".replaceAll("\n", " ").substring(0, min(160, "$key".replaceAll("\n", " ").length))}");
+    for (final note in _notes.values) {
       if (note.holds case (:final answer)) {
         answers.add(answer);
       } else {

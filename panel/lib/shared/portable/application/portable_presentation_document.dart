@@ -178,10 +178,7 @@ abstract class PortableInvocationContext with _$PortableInvocationContext {
     skir.CatalogGeneration generation,
   ) {
     if (catalogGeneration != generation) return null;
-    return bindings[reference.bindingId]?.readAt(
-      reference.path,
-      _editorValue,
-    );
+    return bindings[reference.bindingId]?.readAt(reference.path, _editorValue);
   }
 
   skir.ValueLocation? location(

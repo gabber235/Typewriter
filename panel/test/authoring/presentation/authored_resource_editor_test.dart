@@ -436,7 +436,7 @@ void main() {
         typed,
       );
       expect(find.textContaining("changed"), findsNothing);
-      await tester.pumpAndSettle();
+      await panel.settle();
     });
   }
 

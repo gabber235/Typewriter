@@ -52,8 +52,19 @@ extension _PortableTypeInputRendering on PortablePresentationNodeRenderer {
   CreatorTypes? _creatorTypes(
     PortablePresentationScope scope,
     skir.BindingRef reference,
-  ) => switch ((scope.host, scope.location(reference))) {
-    (final PortableCreatorTypesHost host, final at?) => host.creatorTypes(at),
-    _ => null,
-  };
+  ) {
+    if ((scope.host, scope.location(reference)) case (
+      final PortableCreatorTypesHost host,
+      final at?,
+    )) {
+      return CreatorTypes(
+        nameOf: (resource) => scope.answer((
+          #creatorName,
+          resource,
+        ), () => host.creatorTypes(at).nameOf(resource)),
+        offered: host.creatorTypes(at).offered,
+      );
+    }
+    return null;
+  }
 }

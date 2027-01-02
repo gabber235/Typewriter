@@ -64,9 +64,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       }
       nested = rebound;
     }
-    target ??= switch (nested
-        .bindings[configuredValueBindingId]
-        ?.actualType) {
+    target ??= switch (nested.bindings[configuredValueBindingId]?.actualType) {
       final actual? => selectionOfUse(actual),
       null => null,
     };

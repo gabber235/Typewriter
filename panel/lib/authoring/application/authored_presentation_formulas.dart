@@ -76,7 +76,8 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
     return SavedFormula(
       at: at,
       source: source,
-      observation: confirmed.confirmedObservation,
+      changes: editing,
+      observation: () => editing.state.confirmed?.confirmedObservation,
       display: () =>
           displayRealmFormula(editing: editing, display: display, at: at),
     );

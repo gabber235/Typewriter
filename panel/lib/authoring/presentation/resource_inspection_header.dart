@@ -76,9 +76,8 @@ class _OneTitle extends HookConsumerWidget {
       if (named != null && unjudged == null)
         ...?ref
             .watch(
-              resourceIssuesProvider(
-                scope,
-              ).select((issues) => issues.value?.within([resource])),
+              resourceIssuesProvider(scope)
+                  .select((issues) => issues.value?.within([resource])),
             )
             ?.currentFor(resource)
             .where((issue) => issue.locations.contains(named))
@@ -292,9 +291,8 @@ class _ProblemCount extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final issues = ref.watch(
-      resourceIssuesProvider(
-        scope,
-      ).select((issues) => issues.value?.within(resources)),
+      resourceIssuesProvider(scope)
+          .select((issues) => issues.value?.within(resources)),
     );
     final wrong = {
       for (final resource in resources)

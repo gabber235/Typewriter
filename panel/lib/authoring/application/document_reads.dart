@@ -8,7 +8,8 @@ final class _ReadDocument extends AuthoringDocument {
   final AuthoringDocument Function() _now;
 
   @override
-  CheckedEditorCatalog get catalog => _reads.note(#catalog, () => _now().catalog);
+  CheckedEditorCatalog get catalog =>
+      _reads.note(#catalog, () => _now().catalog);
 
   @override
   Map<skir.ResourceId, skir.AuthoringResource> get entries =>
@@ -68,8 +69,7 @@ final class _ReadMap<K, V> extends UnmodifiableMapBase<K, V> {
   final Map<K, V> Function() _map;
 
   @override
-  V? operator [](Object? key) =>
-      _reads.note((_name, key), () => _map()[key]);
+  V? operator [](Object? key) => _reads.note((_name, key), () => _map()[key]);
 
   @override
   bool containsKey(Object? key) =>

@@ -30,26 +30,31 @@ class _OutlineMark {
 /// The problems and unsaved changes of the members of a tree by resource, so
 /// that a line adds up its members without searching all findings for each.
 /// What happens to other resources of the Realm leaves the tree alone.
+@immutable
 class _OutlineMarks {
-  const _OutlineMarks(this._problems, this._unsaved);
+  const _OutlineMarks({this.problems = const {}, this.unsaved = const {}});
 
   factory _OutlineMarks.of(
     WidgetRef ref,
     AuthoringScope scope,
     ResourceOutline outline,
-  ) => _OutlineMarks(
-    ref.watch(
+  ) {
+    final issues = ref.watch(
       resourceIssuesProvider(scope).select(
-        (issues) => _problemsOf(outline, issues.value?.findings ?? const []),
+        (issues) => _OutlineMarks(
+          problems: _problemsOf(outline, issues.value?.findings ?? const []),
+        ),
       ),
-    ),
-    ref.watch(
+    );
+    final work = ref.watch(
       resourcesWithWorkProvider(scope).select(
-        (unsaved) =>
-            EqualUnmodifiableSetView(unsaved.where(outline.byId.containsKey).toSet()),
+        (work) => _OutlineMarks(
+          unsaved: work.where(outline.byId.containsKey).toSet(),
+        ),
       ),
-    ),
-  );
+    );
+    return _OutlineMarks(problems: issues.problems, unsaved: work.unsaved);
+  }
 
   static Map<skir.ResourceId, ({int count, bool severe})> _problemsOf(
     ResourceOutline outline,
@@ -67,24 +72,36 @@ class _OutlineMarks {
         );
       }
     }
-    return EqualUnmodifiableMapView(problems);
+    return problems;
   }
 
-  final Map<skir.ResourceId, ({int count, bool severe})> _problems;
-  final Set<skir.ResourceId> _unsaved;
+  final Map<skir.ResourceId, ({int count, bool severe})> problems;
+  final Set<skir.ResourceId> unsaved;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _OutlineMarks &&
+      mapEquals(other.problems, problems) &&
+      setEquals(other.unsaved, unsaved);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(problems.keys),
+    Object.hashAllUnordered(unsaved),
+  );
 
   _OutlineMark of(Iterable<OutlineMember> members) {
-    var problems = 0;
+    var count = 0;
     var severe = false;
-    var unsaved = false;
+    var waits = false;
     for (final member in members) {
-      if (_problems[member.id] case final known?) {
-        problems += known.count;
+      if (problems[member.id] case final known?) {
+        count += known.count;
         severe = severe || known.severe;
       }
-      unsaved = unsaved || _unsaved.contains(member.id);
+      waits = waits || unsaved.contains(member.id);
     }
-    return _OutlineMark(problems: problems, severe: severe, unsaved: unsaved);
+    return _OutlineMark(problems: count, severe: severe, unsaved: waits);
   }
 }
 

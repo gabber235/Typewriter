@@ -22,8 +22,10 @@ sealed class SurfaceTarget with _$SurfaceTarget {
 extension SurfaceNavigator on AuthoringDocument {
   /// The single instance of the catalog's realm root type, or null while the
   /// realm has not provisioned it.
-  skir.ResourceId? get realmRoot =>
-      instancesOf(catalog.snapshot.realmRoot).singleOrNull;
+  skir.ResourceId? get realmRoot => answer(
+    #realmRoot,
+    (it) => it.instancesOf(it.catalog.snapshot.realmRoot).singleOrNull,
+  );
 
   /// The section the realm home shows: the first section of the root.
   skir.ResourceId? get homeSection {

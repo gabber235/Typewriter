@@ -45,10 +45,10 @@ extension StoredEnd on skir.LinkProjection {
 extension StoredLinks on AuthoringDocument {
   /// The link stored at [location], or null when none is any more. What content
   /// names there is no link.
-  StoredLink? storedLink(skir.ValueLocation location) => answer(
-    (#storedLink, location),
-    (it) => it._storedLink(location, _targetsOf(it.drawnLinks)),
-  );
+  StoredLink? storedLink(skir.ValueLocation location) => answer((
+    #storedLink,
+    location,
+  ), (it) => it._storedLink(location, _targetsOf(it.drawnLinks)));
 
   /// Every link that leads to [target], by the name of where it starts.
   List<StoredLink> storedLinksTo(skir.ResourceId target) {

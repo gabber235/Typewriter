@@ -93,8 +93,7 @@ class ResourceShelf extends HookConsumerWidget {
       place: SearchPlace(
         owner: owner.resource,
         types: {
-          for (final id in members)
-            ?document.configurationOf(id)?.definition,
+          for (final id in members) ?document.configurationOf(id)?.definition,
         },
       ),
       members: members,

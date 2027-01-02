@@ -12,10 +12,10 @@ extension _PortableUndecidedRendering on PortablePresentationNodeRenderer {
     final why = scope.undecidedAt(control.binding);
     if (why == null) return _misfitContinuation(prepared, control, owner);
     final words = switch (scope.host) {
-      final PortableUndecidedValuesHost host => scope.answer(
-        (#wordsFor, why),
-        () => host.wordsFor(why),
-      ),
+      final PortableUndecidedValuesHost host => scope.answer((
+        #wordsFor,
+        why,
+      ), () => host.wordsFor(why)),
       _ => null,
     };
     final stored = scope.read(control.binding);

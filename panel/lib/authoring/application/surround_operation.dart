@@ -17,10 +17,10 @@ final class SurroundOperation extends ShortcutableOperation {
     List<skir.ResourceId> resources, {
     bool Function()? canMutate,
   }) =>
-      document.answer(
-        (#ground, EqualUnmodifiableListView(resources)),
-        (it) => it.groundAround(resources) == null,
-      )
+      document.answer((
+        #ground,
+        resources.map((it) => it.value).join(" "),
+      ), (it) => it.groundAround(resources) == null)
       ? null
       : SurroundOperation(
           scope: scope,

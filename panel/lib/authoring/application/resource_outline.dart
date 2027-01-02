@@ -234,12 +234,11 @@ final class ResourceOutline {
 
     final list = document.answer(
       (#outlined, shape.owner),
-      (it) => switch (it
-          .resource(shape.owner.resource)
-          ?.readAt(shape.owner.path)) {
-        PortablePathValue(:final value) => value.authoredItems,
-        _ => null,
-      },
+      (it) =>
+          switch (it.resource(shape.owner.resource)?.readAt(shape.owner.path)) {
+            PortablePathValue(:final value) => value.authoredItems,
+            _ => null,
+          },
     );
     for (final item in list ?? const <skir.ListItem>[]) {
       final id = item.value.authoredLink?.target.resource;
@@ -582,7 +581,10 @@ extension OutlinePlaces on AuthoringDocument {
   /// The names of the folders [member] lies in below [owner], such as the
   /// chapters of a page.
   List<String> foldersOf(skir.ResourceId member, skir.ResourceId owner) {
-    final shape = OutlineShape.of(this, owner);
+    final shape = answer((
+      #outlineShape,
+      owner,
+    ), (it) => OutlineShape.of(it, owner));
     final path = shape == null ? null : textAt(member, shape.folder);
     return [
       for (final folder in (path ?? "").split("."))

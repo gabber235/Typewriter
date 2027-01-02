@@ -529,9 +529,8 @@ class PlaceExtras extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final issues = ref.watch(
-      resourceIssuesProvider(
-        scope,
-      ).select((issues) => issues.value?.within([resource])),
+      resourceIssuesProvider(scope)
+          .select((issues) => issues.value?.within([resource])),
     );
     final creations = ref.watch(
       resourceCreationFieldsProvider(scope, resource),

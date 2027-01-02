@@ -120,12 +120,10 @@ EditingState<AuthoringDocument> realmEditingState(
 
 /// The resources with edits that are not saved yet.
 @riverpod
-Set<skir.ResourceId> resourcesWithWork(Ref ref, AuthoringScope scope) =>
-    EqualUnmodifiableSetView({
-      for (final group
-          in ref.watch(realmEditingStateProvider(scope)).groups.values)
-        ...group.resources.whereType<skir.ResourceId>(),
-    });
+Set<skir.ResourceId> resourcesWithWork(Ref ref, AuthoringScope scope) => {
+  for (final group in ref.watch(realmEditingStateProvider(scope)).groups.values)
+    ...group.resources.whereType<skir.ResourceId>(),
+};
 
 @riverpod
 AsyncValue<AuthoringDocument> workingAuthoringDocument(
@@ -142,39 +140,48 @@ AsyncValue<AuthoringDocument> workingAuthoringDocument(
 
 /// Hands out the working document so that it only counts as changed when
 /// something that was read of it did.
-ProviderListenable<AsyncValue<AuthoringDocument>> _followedDocument(
-  AuthoringScope scope,
-) {
-  RememberedReads<AuthoringDocument>? reads;
-  var told = const AsyncValue<AuthoringDocument>.loading();
-  return workingAuthoringDocumentProvider(scope).select((source) {
+final class _FollowedDocument {
+  RememberedReads<AuthoringDocument>? _reads;
+  AsyncValue<AuthoringDocument> _told = const AsyncLoading();
+
+  AsyncValue<AuthoringDocument> _follow(AsyncValue<AuthoringDocument> source) {
     final document = source.value;
     if (document == null) {
-      reads = null;
-      return told = source;
+      _reads = null;
+      return _told = source;
     }
-    if (reads?.follow(document) ?? false) return told;
-    final now = reads = RememberedReads(document);
-    return told = AsyncData(document.rememberedBy(now, () => now.now));
-  });
+    if (_reads?.follow(document) ?? false) return _told;
+    final reads = _reads = RememberedReads(document);
+    return _told = AsyncData(document.rememberedBy(reads, () => reads.now));
+  }
+
+  ProviderListenable<AsyncValue<AuthoringDocument>> of(AuthoringScope scope) =>
+      workingAuthoringDocumentProvider(scope).select(_follow);
 }
 
 extension DocumentFollowing on Ref {
   /// The working document of [scope] for a provider that computes again only
   /// after an edit that changes what it read.
   AsyncValue<AuthoringDocument> watchDocument(AuthoringScope scope) =>
-      watch(_followedDocument(scope));
+      watch(_FollowedDocument().of(scope));
 }
+
+/// What each widget follows. A widget also builds again for reasons of its own,
+/// and then goes on with the document it has.
+final _followed = Expando<Map<AuthoringScope, _FollowedDocument>>();
 
 extension DocumentWatching on WidgetRef {
   /// The working document of [scope] for a widget that builds again only after
-  /// an edit that changes what it read.
+  /// an edit that changes what it read. It is the same one until then, so what
+  /// was worked out from it can be kept.
   ///
   /// Read of it whatever is shown. What is read later, as when a button is
   /// pressed, counts as read too, and is answered by the document of that
   /// moment.
-  AsyncValue<AuthoringDocument> watchDocument(AuthoringScope scope) =>
-      watch(_followedDocument(scope));
+  AsyncValue<AuthoringDocument> watchDocument(AuthoringScope scope) {
+    final followed = _followed[this] ??= {};
+    return watch((followed[scope] ??= _FollowedDocument()).of(scope));
+  }
 }
 
 @riverpod

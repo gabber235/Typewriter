@@ -114,7 +114,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
         ),
   ];
   final invocation = document.answer(
-    (#invocation, EqualUnmodifiableListView(ids)),
+    (#invocation, ids.map((it) => it.value).join(" ")),
     (it) => captureResourceOperationInvocation(
       document: it,
       targets: ids,
