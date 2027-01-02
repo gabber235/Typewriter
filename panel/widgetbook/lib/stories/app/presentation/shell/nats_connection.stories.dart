@@ -14,7 +14,7 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 @widgetbook.UseCase(
   name: "Connecting to Typewriter",
   type: RequiredNatsConnection,
-  path: "Signing in/Connecting",
+  path: "Signing in/Sign in and connect",
 )
 Widget connectingUseCase(BuildContext context) => const _Connecting();
 
