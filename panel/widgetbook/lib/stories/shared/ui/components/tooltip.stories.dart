@@ -13,7 +13,7 @@ import "package:widgetbook_workspace/support/window_edges.dart";
 @widgetbook.UseCase(
   name: "Tooltip",
   type: Tooltip,
-  path: "Building blocks/Tooltips",
+  path: "Building blocks/Tooltips and menus",
 )
 Widget tooltipUseCase(BuildContext context) {
   final message = context.knobs.string(
@@ -140,79 +140,4 @@ class _Book extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// A card with anything in it, built from the parts below a tooltip.
-///
-/// [PointingPortal] decides when and where, the card itself is yours, and a
-/// [CardInk] may paint something moving behind it.
-@widgetbook.UseCase(
-  name: "Card of your own",
-  type: PointingPortal,
-  path: "Building blocks/Tooltips",
-)
-Widget pointingPortalUseCase(BuildContext context) {
-  final side = context.knobs.object.dropdown(
-    label: "Side",
-    options: CardSide.values,
-    initialOption: CardSide.aside,
-    labelBuilder: (side) => side.name,
-  );
-  return Story(
-    const [],
-    at: PanelLocation.component(_PersonAtWork(side: side)),
-  );
-}
-
-class _PersonAtWork extends HookWidget {
-  const _PersonAtWork({required this.side});
-
-  final CardSide side;
-
-  @override
-  Widget build(BuildContext context) {
-    final reached = useState(false);
-    final texts = Theme.of(context).textTheme;
-    return MouseRegion(
-      onEnter: (_) => reached.value = true,
-      onExit: (_) => reached.value = false,
-      child: PointingPortal(
-        shown: reached.value,
-        side: side,
-        card: Padding(
-          padding: EdgeInsets.all(context.spacing.space4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: context.spacing.space3,
-            children: [
-              Icon(
-                Icons.edit_note_rounded,
-                size: 32,
-                color: context.colors.contentInfo,
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Grace Hopper", style: texts.titleSmall),
-                  Text(
-                    "Writing in The Lost Village",
-                    style: texts.bodySmall!.copyWith(
-                      color: context.colors.contentSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        child: const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text("Point at Grace"),
-          ),
-        ),
-      ),
-    );
-  }
 }

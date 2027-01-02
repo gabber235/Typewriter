@@ -2,93 +2,45 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
-/// Every way a Host, Realm or Engine can be doing, on the page and on a card
-/// with a color of its own. Pick one below to see it change.
+/// How a Host, Realm or Engine is doing, and who is connected or since when
+/// they are gone. Pick a state below the large ones to see them change.
 @widgetbook.UseCase(
-  name: "Status",
+  name: "Status and connection",
   type: StatusIndicator,
   path: "Building blocks/Messages",
 )
-Widget statusIndicatorUseCase(BuildContext context) =>
-    const Story([], at: PanelLocation.component(_Statuses()));
-
-/// Who is connected, and since when the others are not. Pick a state on top to
-/// see it change, or let time pass while it is gone.
-@widgetbook.UseCase(
-  name: "Connection",
-  type: ConnectionIndicator,
-  path: "Building blocks/Messages",
-)
-Widget connectionIndicatorUseCase(BuildContext context) =>
-    const Story([], at: PanelLocation.component(_Connections()));
-
-/// How long something is gone, or null while it is there.
-const _absences = [
-  ("Online", null),
-  ("Just left", Duration(seconds: 20)),
-  ("Gone for a while", Duration(minutes: 42)),
-  ("Gone for days", Duration(days: 3)),
-];
-
-class _Connections extends HookWidget {
-  const _Connections();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = useState(0);
-    final passed = useState(Duration.zero);
-    ConnectionIndicator indicator(
-      int state, [
-      Duration passed = Duration.zero,
-    ]) => switch (state < _absences.length ? _absences[state].$2 : null) {
-      final absence? => ConnectionIndicator(
-        isOnline: false,
-        lastSeen: DateTime.now().subtract(absence + passed),
-      ),
-      null => ConnectionIndicator(isOnline: state == 0),
-    };
-    final gone = state.value > 0 && state.value < _absences.length;
-    Widget pass(String label, Duration time) => Button(
-      label: label,
-      size: ButtonSize.small,
-      strength: ButtonStrength.plain,
-      onPressed: gone ? () => passed.value += time : null,
-    );
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Transform.scale(
-          scale: 2,
-          alignment: Alignment.centerLeft,
-          child: indicator(state.value, passed.value),
-        ),
-        SizedBox(height: context.spacing.space6),
-        Switchboard(
-          states: [for (final (name, _) in _absences) name, "Never connected"],
-          state: state.value,
-          onChanged: (next) {
-            state.value = next;
-            passed.value = Duration.zero;
-          },
-          more: [
-            pass("5 minutes later", const Duration(minutes: 5)),
-            pass("A day later", const Duration(days: 1)),
-          ],
-        ),
-        SizedBox(height: context.spacing.space8),
-        for (var state = 0; state <= _absences.length; state++)
-          Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.space3),
-            child: indicator(state),
+Widget statusIndicatorUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    StoryGroups(
+      width: 720,
+      groups: [
+        StoryGroup("How it is doing", [
+          for (final state in _states) _Status(state),
+          const _OnCard(),
+        ]),
+        StoryGroup("Going from one to another", [
+          _Changing(
+            states: [for (final (_, name) in _states) name],
+            builder: (state) => _Status(_states[state]),
           ),
+        ]),
+        StoryGroup("Whether it is connected", [
+          for (final absence in _absences) _Connection(absence),
+        ]),
+        StoryGroup("Going and coming back", [
+          _Changing(
+            states: [for (final (name, _, _) in _absences) name],
+            builder: (state) => _Connection(_absences[state]),
+          ),
+        ]),
       ],
-    );
-  }
-}
+    ),
+  ),
+);
 
 const _states = [
   (StatusTone.offline, "Offline"),
@@ -98,57 +50,92 @@ const _states = [
   (StatusTone.error, "Failed"),
 ];
 
-class _Statuses extends HookWidget {
-  const _Statuses();
+/// What a person calls it, whether it is there, and how long it is gone.
+const _absences = [
+  ("Online", true, null),
+  ("Just left", false, Duration(seconds: 20)),
+  ("Gone for a while", false, Duration(minutes: 42)),
+  ("Gone for days", false, Duration(days: 3)),
+  ("Never connected", false, null),
+];
+
+class _Status extends StatelessWidget {
+  const _Status(this.state, {this.ink});
+
+  final (StatusTone, String) state;
+  final Color? ink;
 
   @override
   Widget build(BuildContext context) {
-    final step = useState(0);
-    final (tone, label) = _states[step.value];
-    final card = context.colors.brand;
-    Widget all({Color? ink}) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: context.spacing.space3,
-      children: [
-        for (final (tone, label) in _states)
-          StatusIndicator(tone: tone, label: label, ink: ink),
-      ],
+    final (tone, label) = state;
+    return StatusIndicator(tone: tone, label: label, ink: ink);
+  }
+}
+
+class _Connection extends StatelessWidget {
+  const _Connection(this.absence);
+
+  final (String, bool, Duration?) absence;
+
+  @override
+  Widget build(BuildContext context) {
+    final (_, online, gone) = absence;
+    return ConnectionIndicator(
+      isOnline: online,
+      lastSeen: gone == null ? null : DateTime.now().subtract(gone),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space6,
-      children: [
-        Wrap(
-          spacing: context.spacing.space6,
-          runSpacing: context.spacing.space4,
-          crossAxisAlignment: WrapCrossAlignment.center,
+  }
+}
+
+/// All of them on a card with a color of its own, which gives them one ink.
+class _OnCard extends StatelessWidget {
+  const _OnCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final card = context.colors.brand;
+    return SurfaceContainer(
+      duration: Duration.zero,
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: context.shapes.largeBorderRadius,
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(context.spacing.space4),
+        child: Wrap(
+          spacing: context.spacing.space4,
+          runSpacing: context.spacing.space2,
           children: [
-            Padding(
-              padding: EdgeInsets.all(context.spacing.space4),
-              child: all(),
-            ),
-            SurfaceContainer(
-              duration: Duration.zero,
-              decoration: BoxDecoration(
-                color: card,
-                borderRadius: context.shapes.largeBorderRadius,
-              ),
-              child: Padding(
-                padding: EdgeInsets.all(context.spacing.space4),
-                child: all(ink: card.on(context)),
-              ),
-            ),
+            for (final state in _states) _Status(state, ink: card.on(context)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Changing extends HookWidget {
+  const _Changing({required this.states, required this.builder});
+
+  final List<String> states;
+  final Widget Function(int state) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = useState(0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.space5,
+      children: [
         Transform.scale(
           scale: 2,
-          child: StatusIndicator(tone: tone, label: label),
+          alignment: Alignment.centerLeft,
+          child: builder(state.value),
         ),
         Switchboard(
-          states: [for (final (_, name) in _states) name],
-          state: step.value,
-          onChanged: (next) => step.value = next,
+          states: states,
+          state: state.value,
+          onChanged: (next) => state.value = next,
         ),
       ],
     );

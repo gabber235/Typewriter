@@ -183,10 +183,9 @@ List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
   ];
 }
 
-/// The knobs whose options are data, such as every type that is published or
-/// every command there is. Those of any other knob are states somebody wrote
+/// The knobs whose options are data, such as every type that is published. Those of any other knob are states somebody wrote
 /// down for the story, and always show.
-const _dataKnobs = {"Opens", "Command"};
+const _dataKnobs = {"Opens"};
 
 /// The option labels of a choice field besides the one it starts with, or none
 /// for free input. A short run takes some of the data.
