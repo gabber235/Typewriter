@@ -67,8 +67,11 @@ final class SignInRenewal {
   }
 
   Future<bool> _isCurrentUser(OidcToken saved) async {
+    final user = _currentUser();
+    // A start takes whoever is saved.
+    if (user == null) return true;
     final owner = await OidcUser.fromIdToken(token: saved);
-    return owner.claims.subject == _currentUser()?.claims.subject;
+    return owner.claims.subject == user.claims.subject;
   }
 
   Future<OidcTokenResponse> _renew(

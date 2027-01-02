@@ -15,26 +15,29 @@ void main() {
     expect(await world.accessToken(panel), "access-2");
   });
 
-  _renewalTest("a start that cannot renew fails and keeps the sign in", (
-    world,
-  ) async {
-    await world.signedIn(ada);
-    world.pass(const Duration(hours: 2));
-    world.provider.reachable = false;
+  for (final days in [1, 20]) {
+    _renewalTest(
+      "a start after $days days that cannot renew keeps the sign in",
+      (world) async {
+        await world.signedIn(ada);
+        world.pass(Duration(days: days));
+        world.provider.reachable = false;
 
-    final panel = world.open();
-    final failure = await panel
-        .read(authSessionProvider.future)
-        .then<Object?>((_) => null, onError: (Object error) => error);
-    expect(
-      ConnectionProblem.ofStartup(StartupStep.session, failure!).cause,
-      ConnectionCause.signInUnavailable,
+        final panel = world.open();
+        final failure = await panel
+            .read(authSessionProvider.future)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+        expect(
+          ConnectionProblem.ofStartup(StartupStep.session, failure!).cause,
+          ConnectionCause.signInUnavailable,
+        );
+
+        world.provider.reachable = true;
+        panel.invalidate(authProvider);
+        expect(await panel.read(userIdProvider.future), ada.id);
+      },
     );
-
-    world.provider.reachable = true;
-    panel.invalidate(authProvider);
-    expect(await panel.read(userIdProvider.future), ada.id);
-  });
+  }
 
   _renewalTest("a start the provider refuses to renew is signed out", (
     world,
@@ -59,6 +62,24 @@ void main() {
     for (final tab in [first, second, first]) {
       expect(await world.accessToken(tab), isNotNull);
       world.pass(const Duration(hours: 2));
+    }
+  });
+
+  _renewalTest("tabs that start together both keep the sign in", (world) async {
+    await world.signedIn(ada);
+    world.pass(const Duration(hours: 2));
+
+    final keys = world.provider.holdKeys();
+    final slow = world.open();
+    await world.provider.keysAsked;
+    final quick = world.open();
+    expect(await quick.read(userIdProvider.future), ada.id);
+
+    keys.complete();
+    expect(await slow.read(userIdProvider.future), ada.id);
+    for (final tab in [slow, quick]) {
+      world.pass(const Duration(hours: 2));
+      expect(await world.accessToken(tab), isNotNull);
     }
   });
 
@@ -188,10 +209,17 @@ final class _IdentityProvider {
   ({String token, PanelUser user, DateTime at})? _replaced;
   final _asked = Completer<void>();
   Completer<void>? _held;
+  final _keysAsked = Completer<void>();
+  Completer<void>? _heldKeys;
 
   Future<void> get asked => _asked.future;
 
   Completer<void> holdAnswer() => _held = Completer<void>();
+
+  Future<void> get keysAsked => _keysAsked.future;
+
+  /// Keeps the next one that asks for the keys waiting.
+  Completer<void> holdKeys() => _heldKeys = Completer<void>();
 
   void revokeEverything() {
     _accepted.clear();
@@ -228,9 +256,7 @@ final class _IdentityProvider {
     if (!reachable) throw ClientException("Nothing answers", request.url);
     return switch (request.url.pathSegments.last) {
       "token" => await _renew(request),
-      "keys" => _json({
-        "keys": [_publicKey],
-      }),
+      "keys" => await _keys(),
       _ => _json({
         "issuer": _issuer,
         "authorization_endpoint": "${_issuer}authorize",
@@ -241,6 +267,17 @@ final class _IdentityProvider {
         "id_token_signing_alg_values_supported": ["ES256"],
       }),
     };
+  }
+
+  Future<Response> _keys() async {
+    if (_heldKeys case final held?) {
+      _heldKeys = null;
+      _keysAsked.complete();
+      await held.future;
+    }
+    return _json({
+      "keys": [_publicKey],
+    });
   }
 
   Future<Response> _renew(Request request) async {

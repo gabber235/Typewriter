@@ -138,6 +138,9 @@ class Auth extends _$Auth {
       initMode: OidcInitMode.blockingValidate,
       supportOfflineAuth: false,
       refreshBefore: (token) => const Duration(seconds: 30),
+      // Without these keys a start with nobody to ask drops the saved sign in,
+      // so they last as long as it can be renewed.
+      jwksCacheMaxAge: const Duration(days: 30),
       shouldRemoveInvalidToken: renewal.removesSaved,
       hooks: renewal.hooks,
     );
