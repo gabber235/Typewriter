@@ -5,9 +5,9 @@ import "package:widgetbook_workspace/data/design_system/foundation_showcase.dart
 import "package:widgetbook_workspace/support/story.dart";
 
 @widgetbook.UseCase(
-  name: "Colors, text and spacing",
+  name: "Colors and text styles",
   type: FoundationShowcase,
-  path: "Building blocks/Colors and icons",
+  path: "Building blocks/Colors and text",
 )
 Widget foundationShowcaseUseCase(BuildContext context) {
   return const Story([], at: PanelLocation.component(FoundationShowcase()));

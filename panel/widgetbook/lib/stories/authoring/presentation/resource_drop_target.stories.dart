@@ -6,12 +6,12 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
-import "package:widgetbook_workspace/support/switchboard.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
 @widgetbook.UseCase(
   name: "Moving entries to another page",
   type: ResourceDropTarget,
-  path: "Library and pages/Dragging",
+  path: "Library and pages/Page",
 )
 Widget resourceDropTargetStory(BuildContext context) {
   final nodes = context.knobs.object.segmented(
@@ -62,109 +62,125 @@ const moveToEvening = RealmOperation(
 void _moveToEvening(RealmOperationRun run) =>
     run.edit.moveTo(run.targets, compiledEntryDestinationId);
 
-/// One drag from the start to the choice, held still at each step. The story
-/// above does the same with a real drag.
+/// All that a drag can show, held still and side by side. The story above does
+/// the same with a real drag.
 @widgetbook.UseCase(
-  name: "A drag step by step",
+  name: "What a drag shows",
   type: DropChooser,
-  path: "Library and pages/Dragging",
+  path: "Library and pages/Page",
 )
 Widget dragStepsStory(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
-    Switched(
-      states: const [
-        "On its way",
-        "May land here",
-        "May not land here",
-        "Asks what to do",
-        "Several cards at once",
-      ],
-      builder: (context, step) => step == 4
-          ? const LiftedCard(
-              size: Size(175, 230),
+    StoryGroups(
+      width: 980,
+      groups: [
+        // The highlight of the menu scrolls to itself, so it stands on top.
+        StoryGroup("A place where several things can happen", [
+          SizedBox(
+            width: 260,
+            child: MenuSurface(
+              child: DropChooser(offers: _offers, onChoose: (_) {}),
+            ),
+          ),
+        ]),
+        StoryGroup(
+          "On its way, over a place for it, and over one that is not",
+          [for (final step in _Step.values) _Dragging(step)],
+        ),
+        const StoryGroup(
+          "Several cards, one that was refused, and one that "
+          "was saved",
+          [
+            LiftedCard(
+              size: Size(120, 150),
               count: 3,
               child: ShapeShadow(child: Card(margin: EdgeInsets.zero)),
-            )
-          : SizedBox(
-              width: 300,
-              height: 240,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  ResourceDropHighlight(
-                    hover: switch (step) {
-                      1 => const ResourceDropHover(
-                        accepted: true,
-                        hint: "Move here",
-                        toldInHand: true,
-                      ),
-                      2 => const ResourceDropHover(rejected: true),
-                      3 => const ResourceDropHover(
-                        accepted: true,
-                        hint: "3 options",
-                        toldInHand: true,
-                      ),
-                      _ => ResourceDropHover.idle,
-                    },
-                    child: Padding(
-                      padding: EdgeInsets.all(context.spacing.space4),
-                      child: Row(
-                        spacing: context.spacing.space2,
-                        children: [
-                          const Icon(Icons.article_outlined),
-                          Expanded(
-                            child: Text(
-                              "Village evening",
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: switch (step) {
-                      0 => 60,
-                      3 => 20,
-                      _ => 110,
-                    },
-                    width: step == 3 ? 260 : null,
-                    top: switch (step) {
-                      0 => 90,
-                      3 => 44,
-                      _ => 68,
-                    },
-                    child: step == 3
-                        ? MenuSurface(
-                            child: DropChooser(
-                              offers: _offers,
-                              onChoose: (_) {},
-                            ),
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 6,
-                            children: [
-                              ResourceDragFeedback(
-                                label: "Welcome to the village",
-                                icon: skir.Icon.wrapIconify(
-                                  "mdi:message-text-outline",
-                                ),
-                                accent: Colors.teal,
-                                count: 3,
-                              ),
-                              if (step == 1)
-                                const DropHintChip(hint: "Move here"),
-                            ],
-                          ),
-                  ),
-                ],
-              ),
             ),
+            _DraggedCard(failed: true),
+            _DraggedCard(failed: false),
+          ],
+        ),
+        const StoryGroup(
+          "What is held leaves a name free to read, or the whole list",
+          [
+            SizedBox(width: 400, height: 220, child: _Names(whole: false)),
+            SizedBox(width: 400, height: 220, child: _Names(whole: true)),
+          ],
+        ),
+      ],
     ),
   ),
 );
+
+enum _Step {
+  onItsWay,
+  mayLand,
+  mayNotLand;
+
+  ResourceDropHover get hover => switch (this) {
+    onItsWay => ResourceDropHover.idle,
+    mayLand => const ResourceDropHover(
+      accepted: true,
+      hint: "Move here",
+      toldInHand: true,
+    ),
+    mayNotLand => const ResourceDropHover(rejected: true),
+  };
+}
+
+/// Entries in the hand of a person, near the page they may go to.
+class _Dragging extends StatelessWidget {
+  const _Dragging(this.step);
+
+  final _Step step;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 300,
+    height: 170,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ResourceDropHighlight(
+          hover: step.hover,
+          child: Padding(
+            padding: EdgeInsets.all(context.spacing.space4),
+            child: Row(
+              spacing: context.spacing.space2,
+              children: [
+                const Icon(Icons.article_outlined),
+                Expanded(
+                  child: Text(
+                    "Village evening",
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: step == _Step.onItsWay ? 40 : 80,
+          top: step == _Step.onItsWay ? 90 : 52,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              ResourceDragFeedback(
+                label: "Welcome to the village",
+                icon: skir.Icon.wrapIconify("mdi:message-text-outline"),
+                accent: Colors.teal,
+                count: 3,
+              ),
+              if (step == _Step.mayLand) const DropHintChip(hint: "Move here"),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 /// What three operations offer for the same place.
 final _offers = [
@@ -203,3 +219,110 @@ final _offers = [
       destination: compiledEntryDestinationId,
     ),
 ];
+
+/// A card that still carries what its last move reported.
+class _DraggedCard extends HookWidget {
+  const _DraggedCard({required this.failed});
+
+  final bool failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final operations = useMemoized(PortableOperationResults.new);
+    useEffect(() {
+      unawaited(
+        operations.run(
+          key: const PortableOperationKey.status(),
+          operation: () => failed
+              ? PortablePresentationWriteResult.rejected([
+                  PortablePresentationDiagnostic(
+                    code: "move_rejected",
+                    message: "Village Market cannot move into a Scene",
+                    severity: skir.DiagnosticSeverity.error,
+                  ),
+                ])
+              : const PortablePresentationWriteResult.applied(),
+        ),
+      );
+      return operations.dispose;
+    }, [operations]);
+    return PortableDiagnosticPreview(
+      operations: operations,
+      child: SizedBox(
+        width: 280,
+        child: PortablePresentationChrome(
+          role: skir.PresentationRole.resourceSearchResult,
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(context.spacing.space3),
+              child: const Text("Village Market"),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Names that stay free to read below what is held over them.
+class _Names extends HookWidget {
+  const _Names({required this.whole});
+
+  static const _anchor = Offset(30, 18);
+
+  final bool whole;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = useValueNotifier<Offset?>(null);
+    final names = SizedBox(
+      width: 220,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final name in const [
+            "The keeper's request",
+            "The lamp goes out",
+            "People of the harbour",
+          ])
+            ReadWhileHolding(
+              says: "Move to $name",
+              child: SizedBox(height: 40, child: Center(child: Text(name))),
+            ),
+        ],
+      ),
+    );
+    return MouseRegion(
+      onHover: (event) => at.value = event.position,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: whole ? ReadWhileHolding(whole: true, child: names) : names,
+          ),
+          ValueListenableBuilder(
+            valueListenable: at,
+            child: HeldAside(
+              at: at,
+              anchor: _anchor,
+              child: const ResourceDragFeedback(label: "Welcome", count: 2),
+            ),
+            builder: (_, pointer, child) {
+              final box = context.findRenderObject();
+              final corner = switch (pointer) {
+                final pointer? when box is RenderBox && box.hasSize =>
+                  box.globalToLocal(pointer) - _anchor,
+                _ => Offset.zero,
+              };
+              return Positioned(
+                left: corner.dx,
+                top: corner.dy,
+                child: IgnorePointer(child: child),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

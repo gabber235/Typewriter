@@ -21,7 +21,7 @@ const _engines = <({String name, IconData icon, Color color})>[
 @widgetbook.UseCase(
   name: "Choice control",
   type: ChoiceControl,
-  path: "Building blocks/Choices",
+  path: "Building blocks/Buttons and choices",
 )
 Widget choiceControlUseCase(BuildContext context) {
   final count = context.knobs.int.slider(

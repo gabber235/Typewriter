@@ -7,20 +7,57 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The actions of a quest: buttons, an icon button and a menu that move the
-/// quest between Draft, Saved, Ready and Published.
+/// The actions an extension gives a quest: buttons, an icon button and a menu
+/// that move it between Draft, Saved, Ready and Published. An action can also
+/// say what it leads to. Then a person holds it: the panel chooses for how long,
+/// and says whether it comes back.
 @widgetbook.UseCase(
-  name: "Actions and menus",
+  name: "Actions of an extension",
   type: PortablePresentationRenderer,
-  path: "Inspector/Layout and text",
+  path: "Inspector/Actions",
 )
-Widget configuredActionsUseCase(BuildContext context) => _questStory(
-  context,
-  _QuestPresentation(
-    root: _questActions,
-    readOnly: context.knobs.boolean(label: "Read only"),
-  ),
-);
+Widget configuredActionsUseCase(BuildContext context) {
+  const readFirst = "Have to be read first";
+  final leadsTo = context.knobs.object.dropdown(
+    label: "They",
+    options: const [
+      "Run at once",
+      "Come back with undo",
+      "Can be put right by hand",
+      "Are gone for good",
+      readFirst,
+    ],
+  );
+  final readOnly = context.knobs.boolean(label: "Read only");
+  if (leadsTo == "Run at once") {
+    return _questStory(
+      _QuestPresentation(root: _questActions, readOnly: readOnly),
+    );
+  }
+  final consequence = skir.Consequence(
+    outcome: textLiteral("Every player starts over."),
+    recovery: switch (leadsTo) {
+      "Come back with undo" => skir.Recovery.undo,
+      "Can be put right by hand" => skir.Recovery.byHand,
+      _ => skir.Recovery.never,
+    },
+    readFirst: leadsTo == readFirst
+        ? textLiteral(
+            "Players who are online now lose their place in the story. "
+            "Rewards they already got stay with them, so a second round pays "
+            "out twice.",
+          )
+        : null,
+  );
+  return _questStory(
+    _QuestPresentation(
+      key: ValueKey(leadsTo),
+      root: () => _heldActions(consequence),
+      readOnly: readOnly,
+    ),
+    presses: [if (leadsTo == readFirst) Press.on("Reset progress")],
+  );
+}
 
 /// A quest summary: its story line, region, status, objective progress and
 /// Summary and Details tabs.
@@ -35,58 +72,11 @@ Widget configuredDisplaysUseCase(BuildContext context) {
     initialValue: true,
   );
   return _questStory(
-    context,
     _QuestPresentation(
       key: ValueKey(configured),
       root: () => _questSummary(configured: configured),
       readOnly: false,
     ),
-  );
-}
-
-/// What an extension says its action leads to, on everything it can offer to
-/// press. Hold one: the panel chooses for how long, and says whether it comes
-/// back.
-@widgetbook.UseCase(
-  name: "Actions to hold",
-  type: ConsequenceDialog,
-  path: "Inspector/Layout and text",
-)
-Widget heldActionsUseCase(BuildContext context) {
-  const readFirst = "Has to be read first";
-  final leadsTo = context.knobs.object.dropdown(
-    label: "It",
-    options: const [
-      "Comes back with undo",
-      "Can be put right by hand",
-      "Is gone for good",
-      readFirst,
-    ],
-    initialOption: "Is gone for good",
-  );
-  final consequence = skir.Consequence(
-    outcome: textLiteral("Every player starts over."),
-    recovery: switch (leadsTo) {
-      "Comes back with undo" => skir.Recovery.undo,
-      "Can be put right by hand" => skir.Recovery.byHand,
-      _ => skir.Recovery.never,
-    },
-    readFirst: leadsTo == readFirst
-        ? textLiteral(
-            "Players who are online now lose their place in the story. "
-            "Rewards they already got stay with them, so a second round pays "
-            "out twice.",
-          )
-        : null,
-  );
-  return _questStory(
-    context,
-    _QuestPresentation(
-      key: ValueKey(leadsTo),
-      root: () => _heldActions(consequence),
-      readOnly: false,
-    ),
-    presses: [if (leadsTo == readFirst) Press.on("Reset progress")],
   );
 }
 
@@ -174,25 +164,11 @@ skir.PresentationNode _heldActions(skir.Consequence consequence) {
       .toFrozen();
 }
 
-/// [quest] as a story, as wide as the Width knob chooses.
-Widget _questStory(
-  BuildContext context,
-  Widget quest, {
-  List<Press> presses = const [],
-}) => Story(
+/// [quest] as a story.
+Widget _questStory(Widget quest, {List<Press> presses = const []}) => Story(
   const [],
   presses: presses,
-  at: PanelLocation.component(
-    SizedBox(
-      width: context.knobs.double.slider(
-        label: "Width",
-        initialValue: 640,
-        min: 320,
-        max: 900,
-      ),
-      child: quest,
-    ),
-  ),
+  at: PanelLocation.component(SizedBox(width: 640, child: quest)),
 );
 
 class _QuestPresentation extends HookWidget {

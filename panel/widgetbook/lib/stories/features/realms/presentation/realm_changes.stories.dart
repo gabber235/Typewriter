@@ -30,7 +30,7 @@ const _quiet = {
 @widgetbook.UseCase(
   name: "Changes",
   type: RealmChangesButton,
-  path: "Around every page/App bar",
+  path: "Around every page/App bar and sidebar",
 )
 Widget realmChangesButtonUseCase(BuildContext context) {
   final review = context.knobs.object.dropdown(

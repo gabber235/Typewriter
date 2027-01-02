@@ -1,8 +1,11 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
 /// The resources an operation story selects, in selection order.
 const _resources = ["Meet the Mayor", "Village Market", "Lost Lantern"];
@@ -16,13 +19,11 @@ enum OperationOutcome {
   partlyFails,
 }
 
-/// The inspector operations of the selected resources, each offering the
-/// capability the Operation knob chose, around the outcome of the other.
-///
-/// The resources start selected, so the inspector buttons, held actions
-/// and failure messages are the production ones.
+/// The buttons an inspector has for what is selected. The first ones act on the
+/// resources the knobs select, with what comes back when some of them refuse.
+/// Below them stands each look an extension can give a button of its own.
 @widgetbook.UseCase(
-  name: "Selection buttons",
+  name: "Buttons for what is selected",
   type: Button,
   path: "Inspector/Actions",
 )
@@ -63,11 +64,76 @@ Widget selectionOperationsUseCase(BuildContext context) {
   ];
   return Story(
     [selected(selection)],
-    at: const PanelLocation.component(
-      SizedBox(width: 320, child: InspectorOperations()),
+    at: PanelLocation.component(
+      StoryGroups(
+        groups: [
+          const StoryGroup("What the knobs select", [
+            SizedBox(width: 320, child: InspectorOperations()),
+          ]),
+          StoryGroup("Filled, outlined and as text", [
+            for (final variant in const [
+              skir.ButtonVariant.filled,
+              skir.ButtonVariant.outlined,
+              skir.ButtonVariant.text,
+            ])
+              _operation(variant: variant),
+          ]),
+          StoryGroup("Not possible now, a long name, and deleting", [
+            _operation(disabledReason: "The inverse reference is full"),
+            _operation(
+              label: "Generate dialogue variations for this selection",
+            ),
+            _operation(label: "Delete", destructive: true),
+          ]),
+          StoryGroup("Asks to hold, shortly and long", [
+            _operation(
+              hold: const ButtonHold.light(
+                "You can undo this.",
+                about: "HELLO",
+              ),
+            ),
+            _operation(
+              hold: const ButtonHold.permanent(
+                "Every player starts over. This cannot be undone.",
+                about: "HELLO",
+              ),
+            ),
+          ]),
+        ],
+      ),
     ),
   );
 }
+
+/// The button of an action an extension declares.
+Widget _operation({
+  skir.ButtonVariant variant = skir.ButtonVariant.filled,
+  String label = "Link with duplicate",
+  String? disabledReason,
+  ButtonHold? hold,
+  bool destructive = false,
+}) => SizedBox(
+  width: 240,
+  child: ResourceOperationButton(
+    presentation: skir.OperationPresentation(
+      inspector: skir.OperationInspector.wrapButton(variant),
+      shortcut: destructive ? skir.OperationShortcut.delete : null,
+      label: label,
+      description: "Run the declared operation for this selection",
+      icon: destructive ? "mdi:delete-outline" : "mdi:link-variant-plus",
+      tone: destructive
+          ? skir.HeaderActionTone.destructive
+          : skir.HeaderActionTone.neutral,
+      group: destructive
+          ? skir.OperationGroup.destructive
+          : skir.OperationGroup.organize,
+      order: 0,
+    ),
+    disabledReason: disabledReason,
+    hold: hold,
+    onInvoke: () {},
+  ),
+);
 
 /// A selectable resource named [name] that offers [capability].
 final class OperationStorySelectable extends SelectableIdentifier {

@@ -22,7 +22,7 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 @widgetbook.UseCase(
   name: "Organization page",
   type: OrganizationSettingsPage,
-  path: "Organization/Settings",
+  path: "Organization/Organizations",
 )
 Widget organizationSettingsUseCase(BuildContext context) {
   final begin = context.knobs.object.dropdown(

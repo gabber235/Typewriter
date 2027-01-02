@@ -4,33 +4,29 @@ import "package:widgetbook_workspace/main.directories.g.dart";
 /// The folders of the catalog in the order a person walks through them: first
 /// the parts used everywhere, then each place of the panel.
 ///
-/// A story names its folder as `path`, such as `Building blocks/Buttons`.
+/// A story names its folder as `path`, such as `Building blocks/Fields`.
 const catalogFolders = {
   "Building blocks": [
-    "Colors and icons",
-    "Headings",
-    "Buttons",
-    "Choices",
-    "Text fields",
-    "Color and date",
-    "Tooltips",
-    "Menus and dialogs",
+    "Colors and text",
+    "Buttons and choices",
+    "Fields",
+    "Tooltips and menus",
     "Messages",
-    "Loading, empty and error",
-    "Motion",
+    "Loading and motion",
   ],
-  "Around every page": ["App bar", "Sidebar", "Keyboard"],
-  "Search": ["Search window", "Results", "Pickers"],
+  "Around every page": ["App bar and sidebar", "Keyboard"],
+  "Search": ["Search window", "Pickers"],
   "Inspector": [
     "Whole inspector",
     "Actions",
     "Problems and conflicts",
     "Fields",
+    "Links and uses",
     "Layout and text",
   ],
-  "Library and pages": ["Realm", "Page canvas", "Dragging"],
-  "Organization": ["Organizations", "People", "Services", "Settings"],
-  "Signing in": ["Account", "Stories on the page", "Connecting"],
+  "Library and pages": ["Realm", "Page", "X-ray"],
+  "Organization": ["Organizations", "People", "Services"],
+  "Signing in": ["Sign in and connect"],
 };
 
 /// The stories in their [catalogFolders].

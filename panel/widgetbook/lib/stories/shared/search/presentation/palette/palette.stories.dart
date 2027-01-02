@@ -1,11 +1,8 @@
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/shared/search.dart";
-import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
@@ -54,7 +51,9 @@ Widget paletteUseCase(BuildContext context) {
           Press.typing("map !(type:Dialogue | "),
         ],
         "Filters that leave nothing" => [Press.typing("page:Market ferry")],
-        "Running an action" => [Press.on("Copy name")],
+        // A phone has no room for the actions of a result.
+        "Running an action" when StoryWindow.of(context) != StoryWindow.phone =>
+          [Press.on("Copy name")],
         _ => const [],
       },
     ],
@@ -69,78 +68,6 @@ Widget paletteUseCase(BuildContext context) {
           ),
           hint: "Search entries, pages, books, organizations",
           rowRenderers: mockSampleRowRenderers,
-        ),
-      ),
-    ),
-  );
-}
-
-/// When someone else renames a quest in the story of a changed order: late
-/// enough to have looked at the results first.
-const searchOrderChangesAfter = Duration(seconds: 4);
-
-/// The resources of a Realm, as the global search finds them.
-@widgetbook.UseCase(
-  name: "Search window in a Realm",
-  type: PaletteContent,
-  path: "Search/Search window",
-)
-Widget paletteRealmUseCase(BuildContext context) {
-  final generator = Generator(context.knobs.seed());
-  List<Tag> tags(String kind, int count) => generator
-      .list(count, (generator) => tag("${generator.title()} $kind"))
-      .sortedBy((tag) => tag.name);
-  final quests = tags("quest", 8);
-  final places = tags("place", 4);
-  final resources = context.knobs.traits("Resources", {
-    "All loaded": [
-      realm(tags: [...quests, ...places]),
-    ],
-    "More than is loaded": [
-      realm(tags: [...tags("quest", 240), ...places]),
-    ],
-    "The rest arrives slowly": [
-      realm(tags: [...tags("quest", 240), ...places]),
-      latency(const Duration(milliseconds: 1500)),
-    ],
-    "Order changes": [
-      realm(tags: [...quests, ...places]),
-      remoteChange(
-        (edit) => edit.set(
-          authoredFieldLocation(quests.first.tagId, ["name"]),
-          skir.DataValue.wrapStringValue("Zzyzx Road quest"),
-        ),
-        after: searchOrderChangesAfter,
-      ),
-    ],
-  });
-  return Story(
-    [signedIn(ada, organization: acme), ...resources],
-    presses: [
-      // Far below what is loaded, where the rows still have to arrive.
-      if (resources.any((trait) => trait.slot == Slot.latency))
-        Press.scrolling<SearchTreeRowWidget>(6500),
-    ],
-    at: PanelLocation.component(
-      _OpenPalette(
-        PaletteRequest(
-          contributionBuilder: (ref) => SearchContribution(
-            session: mockSearchSession(
-              RealmAuthoringSearchSource(
-                    ref: ref,
-                    organizationId: storyRealmScope.organizationId,
-                    realmId: storyRealmScope.realmId,
-                  )
-                  .debounced(100.ms)
-                  .inSection(id: "resources", title: (_) => "Resources"),
-            ),
-          ),
-          hint: "Search resources",
-          rowRenderers: {
-            authoringResourceSearchResultType.rowRendererId:
-                buildAuthoringResourceSearchResultItem,
-          },
-          openableSections: true,
         ),
       ),
     ),

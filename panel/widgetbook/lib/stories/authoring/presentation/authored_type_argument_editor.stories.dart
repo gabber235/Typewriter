@@ -33,6 +33,8 @@ enum _Step {
   };
 }
 
+/// Choosing what kind of value a variable holds, and the review of what that
+/// changes elsewhere.
 @widgetbook.UseCase(
   name: "Kind of value",
   type: AuthoredTypeArgumentEditor,
@@ -59,25 +61,22 @@ Widget authoredTypeArgumentEditorUseCase(BuildContext context) {
           initialValue: false,
         ),
         chosen: chosen || step == _Step.review,
-        outcome: context.knobs.object.dropdown(
-          label: "Realm preview",
-          options: _PreviewOutcome.values,
-          initialOption: _PreviewOutcome.ready,
-          labelBuilder: (outcome) => switch (outcome) {
-            _PreviewOutcome.ready => "Ready",
-            _PreviewOutcome.rejected => "Rejected",
-          },
-        ),
+        outcome: step == _Step.review
+            ? context.knobs.object.dropdown(
+                label: "Realm preview",
+                options: _PreviewOutcome.values,
+                initialOption: _PreviewOutcome.ready,
+                labelBuilder: (outcome) => switch (outcome) {
+                  _PreviewOutcome.ready => "Ready",
+                  _PreviewOutcome.rejected => "Rejected",
+                },
+              )
+            : _PreviewOutcome.ready,
         enabled: context.knobs.boolean(
           label: "Realm connected",
           initialValue: true,
         ),
-        width: context.knobs.double.slider(
-          label: "Width",
-          initialValue: 480,
-          min: 320,
-          max: 720,
-        ),
+        width: 480,
       ),
     ),
   );
