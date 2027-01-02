@@ -8,6 +8,7 @@ import com.typewritermc.services.libs.communicator.nats.NatsClientMessage
 import com.typewritermc.services.libs.communicator.nats.NatsClientSubscription
 import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import com.typewritermc.services.libs.communicator.nats.NatsConnectionConfiguration
+import io.natskt.jetstream.api.kv.KeyValueBucket
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,9 @@ internal class FakeNatsClient(
     override val connectivity = MutableStateFlow(NatsClientConnectivity.Connected)
     override val jetStream: io.natskt.jetstream.api.JetStreamClient
         get() = throw UnsupportedOperationException("The fake NATS client has no JetStream; use NatsTestServer.startWithJetStream")
+
+    override fun shared(opened: KeyValueBucket): KeyValueBucket = opened
+
     val events = mutableListOf<String>()
     var onConnect: suspend () -> Unit = {}
 

@@ -32,9 +32,9 @@ class NatsKeyValueBuckets(
 ) : KeyValueBuckets {
     override suspend fun open(name: String): KeyValueOpen =
         guarded(KeyValueOpen::Failed) {
-            val jetStream = connection.jetStream() ?: return@guarded KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
+            val client = connection.connectedClient() ?: return@guarded disconnected()
             try {
-                KeyValueOpen.Opened(JetStreamBucket(jetStream.keyValueManager.get(name), broken()))
+                KeyValueOpen.Opened(JetStreamBucket(client.shared(client.jetStream.keyValueManager.get(name)), broken()))
             } catch (missing: JetStreamApiException) {
                 if (missing.error?.errCode == STREAM_NOT_FOUND) KeyValueOpen.Missing else throw missing
             }
@@ -44,15 +44,14 @@ class NatsKeyValueBuckets(
         when (val opened = open(bucket.name)) {
             KeyValueOpen.Missing -> {
                 guarded(KeyValueOpen::Failed) {
-                    val jetStream =
-                        connection.jetStream() ?: return@guarded KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
+                    val client = connection.connectedClient() ?: return@guarded disconnected()
                     val created =
-                        jetStream.keyValueManager.create {
+                        client.jetStream.keyValueManager.create {
                             name = bucket.name
                             history = 1
                             limitMarkerTtl = bucket.markerTtl
                         }
-                    KeyValueOpen.Opened(JetStreamBucket(created, broken()))
+                    KeyValueOpen.Opened(JetStreamBucket(client.shared(created), broken()))
                 }
             }
 
@@ -60,6 +59,8 @@ class NatsKeyValueBuckets(
                 opened
             }
         }
+
+    private fun disconnected() = KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
 
     /** Waits until the connection this bucket was opened on breaks, counted from now. */
     private fun broken(): suspend () -> Unit {
