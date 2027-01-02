@@ -1,5 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
 
 void main() {
   group("the top of the window on a Mac", () {
@@ -83,11 +84,9 @@ void main() {
     testWidgets("is known before anything is drawn", (tester) async {
       await show(tester);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          key: UniqueKey(),
-          child: const MaterialApp(home: Scaffold(body: PanelSample())),
-        ),
+      await tester.pumpPanel(
+        const [],
+        at: const PanelLocation.component(PanelSample()),
       );
       final name = tester.getRect(find.text("Riverside"));
       expect(name.left, greaterThan(78));
