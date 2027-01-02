@@ -75,9 +75,15 @@ class RevealScope extends HookWidget {
 /// What a [RevealScope] shows only when it matters. The keyboard reaches it
 /// while it is hidden.
 class Revealed extends StatelessWidget {
-  const Revealed({required this.child, super.key});
+  const Revealed({required this.child, super.key}) : _makesRoom = false;
+
+  /// Takes no room while it is hidden, so what stands before it moves aside as
+  /// it comes.
+  const Revealed.makingRoom({required this.child, super.key})
+    : _makesRoom = true;
 
   final Widget child;
+  final bool _makesRoom;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +95,23 @@ class Revealed extends StatelessWidget {
         opacity: shown ? 1 : 0,
         duration: 150.ms,
         alwaysIncludeSemantics: true,
-        child: child,
+        child: _makesRoom
+            ? TweenAnimationBuilder<double>(
+                tween: Tween(end: shown ? 1 : 0),
+                duration: context.motion(const Duration(milliseconds: 180)),
+                curve: Curves.easeOutCubic,
+                builder: (context, room, child) => ClipRect(
+                  // Nothing is cut off while all of it shows, such as a ring.
+                  clipBehavior: room == 1 ? Clip.none : Clip.hardEdge,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: room,
+                    child: child,
+                  ),
+                ),
+                child: child,
+              )
+            : child,
       ),
     );
   }

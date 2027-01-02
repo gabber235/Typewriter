@@ -172,6 +172,7 @@ AuthoredDraft _message() {
         ),
       ],
       layout: skir.AxisChildrenLayout(
+        joined: false,
         clipOverflow: false,
         spacing: 4,
         mainAxisAlignment: skir.MainAxisAlignment.start,

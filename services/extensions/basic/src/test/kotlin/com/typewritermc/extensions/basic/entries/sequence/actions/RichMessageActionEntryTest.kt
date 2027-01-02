@@ -118,15 +118,15 @@ val RichMessageActionEntryTest by testSuite {
     test("the inspector previews the message a creator wrote and shows the same one to the chosen player") {
         val checked = (catalog.checked.resolve(RichMessageActionEntryDefinition.id.use()) as Resolution.Ready).value
         val shown =
-            RichMessageActionEntryInspector_richMessageActionEntryView_Provider(DefaultPresentationRuntime())
+            RichMessageActionEntryInspector_steps_Provider(DefaultPresentationRuntime())
                 .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
                 .layout
                 .allNodes()
                 .mapNotNull { it.element }
 
         val preview = shown.filterIsInstance<PresentationElement.ComputedTextWrapper>().single().value
-        val button = shown.filterIsInstance<PresentationElement.ButtonWrapper>().single().value
-        val emitted = (button.action as EditorAction.EmitWrapper).value
+        val offered = shown.filterIsInstance<PresentationElement.ActionsWrapper>().single().value
+        val emitted = (offered.items.single().action as EditorAction.EmitWrapper).value
         preview.capability shouldBe previewRichTextCapability.id
         emitted.event shouldBe ShowRichMessageDefinition.definition.id
         emitted.fields.single { it.name == "text" }.value shouldBe preview.payload

@@ -140,6 +140,7 @@ final _styleType = skir.NamedTypeUse(
 
 final _control = skir.NamedControl(
   control: skir.BoundControl(
+    formulaChoice: null,
     binding: _styleReference,
     label: null,
     description: null,
@@ -201,6 +202,7 @@ final _control = skir.NamedControl(
           ),
         ],
         layout: skir.AxisChildrenLayout(
+          joined: false,
           clipOverflow: false,
 
           spacing: 8,

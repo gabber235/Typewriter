@@ -2,6 +2,8 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.complete
@@ -18,11 +20,10 @@ import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
-import com.typewritermc.presentation.PresentationInsets
-import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.boundPath
 import com.typewritermc.presentation.emit
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.plainValue
 import com.typewritermc.presentation.summary
 import com.typewritermc.presentation.written
@@ -63,22 +64,28 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
 object SimpleMessageActionEntryInspector : Authoring {
     val about = SimpleMessageActionEntryDefinition.about { summary(message.input.written { it }) }
 
-    val simpleMessageActionEntryView =
-        SimpleMessageActionEntryDefinition.presentation {
-            message { label("Message") }
-            val text = message.input.plainValue()
-            showIf({ text.isPlain }) {
-                val player = context.read(EditorContext.targetProtagonist)
-                val useName = emit(UsePlayerNameAction(protagonist = player, into = message.input.boundPath()))
-                val show = emit(ShowMessageAction(protagonist = player, text = text.value))
-                val gap = Spacing(8.0)
-                padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
-                    wrap(spacing = gap, runSpacing = gap) {
-                        button(label = literal("Use player name"), action = useName)
-                        button(label = literal("Show to player"), action = show)
+    val steps =
+        SimpleMessageActionEntryDefinition.entryInspector {
+            EntrySteps.own {
+                message { label("Message") }
+                val text = message.input.plainValue()
+                showIf({ text.isPlain }) {
+                    val player = context.read(EditorContext.targetProtagonist)
+                    actions(message.input.boundPath()) {
+                        action(
+                            id = "name",
+                            icon = "mdi:account-outline",
+                            label = literal("Use player name"),
+                            action = emit(UsePlayerNameAction(protagonist = player, into = message.input.boundPath())),
+                        )
+                        action(
+                            id = "show",
+                            icon = "mdi:eye-outline",
+                            label = literal("Show to player"),
+                            action = emit(ShowMessageAction(protagonist = player, text = text.value)),
+                        )
                     }
                 }
             }
-            remainingFields()
         }
 }

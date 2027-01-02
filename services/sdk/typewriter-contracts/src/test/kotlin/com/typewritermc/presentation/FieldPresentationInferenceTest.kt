@@ -10,10 +10,12 @@ import io.kotest.matchers.shouldBe
 import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.presentation.PresentationDependencies
 import skirout.editor.v1.presentation.PresentationElement
+import skirout.editor.v1.presentation.PresentationHeader
 import skirout.editor.v1.presentation.PresentationNode
 import skirout.editor.v1.presentation.PresentationPartId
 import skirout.editor.v1.presentation.PresentationPartValue
 import skirout.editor.v1.presentation.PresentationProperties
+import skirout.editor.v1.presentation.TabItem
 import skirout.editor.v1.presentation.TextControl
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.PathSegment
@@ -76,6 +78,33 @@ val FieldPresentationInferenceTest by testSuite {
                 .copy(nodeId = "placement", element = PresentationElement.ChildrenWrapper(placement))
                 .inferInheritableNodes() shouldBe listOf("placement", "name")
         }
+    }
+
+    test("tabs keep what stands in each of them inheritable, and go when none of it is") {
+        fun tabs(vararg children: PresentationNode) =
+            fieldNode("name").copy(
+                nodeId = "tabs",
+                element =
+                    PresentationElement.createTabs(
+                        tabs = children.map { TabItem.partial(tabId = "tab of ${it.nodeId}", child = it) },
+                        initiallySelectedTabId = null,
+                    ),
+            )
+
+        tabs(column("first", fieldNode("name")), fieldNode("chance")).inferInheritableNodes() shouldBe
+            listOf("tabs", "first", "name", "chance")
+        tabs(column("empty")).inferInheritableNodes() shouldBe emptyList()
+    }
+
+    test("a section keeps what stands in it inheritable until it has a header of its own") {
+        val section =
+            fieldNode("name").copy(
+                nodeId = "section",
+                element = PresentationElement.createSection(child = fieldNode("name"), border = null),
+            )
+
+        section.inferInheritableNodes() shouldBe listOf("section", "name")
+        section.copy(header = PresentationHeader.partial()).inferInheritableNodes() shouldBe emptyList()
     }
 
     for ((name, element) in behavioralBoundaries()) {

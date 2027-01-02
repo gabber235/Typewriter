@@ -64,7 +64,17 @@ final class _InspectorSections extends HookWidget {
               .toList();
     final error = done ? response.error : null;
     if (error == null && sections.isEmpty && styles.isEmpty) {
-      return const SizedBox.shrink();
+      return done && latest.value != null && !creationOnly && expand == null
+          ? Block(
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  "There are no shared values to change here.",
+                  style: helperTextStyleOf(context).resolve({}),
+                ),
+              ),
+            )
+          : const SizedBox.shrink();
     }
     final ready = done && error == null;
     final unused = sections
@@ -80,7 +90,7 @@ final class _InspectorSections extends HookWidget {
         .sentenceCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space4,
+      spacing: context.spacing.space3,
       children: [
         if (error != null)
           Row(
@@ -101,58 +111,58 @@ final class _InspectorSections extends HookWidget {
               ),
             ],
           ),
-        if (expand == null &&
-            sections.any((s) => s.writer == skir.InspectorWriter.configuration))
-          const SectionTitle(title: "Shared configuration"),
         for (final section in sections)
           if (expand != null || !unused.contains(section))
-            Column(
+            _SectionGround(
               key: ValueKey(section.id),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.space3,
-              children: [
-                if (expand == null)
-                  Text(
-                    title(section.id),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                for (final field in section.fields)
-                  if (field.expandable)
-                    _FoldedFields(
-                      key: ValueKey(field.path),
-                      label: field.label,
-                      child: _InspectorSections(
+              nested: expand != null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.space3,
+                children: [
+                  if (expand == null)
+                    Text(
+                      title(section.id),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  for (final field in section.fields)
+                    if (field.expandable)
+                      _FoldedFields(
+                        key: ValueKey(field.path),
+                        label: field.label,
+                        child: _InspectorSections(
+                          binding: binding,
+                          commands: commands,
+                          openResource: openResource,
+                          keepOpen: reveal,
+                          expand: skir.InspectorExpansion(
+                            section: section.id,
+                            path: field.path,
+                          ),
+                        ),
+                      )
+                    else if (section.writer == skir.InspectorWriter.readOnly)
+                      _LayeredValue(
+                        key: ValueKey(field.path),
+                        document: binding.document,
+                        subject: binding.resource,
+                        field: field,
+                        openResource: openResource,
+                      )
+                    else
+                      _InspectorField(
+                        key: ValueKey(field.path),
                         binding: binding,
                         commands: commands,
+                        section: section,
+                        field: field,
                         openResource: openResource,
-                        keepOpen: reveal,
-                        expand: skir.InspectorExpansion(
-                          section: section.id,
-                          path: field.path,
-                        ),
+                        enabled: error == null && !binding.blocked,
+                        waiting: !done,
+                        onChange: () => reveal(section.id),
                       ),
-                    )
-                  else if (section.writer == skir.InspectorWriter.readOnly)
-                    _LayeredValue(
-                      key: ValueKey(field.path),
-                      document: binding.document,
-                      subject: binding.resource,
-                      field: field,
-                      openResource: openResource,
-                    )
-                  else
-                    _InspectorField(
-                      key: ValueKey(field.path),
-                      binding: binding,
-                      commands: commands,
-                      section: section,
-                      field: field,
-                      openResource: openResource,
-                      enabled: error == null && !binding.blocked,
-                      waiting: !done,
-                      onChange: () => reveal(section.id),
-                    ),
-              ],
+                ],
+              ),
             ),
         if (expand == null && unused.isNotEmpty)
           Align(
@@ -193,6 +203,17 @@ final class _InspectorSections extends HookWidget {
       ],
     );
   }
+}
+
+/// The block a shared section lies on, unless it is part of another one.
+class _SectionGround extends StatelessWidget {
+  const _SectionGround({required this.nested, required this.child, super.key});
+
+  final bool nested;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => nested ? child : Block(child: child);
 }
 
 extension on skir.InspectorField {

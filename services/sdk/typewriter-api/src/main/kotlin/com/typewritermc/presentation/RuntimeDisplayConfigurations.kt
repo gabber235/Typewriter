@@ -152,25 +152,13 @@ internal class RuntimeDividerAppearanceScope(
 }
 
 internal class RuntimeTabsScope(
-    appearance: InputAppearanceScope,
-    private val add: (String, Expr<String, Handled>, String?, Layout.() -> Unit) -> Unit,
-) : TabsScope,
-    InputAppearanceScope by appearance {
-    var spacing: Double? = null
-    var contentSpacing: Double? = null
-
-    override fun spacing(value: Spacing) {
-        spacing = value.pixels
-    }
-
-    override fun contentSpacing(value: Spacing) {
-        contentSpacing = value.pixels
-    }
-
+    private val add: (String, Expr<String, Handled>, String?, Expr<Boolean, Handled>?, Layout.() -> Unit) -> Unit,
+) : TabsScope {
     override fun tab(
         id: String,
         label: Expr<String, Handled>,
         icon: String?,
+        visibleIf: Expr<Boolean, Handled>?,
         body: Layout.() -> Unit,
-    ) = add(id, label, icon, body)
+    ) = add(id, label, icon, visibleIf, body)
 }

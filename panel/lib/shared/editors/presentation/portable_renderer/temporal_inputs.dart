@@ -213,7 +213,12 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                       );
                     })
                   : null;
-              return DurationSteps(onLess: steps(-1), onMore: steps(1));
+              return StepButtons(
+                onLess: steps(-1),
+                onMore: steps(1),
+                less: "Decrease duration",
+                more: "Increase duration",
+              );
             },
     );
   }

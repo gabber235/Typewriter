@@ -1,12 +1,19 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.canvasCard
+import com.typewritermc.elements.entryInspector
+import com.typewritermc.elements.showWhatItChanges
+import com.typewritermc.elements.showWhenItRuns
+import com.typewritermc.elements.whatItChanges
+import com.typewritermc.elements.whenItRuns
 import com.typewritermc.engine.values.PROTAGONIST
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.WhenServerOff
 import com.typewritermc.events.fields
+import com.typewritermc.expression.accent
 import com.typewritermc.expression.eq
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.not
@@ -17,9 +24,12 @@ import com.typewritermc.formula.any
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EnginePresentationScope
 import com.typewritermc.presentation.EnumControl
+import com.typewritermc.presentation.ListControl
 import com.typewritermc.presentation.NullableControl
 import com.typewritermc.presentation.PresentedField
 import com.typewritermc.presentation.ResourceExpr
+import com.typewritermc.presentation.asPresentationColor
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.resource
 import com.typewritermc.stored.Changes
 
@@ -74,36 +84,100 @@ object EventEntryAuthoring : Authoring {
             deadline { initialize { null } }
         }
 
-    val variableEventView =
-        VariableEventEntryDefinition.presentation {
-            name()
-            variable()
-            runsWhen { description(literal("What starts it. An override can make the variable read as something else for a while.")) }
-            remainingFields {
-                exclude(server)
-                exclude(whenOff)
+    val triggerableSteps =
+        TriggerableDefinition.entryInspector {
+            EntrySteps.inputs {
+                inputs {
+                    label("Inputs")
+                    description(literal("What every link to it has to give."))
+                }
             }
-            showIf({ isForNobody(variable.resource) }) {
-                chooseServer(server)
-                chooseWhenOff(whenOff)
-            }
-            placement(using = PlacementSdkProvider)
+            EntrySteps.runs { whenItRuns(condition) }
         }
 
-    val deadlineEventView =
-        DeadlineEventEntryDefinition.presentation {
-            name()
-            remainingFields {
-                exclude(server)
-                exclude(whenOff)
+    val triggerableCard =
+        TriggerableDefinition.canvasCard { showWhenItRuns(condition, appearance.accent.asPresentationColor()) }
+
+    val changingCard =
+        ChangingDefinition.canvasCard { showWhatItChanges(changes, appearance.accent.asPresentationColor()) }
+
+    val eventCard =
+        EventEntryDefinition.canvasCard { showWhenItRuns(condition, appearance.accent.asPresentationColor()) }
+
+    val cancelableEventCard =
+        CancelableEventEntryDefinition.canvasCard { showWhenItRuns(condition, appearance.accent.asPresentationColor()) }
+
+    val changingSteps =
+        ChangingDefinition.entryInspector {
+            EntrySteps.changes { whatItChanges(changes) }
+        }
+
+    val refusableSteps = RefusableDefinition.entryInspector { EntrySteps.next { whenRefused(refused) } }
+
+    val linkingSteps =
+        LinkingDefinition.entryInspector {
+            EntrySteps.next {
+                triggers {
+                    label("Then")
+                    leadsOn()
+                }
+                whenRefused(refused)
             }
-            showIf({ isForNobody(variable.resource) }) {
-                chooseServer(server)
-                chooseWhenOff(whenOff)
+        }
+
+    val eventSteps = EventEntryDefinition.entryInspector { EntrySteps.runs { whenItRuns(condition) } }
+
+    val cancelableEventSteps =
+        CancelableEventEntryDefinition.entryInspector {
+            EntrySteps.runs { whenItRuns(condition) }
+            EntrySteps.own {
+                cancel {
+                    label("Stops it")
+                    description(literal("Keeps what caused the event from happening."))
+                }
             }
-            placement(using = PlacementSdkProvider)
+        }
+
+    val variableEventSteps =
+        VariableEventEntryDefinition.entryInspector {
+            EntrySteps.own {
+                variable()
+                runsWhen { description(literal("What starts it. An override can make the variable read as something else for a while.")) }
+                showIf({ isForNobody(variable.resource) }) {
+                    chooseServer(server)
+                    chooseWhenOff(whenOff)
+                }
+            }
+        }
+
+    val deadlineEventSteps =
+        DeadlineEventEntryDefinition.entryInspector {
+            EntrySteps.own {
+                variable()
+                deadline()
+                showIf({ isForNobody(variable.resource) }) {
+                    chooseServer(server)
+                    chooseWhenOff(whenOff)
+                }
+            }
         }
 }
+
+private fun <S> whenRefused(refused: PresentedField<List<Link>, ListControl<S>>) =
+    refused {
+        label("When it is refused")
+        description(literal("Where it goes instead when it could not do this."))
+        leadsOn()
+    }
+
+/** Adds a link by what it leads to, so none is ever added that leads nowhere. */
+fun <S> ListControl<S>.leadsOn() =
+    listInput {
+        additions {
+            created("New step")
+            existing("Link to")
+        }
+    }
 
 /** The panel puts a row here for each input of the entry a link leads to. */
 private const val LINK_INPUTS = "chain.link.inputs"

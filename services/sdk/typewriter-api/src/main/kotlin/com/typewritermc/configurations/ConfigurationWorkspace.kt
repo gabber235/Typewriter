@@ -22,11 +22,13 @@ object ConfigurationNaming : ConfigurationDisplay {
 object ConfigurationInspector : Authoring {
     val metadata =
         ConfigurationSetDefinition.presentation {
-            name { textInput() }
-            scope {
-                label("Where it counts")
-                polymorphicInput()
+            section {
+                name { textInput() }
+                scope {
+                    label("Where it counts")
+                    polymorphicInput()
+                }
+                imports(using = ImportsSdkProvider)
             }
-            imports(using = ImportsSdkProvider)
         }
 }

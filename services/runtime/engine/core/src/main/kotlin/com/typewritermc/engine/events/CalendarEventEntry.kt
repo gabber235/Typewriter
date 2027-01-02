@@ -1,9 +1,10 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
-import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.CalendarContext
 import com.typewritermc.events.CalendarSubscriber
@@ -17,6 +18,7 @@ import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.invoke
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
@@ -61,21 +63,20 @@ suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEv
 }
 
 object CalendarEventInspector : Authoring {
-    val calendarEventView =
-        CalendarEventEntryDefinition.presentation {
-            name()
-            schedule {
-                label("Schedule")
-                description(literal("When the changes run, again and again."))
-                // No kinds are named, so a schedule another extension adds can be chosen too.
-                polymorphicInput {
-                    placeholder("Choose a schedule")
-                    searchHint("Search schedules")
+    val calendarEventSteps =
+        CalendarEventEntryDefinition.entryInspector {
+            EntrySteps.own {
+                schedule {
+                    label("Schedule")
+                    description(literal("When the changes run, again and again."))
+                    // No kinds are named, so a schedule another extension adds can be chosen too.
+                    polymorphicInput {
+                        placeholder("Choose a schedule")
+                        searchHint("Search schedules")
+                    }
                 }
+                chooseServer(server)
+                chooseWhenOff(whenOff)
             }
-            remainingFields()
-            chooseServer(server)
-            chooseWhenOff(whenOff)
-            placement(using = PlacementSdkProvider)
         }
 }

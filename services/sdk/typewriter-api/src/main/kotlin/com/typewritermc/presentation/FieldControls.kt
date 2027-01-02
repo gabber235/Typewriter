@@ -30,6 +30,21 @@ interface Control {
 
     fun semanticLabel(text: Expr<String, Handled>)
 
+    /**
+     * Offers the few [values] a variable mostly has, and giving a formula, which is called [formula] among them:
+     *
+     * ```kotlin
+     * condition {
+     *     label("Runs")
+     *     choicesOrFormula(formula = "Only when", PlainChoice("always", "Always", literal(true)), PlainChoice("never", "Never", literal(false)))
+     * }
+     * ```
+     */
+    fun choicesOrFormula(
+        formula: String,
+        vararg values: PlainChoice,
+    )
+
     fun icon(id: String)
 
     fun prefix(body: Layout.() -> Unit)
@@ -38,6 +53,13 @@ interface Control {
 
     fun readOnly(value: Boolean = true)
 }
+
+/** One plain value to choose for a variable, or the one a new variable starts with when [value] is null. */
+data class PlainChoice(
+    val id: String,
+    val label: String,
+    val value: Expr<*, Handled>? = null,
+)
 
 data class SelectOption<V>(
     val id: String,

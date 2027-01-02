@@ -336,6 +336,7 @@ skir.BoundControl presentationControl(
   description: null,
   prefix: null,
   semanticLabel: null,
+  formulaChoice: null,
 );
 
 /// A slot [slot] a caller fills, as node [id].
@@ -354,6 +355,7 @@ skir.SequencePresentation columnSequence(skir.PresentationNode item) =>
           spacing: 0,
           mainAxisAlignment: skir.MainAxisAlignment.start,
           crossAxisAlignment: skir.CrossAxisAlignment.start,
+          joined: false,
         ),
       ),
     );

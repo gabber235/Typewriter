@@ -92,6 +92,23 @@ bool _ownsTarget(PortableLinkPlan plan) {
 }
 
 extension CollectionItems on skir.ValueLocation {
+  /// The innermost item that holds what is here, and its collection.
+  ({skir.ValueLocation collection, skir.ItemId id})? get itemAround {
+    final segments = path.segments.toList();
+    final at = segments.lastIndexWhere(
+      (it) => it is skir.PathSegment_itemWrapper,
+    );
+    return at < 0
+        ? null
+        : (
+            collection: skir.ValueLocation(
+              resource: resource,
+              path: skir.ValuePath(segments: segments.sublist(0, at)),
+            ),
+            id: (segments[at] as skir.PathSegment_itemWrapper).value.id,
+          );
+  }
+
   /// Where [id] is in the collection here.
   skir.ValueLocation item(skir.ItemId id) =>
       skir.ValueLocation(resource: resource, path: path.item(id));
@@ -149,6 +166,22 @@ extension LinkItemStarts on AuthoringDocument {
   ) async {
     final record = linkItemsAt(location)?.record;
     return record == null ? null : startOfLinkRecord(record, prepareValue);
+  }
+
+  /// What the item around the link at [link] starts as, when that is not there
+  /// yet and holds more than the link.
+  Future<PreparedLinkItem?> startOfItemAround(
+    skir.ValueLocation link,
+    Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)?
+    prepareValue,
+  ) async {
+    final around = link.itemAround;
+    if (around == null || prepareValue == null) return null;
+    final there = resource(link.resource)
+        ?.readAt(around.collection.item(around.id).path);
+    return there is PortablePathValue
+        ? null
+        : startOfLinkItem(around.collection, prepareValue);
   }
 
   /// What a new item of the type [record] starts as.
@@ -209,6 +242,12 @@ extension ResourceDropEdits on AuthoringEdit {
       placeGraphMembers(subjects, occupants, anchor, exact: true);
     }
     return stored;
+  }
+
+  /// Adds the item around the link at [link] to its collection as [start].
+  void insertItemAround(skir.ValueLocation link, PreparedLinkItem start) {
+    final (:collection, :id) = link.itemAround!;
+    _insertLinkItem(collection, id, start);
   }
 
   /// Places the graph members among [subjects] around [anchor], in grid units,

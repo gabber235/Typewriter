@@ -335,8 +335,15 @@ class _FieldFrame extends StatelessWidget {
         look.shape.padding?.resolve(Directionality.of(context)).top ??
         (look.shape.compact ? context.spacing.space1 : null);
     // Beside a text of many lines, what helps with it stays at its start.
-    Widget atFirstLine(Widget part) =>
-        FirstLine(text: look.shape.text, inset: inset, child: part);
+    // A finger needs more room than one line of text, so the text stands in the
+    // middle of that.
+    final least = usesTouch && look.trailing.isNotEmpty ? controlHeight : 0.0;
+    Widget atFirstLine(Widget part) => FirstLine(
+      text: look.shape.text,
+      inset: inset,
+      least: least,
+      child: part,
+    );
     // A field that must be higher than its text keeps it in the middle.
     final content = Align(
       heightFactor: 1,
@@ -351,6 +358,7 @@ class _FieldFrame extends StatelessWidget {
             child: FirstLine.field(
               text: look.shape.text,
               inset: inset,
+              least: least,
               child: child,
             ),
           ),

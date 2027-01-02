@@ -232,7 +232,9 @@ _PortableControlStyle _controlStyle(
     valueStyle: valueStyle,
     labelStyle: text(theme.textTheme.labelLarge ?? body, (a) => a.labelStyle),
     descriptionStyle: text(
-      theme.textTheme.bodySmall ?? body,
+      (theme.textTheme.bodySmall ?? body).copyWith(
+        color: Surface.secondaryForegroundOf(context),
+      ),
       (a) => a.descriptionStyle,
     ),
     alignment: alignment,

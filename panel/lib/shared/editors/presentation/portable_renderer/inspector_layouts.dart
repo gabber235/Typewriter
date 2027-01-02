@@ -385,9 +385,30 @@ skir.PresentationNode? _projectInspectorNode(
     );
   }
   if (element is skir.PresentationElement_remainingFieldsWrapper) return node;
-  if (element is! skir.PresentationElement_childrenWrapper) return null;
   skir.PresentationNode? project(skir.PresentationNode child) =>
       _projectInspectorNode(child, admitted, higher);
+  // The fields already stand in a section of the layout that asks for them.
+  if (element case skir.PresentationElement_sectionWrapper(:final value)) {
+    return project(value.child);
+  }
+  if (element case skir.PresentationElement_tabsWrapper(:final value)) {
+    final tabs = [
+      for (final tab in value.tabs)
+        if (project(tab.child) case final child?)
+          (tab.toMutable()..child = child).toFrozen(),
+    ];
+    if (tabs.isEmpty) return null;
+    return skir.PresentationNode(
+      nodeId: node.nodeId,
+      properties: node.properties,
+      element: skir.PresentationElement.createTabs(
+        tabs: tabs,
+        initiallySelectedTabId: value.initiallySelectedTabId,
+      ),
+      header: null,
+    );
+  }
+  if (element is! skir.PresentationElement_childrenWrapper) return null;
   List<skir.PresentationNode> nodes(Iterable<skir.PresentationNode> children) =>
       [for (final child in children) ?project(child)];
   final skir.ChildrenElement children;

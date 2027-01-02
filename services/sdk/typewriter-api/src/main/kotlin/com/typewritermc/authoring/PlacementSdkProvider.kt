@@ -79,14 +79,14 @@ object PlacementSdkProvider : Authoring, PresentationReference {
                         coordinateInput("Y", literalColor(Color.parseRgb(Color.Hex.GREEN)))
                     }
                 }
-            }
-            row {
                 width {
+                    semanticLabel(literal("Width"))
                     numericInput {
                         coordinateInput("W", literalColor(Color.parseRgb(Color.Hex.ORANGE)))
                     }
                 }
                 height {
+                    semanticLabel(literal("Height"))
                     numericInput {
                         coordinateInput("H", literalColor(Color.parseRgb(Color.Hex.MEDIUM_PURPLE)))
                     }

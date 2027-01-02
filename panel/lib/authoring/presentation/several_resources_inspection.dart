@@ -73,13 +73,21 @@ class _SeveralResourcesInspectionState
         ))
           if (!shared.contains(field.template.key)) at(field.template.key),
       };
+      const actions = Block(child: InspectorOperations());
       if (shared.isEmpty) {
-        return Text(
-          "These have nothing in common to change here. Choose one of them to "
-          "see its fields.",
-          style: context.theme.textTheme.bodyMedium?.copyWith(
-            color: Surface.secondaryForegroundOf(context),
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.space3,
+          children: [
+            actions,
+            Text(
+              "These have nothing in common to change here. Choose one of them "
+              "to see its fields.",
+              style: context.theme.textTheme.bodyMedium?.copyWith(
+                color: Surface.secondaryForegroundOf(context),
+              ),
+            ),
+          ],
         );
       }
       return PresentationEnvironment(
@@ -109,6 +117,7 @@ class _SeveralResourcesInspectionState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: context.spacing.space3,
             children: [
+              actions,
               AuthoredResourceEditor(
                 resource: first,
                 document: document,

@@ -111,8 +111,16 @@ class _CollectionEntry extends StatelessWidget {
     required this.initiallyNeedsRepair,
     required this.scope,
     required this.owner,
+    required this.last,
     this.appearance,
+    this.inside,
   });
+
+  /// Nothing comes below the last one, so it keeps nothing apart.
+  final bool last;
+
+  /// What is in the item, in a few words, for while it is folded.
+  final String? inside;
   final _CollectionEditorContinuation editor;
   final List<_SuppliedHeaderControl> controls;
   final skir.PresentationHeader Function() generatedHeader;
@@ -147,6 +155,7 @@ class _CollectionEntry extends StatelessWidget {
           body,
           controls,
           fallbackHeader: generatedHeader,
+          inside: inside,
           initiallyNeedsRepair: initiallyNeedsRepair,
           recoveryFocus: _CollectionRowContext.maybeOf(context)?.recoveryFocus,
           disclosureFocus: _CollectionRowContext.maybeOf(context)
@@ -155,6 +164,7 @@ class _CollectionEntry extends StatelessWidget {
       ),
       CollectionEntryLayout.disclosure => _GeneratedCollectionDisclosure(
         header: generatedHeader(),
+        inside: inside,
         initiallyNeedsRepair: initiallyNeedsRepair,
         body: editor.renderStandalone(context),
         scope: editor.scope,
@@ -162,17 +172,15 @@ class _CollectionEntry extends StatelessWidget {
       ),
     };
     final inset = appearance?.itemPadding;
+    final apart = EdgeInsets.only(
+      bottom: last ? 0 : _collectionSpacing(context, appearance),
+    );
     // One field is a box of its own already.
     if (editor.effectiveInline && !(appearance?.looksItems ?? false)) {
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: _collectionSpacing(context, appearance),
-        ),
-        child: child,
-      );
+      return Padding(padding: apart, child: child);
     }
     return Padding(
-      padding: EdgeInsets.only(bottom: _collectionSpacing(context, appearance)),
+      padding: apart,
       child: _collectionSurface(
         context,
         appearance,
@@ -234,6 +242,7 @@ Widget _headerWithCollectionOperations(
   List<_SuppliedHeaderControl> parentControls, {
   required skir.PresentationHeader Function() fallbackHeader,
   required bool initiallyNeedsRepair,
+  String? inside,
   FocusNode? recoveryFocus,
   FocusNode? disclosureFocus,
 }) {
@@ -241,6 +250,7 @@ Widget _headerWithCollectionOperations(
   if (root.header == null) {
     return _GeneratedCollectionDisclosure(
       header: fallbackHeader(),
+      inside: inside,
       initiallyNeedsRepair: initiallyNeedsRepair,
       body: body,
       scope: root.scope,
@@ -294,6 +304,37 @@ _SuppliedHeaderControl? _collectionAdd({
   );
 }
 
+/// The buttons below the items that each add one in their own way.
+class _CollectionAdditions extends StatelessWidget {
+  const _CollectionAdditions({
+    required this.additions,
+    required this.scope,
+    this.firstFocus,
+  });
+
+  final List<({skir.CollectionAddition says, void Function(BuildContext) add})>
+  additions;
+  final PortablePresentationScope scope;
+  final FocusNode? firstFocus;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: context.spacing.space2,
+    runSpacing: context.spacing.space2,
+    children: [
+      for (final (index, (:says, :add)) in additions.indexed)
+        Button(
+          label: _actionText(scope, says.label)!,
+          icon: Icones(_actionText(scope, says.icon)),
+          size: ButtonSize.small,
+          strength: index == 0 ? ButtonStrength.soft : ButtonStrength.plain,
+          focusNode: index == 0 ? firstFocus : null,
+          onPressed: scope.canExecuteAction ? () => add(context) : null,
+        ),
+    ],
+  );
+}
+
 class _GeneratedCollectionDisclosure extends HookWidget {
   const _GeneratedCollectionDisclosure({
     required this.initiallyNeedsRepair,
@@ -301,7 +342,9 @@ class _GeneratedCollectionDisclosure extends HookWidget {
     required this.body,
     required this.scope,
     required this.collectionControls,
+    this.inside,
   });
+  final String? inside;
   final bool initiallyNeedsRepair;
   final skir.PresentationHeader header;
   final Widget body;
@@ -319,6 +362,7 @@ class _GeneratedCollectionDisclosure extends HookWidget {
       body: body,
       scope: scope,
       boxed: true,
+      inside: inside,
       collectionControls: collectionControls,
       collectionRecoveryFocusNode: _CollectionRowContext.maybeOf(context)
           ?.recoveryFocus,
@@ -479,8 +523,8 @@ Widget _collectionDragScopes(BuildContext source, Widget child) {
         wrappers.add(
           (child) => _PortableHeaderTitle(title: title, child: child),
         );
-      case DepthContainer(:final depth):
-        wrappers.add((child) => DepthContainer(depth: depth, child: child));
+      case BlockDepth(:final depth):
+        wrappers.add((child) => BlockDepth(depth: depth, child: child));
       case _PortableControlStateScope(:final controller):
         wrappers.add(
           (child) =>
@@ -657,6 +701,8 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
     required skir.EditorAction? permittedRemove,
     required skir.CollectionAppearance? appearance,
     required skir.CollectionContent? content,
+    required bool last,
+    String? inside,
   }) => _MountedCollectionRow(
     key: ValueKey(id.value),
     row: id,
@@ -678,9 +724,11 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
           ),
       ],
       generatedHeader: generatedHeader,
+      inside: inside,
       initiallyNeedsRepair: initiallyNeedsRepair,
       scope: scope,
       owner: owner,
+      last: last,
       appearance: appearance,
     ),
   );
@@ -737,6 +785,9 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
     required String addLabel,
     required IconData addIcon,
     required void Function(BuildContext) add,
+
+    /// The ways to add an item here, for the buttons its [content] asks for.
+    Map<skir.AdditionWay, void Function(BuildContext)> ways = const {},
     Widget Function(_ScopedCollectionHeader, Widget)? headerBuilder,
   }) => _MountedCollectionInteraction(
     key: ValueKey(sourceScope.authoredAliases.resolve(reference)),
@@ -746,8 +797,19 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
     renderedOrder: renderedOrder,
     builder: (context) {
       final interaction = _CollectionInteractionScope.of(context);
+      final additions = [
+        if (allowAdd)
+          for (final says
+              in content?.additions ?? const <skir.CollectionAddition>[])
+            if (ways[says.way] case final add?)
+              (
+                says: says,
+                add: (BuildContext context) =>
+                    runCollectionAdd(context: context, add: add),
+              ),
+      ];
       final addControl = _collectionAdd(
-        allowAdd: allowAdd,
+        allowAdd: allowAdd && additions.isEmpty,
         mutationScope: mutationScope,
         content: content,
         fallbackLabel: addLabel,
@@ -757,7 +819,21 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
       );
       // Own the header and Add inside the same mounted collection as its rows.
       try {
-        final body = buildBody(context);
+        final items = buildBody(context);
+        final body = additions.isEmpty
+            ? items
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  items,
+                  SizedBox(height: context.spacing.space2),
+                  _CollectionAdditions(
+                    additions: additions,
+                    scope: mutationScope,
+                    firstFocus: interaction.addFocus,
+                  ),
+                ],
+              );
         final scopedHeader = _ScopedCollectionHeader(
           header: sourceHeader?.header,
           scope: sourceHeader?.scope ?? sourceScope,

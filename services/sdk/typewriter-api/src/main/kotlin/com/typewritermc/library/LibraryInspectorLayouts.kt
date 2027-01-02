@@ -157,7 +157,7 @@ private fun Layout.tagInheritanceCard(
     container(
         ContainerStyle(
             background = accent.withAlpha(46.0 / 255.0),
-            radius = PresentationRadius.Small,
+            radius = PresentationRadius.Medium,
         ),
     ) {
         padding(PresentationInsets(start = Spacing(12.0), top = Spacing(8.0), end = Spacing(12.0), bottom = Spacing(8.0))) {

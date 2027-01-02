@@ -151,30 +151,58 @@ List<Widget> _useLabelEnds(String? label) {
   return [for (final offer in offers) offer.end];
 }
 
-/// The line with the [title] of a field that reads [label], and what stands at
-/// its end.
-class _LabelLine extends HookWidget {
-  const _LabelLine({required this.label, required this.title, this.trailing});
+/// A field that reads [label]: its [title], what stands at the end of that line,
+/// and [child] below it or, when that is short, beside it.
+class _LabeledField extends HookWidget {
+  const _LabeledField({
+    required this.label,
+    required this.title,
+    required this.target,
+    required this.child,
+    this.trailing,
+    this.beside,
+  });
 
   final String? label;
-  final Widget title;
+
+  /// Null for a field that something around it already names.
+  final Widget? title;
+
+  /// The value of the field, for the actions that belong to it.
+  final PortableDiagnosticTarget target;
   final Widget? trailing;
+
+  /// How wide [child] is beside the title. Without it, it always goes below.
+  final double Function(BuildContext context)? beside;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final ends = [?trailing, ..._useLabelEnds(label)];
-    if (ends.isEmpty) {
-      return Padding(padding: const EdgeInsets.only(bottom: 6), child: title);
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Row(
-        spacing: context.spacing.space1,
-        children: [
-          Expanded(child: title),
-          ...ends,
-        ],
-      ),
+    final label = this.label?.trim() ?? "";
+    final ends = _useLabelEnds(title == null ? null : label);
+    Widget apart(Widget end) => Padding(
+      padding: EdgeInsetsDirectional.only(start: context.spacing.space1),
+      child: end,
+    );
+    return TitledControl(
+      title: title,
+      end: title == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (trailing case final trailing?) apart(trailing),
+                if (label.isNotEmpty) _ActionsOfField(target),
+                ...ends.map(apart),
+              ],
+            ),
+      beside: beside?.call(context),
+      control: child,
     );
   }
 }
+
+/// The width of a control beside its label: [width], or more where a person
+/// reads larger text.
+double Function(BuildContext context) _wide(double width) =>
+    (context) => MediaQuery.textScalerOf(context).scale(width);

@@ -267,6 +267,7 @@ private fun RuntimePresentationData.sequence(
                     mainAxisAlignment = MainAxisAlignment.START,
                     crossAxisAlignment = CrossAxisAlignment.START,
                     clipOverflow = false,
+                    joined = false,
                 ),
             ),
     )
@@ -284,6 +285,7 @@ private class RuntimeSequenceLayoutScope(
                     mainAxisAlignment = MainAxisAlignment.START,
                     crossAxisAlignment = CrossAxisAlignment.CENTER,
                     clipOverflow = true,
+                    joined = false,
                 ),
             ),
         )
@@ -317,6 +319,7 @@ private class RuntimeSequenceLayoutScope(
                     mainAxisAlignment = MainAxisAlignment.START,
                     crossAxisAlignment = cross,
                     clipOverflow = false,
+                    joined = false,
                 ),
             ),
         )

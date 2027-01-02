@@ -6,6 +6,7 @@ class InspectionTitle extends StatelessWidget {
     required this.picture,
     required String title,
     this.below,
+    this.end,
     super.key,
   }) : title = InspectionName(title);
 
@@ -14,12 +15,16 @@ class InspectionTitle extends StatelessWidget {
     required this.picture,
     required this.title,
     this.below,
+    this.end,
     super.key,
   });
 
   final Widget picture;
   final Widget title;
   final Widget? below;
+
+  /// What stands at the end of the line of the [title].
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -38,15 +43,68 @@ class InspectionTitle extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 heightFactor: 1,
-                child: title,
+                child: switch (end) {
+                  null => title,
+                  final end => Row(
+                    spacing: context.spacing.space1,
+                    children: [
+                      Expanded(child: title),
+                      end,
+                    ],
+                  ),
+                },
               ),
             ),
-            ?below,
+            if (below case final below?)
+              DefaultTextStyle.merge(
+                style: context.theme.textTheme.bodySmall?.copyWith(
+                  color: Surface.secondaryForegroundOf(context),
+                ),
+                child: below,
+              ),
           ],
         ),
       ),
     ],
   );
+}
+
+/// The top of an inspector: its [title] on a plate in the [accent] of what the
+/// inspector is about, with the tabs of the page below it.
+///
+/// It stays in place while the rest scrolls.
+class InspectionTop extends StatelessWidget {
+  const InspectionTop({required this.accent, required this.title, super.key});
+
+  final Color accent;
+  final InspectionTitle title;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return AccentPlate(
+      accent: accent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              spacing.space4,
+              spacing.space3,
+              spacing.space3,
+              spacing.space2,
+            ),
+            child: title,
+          ),
+          PlacedTabStrip(
+            page: Surface.colorOf(context),
+            without: SizedBox(height: spacing.space1),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The name of what the inspector is about.
@@ -83,11 +141,19 @@ class InspectionPicture extends StatelessWidget {
     height: 40,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: color,
+      // On a plate in its own color only a lighter square stands out.
+      color: OutsidePlate.isOnPlate(context)
+          ? Surface.foregroundOf(context).withValues(alpha: 0.18)
+          : color,
       borderRadius: context.shapes.mediumBorderRadius,
     ),
     child: IconTheme.merge(
-      data: IconThemeData(color: color.on(context), size: 22),
+      data: IconThemeData(
+        color: OutsidePlate.isOnPlate(context)
+            ? Surface.foregroundOf(context)
+            : color.on(context),
+        size: 22,
+      ),
       child: icon,
     ),
   );

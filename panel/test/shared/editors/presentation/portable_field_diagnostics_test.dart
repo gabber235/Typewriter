@@ -251,6 +251,7 @@ void main() {
         path: editorRootPath,
       );
       final control = skir.BoundControl(
+        formulaChoice: null,
         binding: reference,
         label: null,
         description: null,
@@ -278,6 +279,7 @@ void main() {
                 ),
             ],
             layout: skir.AxisChildrenLayout(
+              joined: false,
               clipOverflow: false,
 
               spacing: 12,

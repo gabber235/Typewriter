@@ -22,6 +22,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     this.enabled = true,
     this.readOnly = false,
     this.fillAvailableSpace = false,
+    this.surroundings = const {},
     super.key,
   });
 
@@ -52,6 +53,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   final bool enabled;
   final bool readOnly;
   final bool fillAvailableSpace;
+
+  /// What belongs to the resource without being one of its fields, by the slot
+  /// it stands in. What the layout has no slot for stands below all of it.
+  final Map<String, Widget> surroundings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -93,6 +98,15 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       watchSearch: commands?.watchSearch,
       reload: commands?.reload,
       openResource: openResource,
+      creationInto: switch ((scope, edit)) {
+        (final scope?, final edit?) => (collection) => ref.creationInto(
+          context,
+          scope,
+          edit.workspace,
+          collection,
+        ),
+        _ => null,
+      },
       prepareValue: commands?.prepareValue,
       live: scope == null ? null : EngineLiveViews(scope),
       emitEvent: engines?.emit,
@@ -239,6 +253,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     // A part that shows a slot is built again when another function fills it.
     final slotBuilders = useMemoized(
       () => <String, PortableSlotBuilder>{
+        for (final slot in surroundings.keys)
+          slot: (_) => _Surrounding(slot: slot),
         linkInputsSlot: (scope) => LinkInputsEditor(
           scope: scope,
           document: _readThrough(scope),
@@ -252,7 +268,12 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
           prepareValue: prepareValue,
         ),
       },
-      [edit, prepareValue, if (edit == null) document],
+      [
+        edit,
+        prepareValue,
+        surroundings.keys.join(" "),
+        if (edit == null) document,
+      ],
     );
     void shown(skir.ResourceId resource) => asking?.show(host!, resource);
     host?.update(
@@ -380,12 +401,25 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             host: host,
           ),
     );
-    if (authoringScope == null) return renderer;
-    return AuthoredResourcesInteractions(
-      authoringScope: authoringScope,
-      binding: edit,
-      prepareValue: commands?.prepareValue,
-      child: renderer,
+    final editor = authoringScope == null
+        ? renderer
+        : AuthoredResourcesInteractions(
+            authoringScope: authoringScope,
+            binding: edit,
+            prepareValue: commands?.prepareValue,
+            child: renderer,
+          );
+    if (surroundings.isEmpty) return editor;
+    final placed = {...host.material.layout.placedSlots};
+    return Builder(
+      builder: (context) => StepColumn(
+        gap: context.spacing.space4,
+        children: [
+          _Surroundings(shown: surroundings, child: editor),
+          for (final MapEntry(key: slot, value: child) in surroundings.entries)
+            if (!placed.contains(slot)) child,
+        ],
+      ),
     );
   }
 }
@@ -447,10 +481,35 @@ extension on skir.PresentationMaterial {
   }
 }
 
+/// Brings what surrounds a resource to the slots it stands in, which are built
+/// again alone when it changes.
+class _Surroundings extends InheritedWidget {
+  const _Surroundings({required this.shown, required super.child});
+
+  final Map<String, Widget> shown;
+
+  @override
+  bool updateShouldNotify(_Surroundings old) => !mapEquals(shown, old.shown);
+}
+
+class _Surrounding extends StatelessWidget {
+  const _Surrounding({required this.slot});
+
+  final String slot;
+
+  @override
+  Widget build(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_Surroundings>()
+          ?.shown[slot] ??
+      const SizedBox.shrink();
+}
+
 skir.BoundControl _controlOf(
   skir.BindingRef binding, {
   required String? name,
 }) => skir.BoundControl(
+  formulaChoice: null,
   binding: binding,
   label: null,
   description: null,

@@ -23,29 +23,31 @@ final class UsesTable extends StatelessWidget {
     final uses = document.usesOf(binding.resource);
     if (uses.isEmpty) return const SizedBox.shrink();
     final filled = document.filledPerUse(binding.resource);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space4,
-      children: [
-        SectionTitle(title: "Uses (${uses.length})"),
-        if (filled.isEmpty)
-          _UseColumn(
-            uses: uses,
-            field: null,
-            binding: binding,
-            commands: commands,
-            openResource: openResource,
-          ),
-        for (final entry in filled)
-          _UseColumn(
-            key: ValueKey(entry),
-            uses: uses,
-            field: entry,
-            binding: binding,
-            commands: commands,
-            openResource: openResource,
-          ),
-      ],
+    return Block(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.space4,
+        children: [
+          SectionTitle(title: "Uses (${uses.length})"),
+          if (filled.isEmpty)
+            _UseColumn(
+              uses: uses,
+              field: null,
+              binding: binding,
+              commands: commands,
+              openResource: openResource,
+            ),
+          for (final entry in filled)
+            _UseColumn(
+              key: ValueKey(entry),
+              uses: uses,
+              field: entry,
+              binding: binding,
+              commands: commands,
+              openResource: openResource,
+            ),
+        ],
+      ),
     );
   }
 }

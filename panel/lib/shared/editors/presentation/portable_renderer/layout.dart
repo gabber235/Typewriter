@@ -51,6 +51,49 @@ Widget _wrap(skir.WrapChildrenLayout layout, List<Widget> children) =>
         children: children,
       );
 
+/// Fields beside each other, such as the sides of a box. Where they get too
+/// narrow to read, such as with large text, they share more lines of the same
+/// length.
+class _FieldsBeside extends StatelessWidget {
+  const _FieldsBeside({
+    required this.gap,
+    required this.line,
+    required this.children,
+  });
+
+  final double gap;
+  final Widget Function(List<Widget> fields) line;
+  final List<Widget> children;
+
+  /// What a field needs for its mark and a short value, before text grows.
+  static const _least = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final least = MediaQuery.textScalerOf(context).scale(_least);
+    return RoomBuilder(
+      of: (constraints) =>
+          [
+            for (var beside = children.length; beside > 1; beside--)
+              if (children.length % beside == 0 &&
+                  beside * (least + gap) - gap <= constraints.maxWidth)
+                beside,
+          ].firstOrNull ??
+          1,
+      builder: (context, beside) => beside == children.length
+          ? line(children)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (final fields in children.slices(beside)) line(fields),
+              ],
+            ),
+    );
+  }
+}
+
 /// Says how many more there are than have room.
 class _Folded extends StatelessWidget {
   const _Folded(this.count);
@@ -151,6 +194,7 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
 
     Widget buildAxis(double? fixedChildMaximumHeight) {
       final children = <Widget>[];
+      final steps = <Widget>[];
       final forwardsViewport =
           vertical && fillAvailableSpace && element.children.length == 1;
       var first = true;
@@ -191,10 +235,30 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
             child: rendered,
           );
         }
+        steps.add(rendered);
         children.add(
           forwardsViewport && child is skir.AxisChild_fixedWrapper
               ? Expanded(child: rendered)
               : rendered,
+        );
+      }
+      final stretch = switch (element.layout.crossAxisAlignment) {
+        skir.CrossAxisAlignment.stretch => true,
+        skir.CrossAxisAlignment.start => false,
+        _ => null,
+      };
+      // A card has its own room to give, and cuts off what does not fit.
+      if (vertical &&
+          !fillAvailableSpace &&
+          fixedChildMaximumHeight == null &&
+          ResourceRoom.maybeOf(context) == null &&
+          stretch != null &&
+          element.children.every((it) => it is skir.AxisChild_fixedWrapper)) {
+        return StepColumn(
+          gap: gap,
+          joined: element.layout.joined,
+          stretch: stretch,
+          children: steps,
         );
       }
       if (vertical) {
@@ -207,7 +271,18 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
           children: children,
         );
       }
-      return _row(layout: element.layout, children: children);
+      final fields =
+          ResourceRoom.maybeOf(context) == null &&
+          element.children.every((it) => it.shown?.holdsFields ?? false);
+      if (!fields || steps.length < 2) {
+        return _row(layout: element.layout, children: children);
+      }
+      return _FieldsBeside(
+        gap: gap,
+        line: (fields) =>
+            _row(layout: element.layout, spacing: gap, children: fields),
+        children: steps,
+      );
     }
 
     if (!vertical || element.children.length != 1) return buildAxis(null);
@@ -465,7 +540,7 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     Widget child,
   ) {
     final border = _border(context, section.border, childScope);
-    return DepthBox(
+    return Block(
       child: border == null
           ? child
           : DecoratedBox(
@@ -487,79 +562,167 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
   );
 }
 
-final class _AuthoredTabs extends StatefulWidget {
+/// Pages of which one shows at a time. The others stay as a person left them,
+/// what is wrong there shows on their tab, and going to a place there opens it.
+final class _AuthoredTabs extends HookWidget {
   const _AuthoredTabs({required this.tabs, required this.scope});
 
   final skir.TabsLayout tabs;
   final PortablePresentationScope scope;
 
   @override
-  State<_AuthoredTabs> createState() => _AuthoredTabsState();
-}
-
-final class _AuthoredTabsState extends State<_AuthoredTabs> {
-  late String? _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = _initialSelection();
-  }
-
-  @override
-  void didUpdateWidget(covariant _AuthoredTabs oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.tabs.tabs.every((tab) => tab.tabId != _selected)) {
-      _selected = _initialSelection();
-    }
-  }
-
-  String? _initialSelection() {
-    final requested = widget.tabs.initiallySelectedTabId;
-    if (requested != null &&
-        widget.tabs.tabs.any((tab) => tab.tabId == requested)) {
-      return requested;
-    }
-    return widget.tabs.tabs.firstOrNull?.tabId;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tabs = widget.tabs.tabs.toList(growable: false);
-    if (tabs.isEmpty) return _diagnostic("The tab layout has no tabs");
-    final selected = tabs.firstWhere(
-      (tab) => tab.tabId == _selected,
-      orElse: () => tabs.first,
+    final place = TabsPlace.maybeOf(context);
+    final owner = useMemoized(Object.new);
+    final chosen = useRef<String?>(null);
+    final opened = useState(0);
+    final ids = useRef(<String, Object>{}).value;
+    useEffect(
+      () =>
+          () => place?.leave(owner),
+      [place, owner],
+    );
+
+    final shown = <skir.TabItem>[];
+    for (final tab in tabs.tabs) {
+      switch (_boolean(scope, tab.visibleIf, fallback: true)) {
+        case _ResolvedValue(:final value):
+          if (value) shown.add(tab);
+        case _ResolvedFailure(:final message):
+          return _diagnostic(message);
+      }
+    }
+    if (shown.isEmpty) return const SizedBox.shrink();
+    bool has(String? id) => shown.any((tab) => tab.tabId == id);
+    final selected = [
+      chosen.value,
+      place?.last,
+      tabs.initiallySelectedTabId,
+      shown.first.tabId,
+    ].firstWhere(has)!;
+    // Where a person came in stays, whatever is opened elsewhere later.
+    if (!has(chosen.value)) chosen.value = selected;
+    void open(String id) {
+      chosen.value = id;
+      place?.last = id;
+      opened.value++;
+    }
+
+    final tree = PortableDiagnosticScope.treeOf(context);
+    final List<TabEntry> entries;
+    try {
+      entries = [
+        for (final tab in shown)
+          () {
+            final summary = PortableDiagnosticScope.summaryOf(
+              context,
+              ids.putIfAbsent(tab.tabId, Object.new),
+            );
+            return TabEntry(
+              id: tab.tabId,
+              label: _actionText(scope, tab.label)!,
+              problems: summary.direct.length + summary.descendantCount,
+              severe: summary.highestSeverity == skir.DiagnosticSeverity.error,
+              icon: switch (tab.icon) {
+                null => null,
+                // It may stand somewhere else than what is shown below it.
+                final icon => PortableDiagnosticScope(
+                  tree: tree,
+                  placement: const PortableDiagnosticPlacement(),
+                  child: PortablePresentationNodeRenderer(
+                    node: icon,
+                    scope: scope,
+                  ),
+                ),
+              },
+            );
+          }(),
+      ];
+    } on PresentationValueFailure catch (failure) {
+      return _diagnostic(failure.message);
+    }
+    // One page needs no tabs.
+    final needed = shown.length > 1;
+    place?.show(
+      owner,
+      needed ? (tabs: entries, selected: selected, onSelected: open) : null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: _tabSpacing(widget.tabs.spacing, context.spacing.space2),
-          children: [
-            for (final tab in tabs)
-              _ConfiguredTab(
-                tab: tab,
-                selected: tab.tabId == selected.tabId,
-                appearance: widget.tabs.appearance,
-                scope: widget.scope,
-                onSelected: widget.scope.enabled
-                    ? () => setState(() => _selected = tab.tabId)
-                    : null,
+        if (place == null && needed) ...[
+          TabStrip(tabs: entries, selected: selected, onSelected: open),
+          SizedBox(height: context.spacing.space3),
+        ],
+        for (final tab in shown)
+          _TabPage(
+            key: ValueKey(tab.tabId),
+            id: ids[tab.tabId]!,
+            open: tab.tabId == selected,
+            onOpen: () => open(tab.tabId),
+            child: PortablePresentationNodeRenderer(
+              node: tab.child,
+              scope: scope,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TabPage extends HookWidget {
+  const _TabPage({
+    required this.id,
+    required this.open,
+    required this.onOpen,
+    required this.child,
+    super.key,
+  });
+
+  final Object id;
+  final bool open;
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final arrival = useAnimationController(
+      duration: context.motion(const Duration(milliseconds: 220)),
+      initialValue: 1,
+    );
+    final wasOpen = usePrevious(open) ?? open;
+    useEffect(() {
+      if (open && !wasOpen) unawaited(arrival.forward(from: 0));
+      return null;
+    }, [open]);
+    final eased = arrival.drive(CurveTween(curve: Curves.easeOutCubic));
+    return Offstage(
+      offstage: !open,
+      child: TickerMode(
+        enabled: open,
+        child: ExcludeFocus(
+          excluding: !open,
+          child: FadeTransition(
+            opacity: eased,
+            child: MatrixTransition(
+              animation: eased,
+              onTransform: (shown) =>
+                  Matrix4.translationValues(0, 10 * (1 - shown), 0),
+              child: RevealingFold(
+                folded: !open,
+                onOpen: onOpen,
+                child: PortableDiagnosticAnchor(
+                  id: id,
+                  node: const PortableDiagnosticNode(
+                    kind: PortableDiagnosticNodeKind.header,
+                  ),
+                  builder: (context, _, _) => TabsInPlace(child: child),
+                ),
               ),
-          ],
-        ),
-        SizedBox(
-          height: _tabSpacing(
-            widget.tabs.contentSpacing,
-            context.spacing.space2,
+            ),
           ),
         ),
-        PortablePresentationNodeRenderer(
-          node: selected.child,
-          scope: widget.scope,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -646,91 +809,6 @@ AlignmentGeometry _presentationAlignment(
     "Presentation alignment is unavailable",
   ),
 };
-
-double _tabSpacing(double? value, double fallback) {
-  if (value == null) return fallback;
-  if (!value.isFinite || value < 0) {
-    throw const PresentationValueFailure(
-      "Tab spacing must be finite and nonnegative",
-    );
-  }
-  return value;
-}
-
-class _ConfiguredTab extends HookWidget {
-  const _ConfiguredTab({
-    required this.tab,
-    required this.selected,
-    required this.appearance,
-    required this.scope,
-    required this.onSelected,
-  });
-  final skir.TabItem tab;
-  final bool selected;
-  final skir.InputAppearance? appearance;
-  final PortablePresentationScope scope;
-  final VoidCallback? onSelected;
-  @override
-  Widget build(BuildContext context) {
-    final hovered = useState(false);
-    final focus = useFocusNode();
-    useListenable(focus);
-    final pressed = useState(false);
-    return PresentationInteractionScope(
-      value: PresentationInteraction(
-        hovered: hovered.value,
-        focused: focus.hasFocus,
-        pressed: pressed.value,
-        selected: selected,
-        disabled: !scope.enabled,
-        readOnly: scope.readOnly,
-      ),
-      child: Builder(
-        builder: (context) {
-          try {
-            final style = _controlStyle(context, scope, appearance);
-            return MouseRegion(
-              onEnter: (_) => hovered.value = true,
-              onExit: (_) => hovered.value = false,
-              child: Listener(
-                onPointerDown: (_) => pressed.value = true,
-                onPointerUp: (_) => pressed.value = false,
-                onPointerCancel: (_) => pressed.value = false,
-                child: ToggleChip(
-                  label: _actionText(scope, tab.label)!,
-                  selected: selected,
-                  focusNode: focus,
-                  onChanged: onSelected == null ? null : (_) => onSelected!(),
-                  color: style.look.shape.fill,
-                  labelStyle: _nativeAppearanceTextStyle(
-                    scope,
-                    appearance,
-                    style,
-                  ),
-                  padding: style.padding,
-                  icon: tab.icon == null
-                      ? null
-                      : IconTheme.merge(
-                          data: IconThemeData(
-                            size: style.iconSize,
-                            color: style.iconColor,
-                          ),
-                          child: PortablePresentationNodeRenderer(
-                            node: tab.icon!,
-                            scope: scope,
-                          ),
-                        ),
-                ),
-              ),
-            );
-          } on PresentationValueFailure catch (failure) {
-            return _diagnostic(failure.message);
-          }
-        },
-      ),
-    );
-  }
-}
 
 Widget _renderDivider(
   BuildContext context,

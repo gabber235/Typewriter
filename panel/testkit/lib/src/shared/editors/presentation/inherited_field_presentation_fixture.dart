@@ -286,6 +286,7 @@ skir.PresentationNode inheritedFieldColumn(
     clipOverflow: false,
     mainAxisAlignment: skir.MainAxisAlignment.start,
     crossAxisAlignment: skir.CrossAxisAlignment.stretch,
+    joined: false,
   ),
 );
 

@@ -88,8 +88,21 @@ final class InspectorDriver extends ComponentDriver {
   /// Whether the operation button [label] can be pressed.
   bool isEnabled(String label) => _button(label).isEnabled;
 
-  /// Presses the operation button [label].
+  /// Runs the operation [label], from the menu beside the name when it is not a
+  /// button of its own.
   Future<void> run(String label) async {
+    if (operations.contains(label)) return _press(label);
+    await openMenu();
+    await ContextMenuDriver(tester).choose(label);
+  }
+
+  /// Opens the menu beside the name and returns the operations in it.
+  Future<List<String>> openMenu() async {
+    await _press(InspectorOperations.moreLabel);
+    return ContextMenuDriver(tester).entries;
+  }
+
+  Future<void> _press(String label) async {
     await tester.tapAt(_button(label).screenRect.center);
     await settle();
   }

@@ -85,6 +85,7 @@ void main() {
                   skir.AxisChild.wrapFixed(childSlot),
                 ],
                 layout: skir.AxisChildrenLayout(
+                  joined: false,
                   clipOverflow: false,
 
                   spacing: 0,

@@ -70,6 +70,15 @@ extension _PortableCollectionInputRendering
       skir.PresentationElement_linkInputWrapper(:final value) => value,
       _ => null,
     };
+    void addItem(BuildContext context) => unawaited(
+      _addSequenceItem(
+        context: context,
+        control: control,
+        linkControl: linkControl,
+        collection: collection,
+        childScope: childScope,
+      ),
+    );
     final rendered = collectionWithFocus(
       sourceScope: childScope,
       mutationScope: childScope,
@@ -87,15 +96,16 @@ extension _PortableCollectionInputRendering
       content: content,
       addLabel: linkControl == null ? "Add item" : "Add link",
       addIcon: linkControl == null ? Icons.add : Icons.add_link,
-      add: (context) => unawaited(
-        _addSequenceItem(
-          context: context,
-          control: control,
-          linkControl: linkControl,
+      add: addItem,
+      ways: {
+        skir.AdditionWay.plain: addItem,
+        ..._waysToLink(
+          control.binding,
+          linkControl,
           collection: collection,
-          childScope: childScope,
+          scope: childScope,
         ),
-      ),
+      },
       headerBuilder: headerBuilder,
       buildBody: (context) {
         late final CollectionSequence sequence;
@@ -131,9 +141,11 @@ extension _PortableCollectionInputRendering
               editor: editor,
               scope: childScope,
               owner: node,
+              last: index == items.length - 1,
               generatedHeader: () => _generatedEntryHeader(
-                childScope.summaryOf(item.value) ?? "Item ${index + 1}",
+                childScope.toldOf(item.value).kind ?? "Item ${index + 1}",
               ),
+              inside: childScope.toldOf(item.value).inside,
               initiallyNeedsRepair:
                   item.value.authoredPayload == skir.DataValue.unfilled,
               controls: [
@@ -195,12 +207,58 @@ extension _PortableCollectionInputRendering
 
   /// Whether each item of the collection at [binding] holds a link, so dropped
   /// resources can be linked into it.
-  bool _linksItems(PortablePresentationScope scope, skir.BindingRef binding) {
+  bool _linksItems(PortablePresentationScope scope, skir.BindingRef binding) =>
+      _linkInItemsOf(binding, scope) != null;
+
+  /// Where each item of the collection at [binding] holds its one link.
+  skir.ValuePath? _linkInItemsOf(
+    skir.BindingRef binding,
+    PortablePresentationScope scope,
+  ) {
     final catalog = scope.catalog;
     return catalog?.onlyReferenceIn(
-          catalog.collectionItemType(scope.expectedType(binding)),
-        ) !=
-        null;
+      catalog.collectionItemType(scope.expectedType(binding)),
+    );
+  }
+
+  /// How an item that links can be added to the collection at [binding].
+  /// [control] edits the link of its items, where a presentation says how.
+  Map<skir.AdditionWay, void Function(BuildContext)> _waysToLink(
+    skir.BindingRef binding,
+    skir.LinkControl? control, {
+    required skir.ValueLocation collection,
+    required PortablePresentationScope scope,
+  }) {
+    final Object? host = scope.host;
+    final link = _linkInItemsOf(binding, scope);
+    if (host is! PortableLinkHost || link == null) return const {};
+    // Creating reads the whole page, of which only this outcome shows.
+    final creates = scope.answer((
+      #creates,
+      collection,
+    ), () => host.creationInto(collection) != null);
+    return {
+      skir.AdditionWay.existing: (context) {
+        final item = skir.ItemId(value: "panel:${const Uuid().v4()}");
+        unawaited(
+          _chooseLink(
+            context: context,
+            scope: scope,
+            control: control ?? _plainLink(_generatedControl(binding)),
+            location: skir.ValueLocation(
+              resource: collection.resource,
+              path: collection.path.item(item).followedBy(link),
+            ),
+          ),
+        );
+      },
+      if (creates)
+        skir.AdditionWay.created: (_) {
+          if (host.creationInto(collection) case final create?) {
+            unawaited(create());
+          }
+        },
+    };
   }
 
   Future<void> _addSequenceItem({
@@ -278,6 +336,7 @@ extension _PortableCollectionInputRendering
                 collection,
                 childScope,
                 rowIndex: index,
+                last: index == rows.length - 1,
               ),
           ],
         ),
@@ -292,6 +351,7 @@ extension _PortableCollectionInputRendering
     skir.ValueLocation collection,
     PortablePresentationScope childScope, {
     required int rowIndex,
+    required bool last,
   }) {
     final path = control.control.binding.path;
     final keyReference = skir.BindingRef(
@@ -362,6 +422,7 @@ extension _PortableCollectionInputRendering
       editor: editor,
       scope: childScope,
       owner: node,
+      last: last,
       generatedHeader: () => _generatedEntryHeader(
         row.key.collectionKeyTitle ??
             childScope.summaryOf(row.key) ??
@@ -443,9 +504,9 @@ Widget _collectionSurface(
   PortablePresentationScope scope,
   skir.PresentationNode node,
   Widget child,
-) => DepthBox(
-  // One step away from what is around the list, so it always stands out.
-  depth: (DepthContainer.maybeOf(context)?.depth ?? 0) + 1,
+) => Block(
+  // The rows bring their own room.
+  room: EdgeInsets.zero,
   child: appearance == null
       ? child
       : _PresentationSurface(

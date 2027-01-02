@@ -324,7 +324,7 @@ class PointingPortal extends HookWidget {
             arrival: arrival,
             side: side,
             ink: ink,
-            child: card,
+            child: OutsidePlate(child: card),
           ),
         ),
       ),

@@ -230,10 +230,7 @@ internal fun displayElements(): List<PresentationElement> {
                     endIndent(6.0)
                 }
                 tabs {
-                    density(ControlDensity.COMPACT)
-                    spacing(Spacing(4.0))
-                    contentSpacing(Spacing(10.0))
-                    tab("first", literal("First"), icon = "book") { text(literal("Content")) }
+                    tab("first", literal("First"), icon = "book", visibleIf = literal(false)) { text(literal("Content")) }
                 }
                 status(
                     literal(true),

@@ -259,6 +259,12 @@ interface Layout :
         body: AxisLayout.() -> Unit,
     )
 
+    /** A column of what happens one after another, with a line from each child to the next. */
+    fun steps(
+        spacing: Spacing = Spacing.NONE,
+        body: AxisLayout.() -> Unit,
+    )
+
     fun wrap(
         spacing: Spacing = Spacing.NONE,
         runSpacing: Spacing = Spacing.NONE,

@@ -266,6 +266,7 @@ BoundPresentationHost _scalarHost({
     skir.PresentationElement.wrapChildren(
       skir.ChildrenElement.createColumn(
         layout: skir.AxisChildrenLayout(
+          joined: false,
           clipOverflow: false,
 
           spacing: 16,

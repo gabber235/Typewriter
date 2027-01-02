@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// is and where it lives, or how many resources of which kind are chosen.
 ///
 /// The name is changed right here, so the fields below leave it out. Whatever is
-/// wrong is counted, and pressing the count goes to the first of it.
+/// wrong is counted, and pressing the count goes through it one by one.
 class ResourceInspectionHeader extends ConsumerWidget {
   const ResourceInspectionHeader({
     required this.scope,
@@ -97,80 +97,83 @@ class _OneTitle extends HookConsumerWidget {
     final workspace = ref.watch(realmEditingProvider(scope));
     final owner = document.relations.parents[resource]?.singleOrNull;
     final around = owner == null ? null : document.appearanceOf(owner);
-    return InspectionTitle.custom(
-      picture: InspectionPicture(
-        icon: ResourceIcon(icon: appearance.icon),
-        color: appearance.accentColor,
-      ),
-      title: Row(
-        spacing: context.spacing.space1,
-        children: [
-          Expanded(
-            child: field == null || name == null
-                ? InspectionName(appearance.name)
-                : PortableLocationRevealScope(
-                    presentation: skir.PresentationRole.inspector,
-                    controller: ref.watch(realmLocationRevealProvider(scope)),
-                    child: PortableLocationTarget(
-                      location: named,
-                      child: NotificationListener<AwaitsFirstLetter>(
-                        onNotification: (field) {
-                          naming.value = field.waits ? resource : null;
-                          return true;
-                        },
-                        child: NameField(
-                          key: ValueKey(resource),
-                          name: name,
-                          mark: nameProblems.isEmpty
-                              ? null
-                              : nameProblems.areSevere
-                              ? context.colors.danger
-                              : context.colors.warning,
-                          onTyping: (typed) => naming.value =
-                              typed == null || typed.trim().isEmpty
-                              ? null
-                              : resource,
-                          onRenamed: (name) => workspace.edit(
-                            label: "Rename",
-                            apply: (edit) => edit.set(
-                              named!,
-                              skir.DataValue.wrapStringValue(name),
-                            ),
-                          ),
+    return InspectionTop(
+      accent: appearance.accentColor,
+      title: InspectionTitle.custom(
+        picture: InspectionPicture(
+          icon: ResourceIcon(icon: appearance.icon),
+          color: appearance.accentColor,
+        ),
+        end: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ProblemCount(
+              scope: scope,
+              resources: [resource],
+              unjudged: unjudged,
+            ),
+            const InspectorOperations.menu(),
+          ],
+        ),
+        title: field == null || name == null
+            ? InspectionName(appearance.name)
+            : PortableLocationRevealScope(
+                presentation: skir.PresentationRole.inspector,
+                controller: ref.watch(realmLocationRevealProvider(scope)),
+                child: PortableLocationTarget(
+                  location: named,
+                  child: NotificationListener<AwaitsFirstLetter>(
+                    onNotification: (field) {
+                      naming.value = field.waits ? resource : null;
+                      return true;
+                    },
+                    child: NameField(
+                      key: ValueKey(resource),
+                      name: name,
+                      mark: nameProblems.isEmpty
+                          ? null
+                          : nameProblems.areSevere
+                          ? context.colors.danger
+                          : context.colors.warning,
+                      onTyping: (typed) =>
+                          naming.value = typed == null || typed.trim().isEmpty
+                          ? null
+                          : resource,
+                      onRenamed: (name) => workspace.edit(
+                        label: "Rename",
+                        apply: (edit) => edit.set(
+                          named!,
+                          skir.DataValue.wrapStringValue(name),
                         ),
                       ),
                     ),
                   ),
-          ),
-          _ProblemCount(
-            scope: scope,
-            resources: [resource],
-            unjudged: unjudged,
-          ),
-          FindFieldButton(scope: scope, resource: resource, document: document),
-        ],
-      ),
-      below: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PortableDiagnosticMessages(diagnostics: nameProblems),
-          if (nameless case final text? when nameProblems.isEmpty)
-            Text(
-              text,
-              style: context.theme.textTheme.bodySmall?.copyWith(
-                color: Surface.secondaryForegroundOf(context),
+                ),
               ),
+        below: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PortableDiagnosticMessages(diagnostics: nameProblems),
+            if (nameless case final text? when nameProblems.isEmpty)
+              Text(
+                text,
+                style: context.theme.textTheme.bodySmall?.copyWith(
+                  color: Surface.secondaryForegroundOf(context),
+                ),
+              ),
+            _KindAndPlace(
+              kind: catalog.kindInWords(configuration),
+              place: around?.name,
+              onPlace: owner == null
+                  ? null
+                  : () => unawaited(
+                      ref
+                          .read(realmSurfaceNavigationProvider)
+                          .open(scope, owner),
+                    ),
             ),
-          _KindAndPlace(
-            kind: catalog.kindInWords(configuration),
-            place: around?.name,
-            onPlace: owner == null
-                ? null
-                : () => unawaited(
-                    ref.read(realmSurfaceNavigationProvider).open(scope, owner),
-                  ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -240,33 +243,29 @@ class _SeveralTitle extends StatelessWidget {
       for (final resource in resources) document.appearanceOf(resource)!,
     ];
     final same = looks.every((look) => look.icon == looks.first.icon);
-    return InspectionTitle.custom(
-      picture: InspectionPicture(
-        icon: same
-            ? ResourceIcon(icon: looks.first.icon)
-            : const Icon(Icons.layers_rounded),
-        color: looks.every((look) => look.accent == looks.first.accent)
-            ? looks.first.accentColor
-            : context.colors.contentSecondary,
-      ),
-      title: Row(
-        spacing: context.spacing.space1,
-        children: [
-          Expanded(child: InspectionName("${resources.length} selected")),
-          problems,
-        ],
-      ),
-      below: Text(
-        kinds.length == 1
-            ? kinds.keys.single
-            : [
-                for (final MapEntry(key: kind, value: count) in kinds.entries)
-                  "$count ${kind.toLowerCase()}",
-              ].spoken,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: context.theme.textTheme.bodySmall?.copyWith(
-          color: Surface.secondaryForegroundOf(context),
+    final accent = looks.every((look) => look.accent == looks.first.accent)
+        ? looks.first.accentColor
+        : context.colors.contentSecondary;
+    return InspectionTop(
+      accent: accent,
+      title: InspectionTitle.custom(
+        picture: InspectionPicture(
+          icon: same
+              ? ResourceIcon(icon: looks.first.icon)
+              : const Icon(Icons.layers_rounded),
+          color: accent,
+        ),
+        title: InspectionName("${resources.length} selected"),
+        end: problems,
+        below: Text(
+          kinds.length == 1
+              ? kinds.keys.single
+              : [
+                  for (final MapEntry(key: kind, value: count) in kinds.entries)
+                    "$count ${kind.toLowerCase()}",
+                ].spoken,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -275,7 +274,7 @@ class _SeveralTitle extends StatelessWidget {
 
 /// How much is wrong here, beside the name so that nothing below moves when a
 /// problem comes or goes. Without a problem it takes no room.
-class _ProblemCount extends ConsumerWidget {
+class _ProblemCount extends HookConsumerWidget {
   const _ProblemCount({
     required this.scope,
     required this.resources,
@@ -303,10 +302,15 @@ class _ProblemCount extends ConsumerWidget {
     final errors = wrong.any(
       (issue) => issue.diagnostic.severity == skir.DiagnosticSeverity.error,
     );
-    final first = wrong
-        .expand((issue) => issue.locations)
-        .where((at) => resources.contains(at.resource))
-        .firstOrNull;
+    final places = {
+      for (final issue in wrong)
+        ?issue.locations
+            .where((at) => resources.contains(at.resource))
+            .firstOrNull,
+    }.toList();
+    // The one a person went to last, so the next press goes on from there even
+    // when they solved it.
+    final went = useRef(-1);
     final said = wrong.length == 1 ? "1 problem" : "${wrong.length} problems";
     return ChangingSize(
       duration: const Duration(milliseconds: 200),
@@ -317,22 +321,22 @@ class _ProblemCount extends ConsumerWidget {
               label: said,
               child: Button(
                 label: "${wrong.length}",
-                tooltip: "$said. Go to the first one",
+                tooltip: places.length == 1
+                    ? "$said. Go to it"
+                    : "$said. Go to the next one",
                 size: ButtonSize.small,
-                icon: Icon(
-                  errors
-                      ? Icons.error_outline_rounded
-                      : Icons.warning_amber_rounded,
-                ),
-                color: errors ? context.colors.danger : context.colors.warning,
-                onPressed: first == null
+                icon: ProblemSign(severe: errors, size: 16),
+                onPressed: places.isEmpty
                     ? null
-                    : () => ref
-                          .read(realmLocationRevealProvider(scope))
-                          .request(
-                            first,
-                            presentation: skir.PresentationRole.inspector,
-                          ),
+                    : () {
+                        went.value = (went.value + 1) % places.length;
+                        ref
+                            .read(realmLocationRevealProvider(scope))
+                            .request(
+                              places[went.value],
+                              presentation: skir.PresentationRole.inspector,
+                            );
+                      },
               ),
             ),
     );

@@ -148,15 +148,8 @@ extension _PortableStructuredInputRendering
         ),
     ];
     final spacing = _collectionSpacing(context, control.appearance);
-    final below = [
-      if (selected != null)
-        if (aboutOf(selected) case final about?)
-          Text(
-            about,
-            style: context.theme.textTheme.bodySmall?.copyWith(
-              color: context.colors.contentSecondary,
-            ),
-          ),
+    final about = selected == null ? null : aboutOf(selected);
+    final fields = [
       ?arguments,
       if (nested != null)
         _configuredCollectionBody(
@@ -278,9 +271,22 @@ extension _PortableStructuredInputRendering
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final part in below)
+              if (about != null)
                 Padding(
                   padding: EdgeInsets.only(top: spacing),
+                  child: Text(
+                    about,
+                    style: context.theme.textTheme.bodySmall?.copyWith(
+                      color: Surface.secondaryForegroundOf(context),
+                    ),
+                  ),
+                ),
+              for (final part in fields)
+                Padding(
+                  // What is said about the kind belongs to the choice above it.
+                  padding: EdgeInsets.only(
+                    top: about == null ? spacing : context.spacing.space4,
+                  ),
                   child: part,
                 ),
             ],

@@ -152,38 +152,6 @@ final class AuthoredGraphLinking implements GraphLinking {
     if (ref.context.mounted) result.report(ref.context);
   }
 
-  /// What a person can create at the end of a line from [field], null when
-  /// nothing new can stand there.
-  CreationAim? _whatFollows(
-    LinkOutletField field, {
-    required void Function(AuthoringEdit edit, skir.ResourceId created) also,
-  }) {
-    final document = _editing.document;
-    final catalog = document.catalog;
-    final type = switch (field.target) {
-      skir.ResourceMatch_definitionWrapper(:final value) => value,
-      skir.ResourceMatch_typeWrapper(:final value) => value.definition,
-      _ => null,
-    };
-    if (type == null) return null;
-    final owner = document.resource(page.resource);
-    final member = owner == null
-        ? null
-        : catalog.owningFieldAt(owner.configuration, page.path)?.memberType;
-    final aim = CreationAim(
-      type: type,
-      owner: page,
-      fits: (choice) =>
-          (member == null ||
-              catalog
-                  .nominalDefinitions(choice.configuration)
-                  .contains(member)) &&
-          catalog.fits(choice.configuration, field.target) != ResourceFit.no,
-      also: also,
-    );
-    return aim.choices(catalog).isEmpty ? null : aim;
-  }
-
   @override
   Future<void> Function(
     BuildContext context,
@@ -207,8 +175,9 @@ final class AuthoredGraphLinking implements GraphLinking {
     final start = await _startOfLink(list);
     var starts = const <skir.TypeSelection, PreparedLinkItem>{};
     if (!context.mounted) return;
-    final aim = _whatFollows(
+    final aim = _editing.document.whatFollows(
       field,
+      owner: page,
       also: (edit, created) {
         edit.placeNear(created, at);
         if (before == null) {
@@ -240,5 +209,46 @@ final class AuthoredGraphLinking implements GraphLinking {
       if (!context.mounted) return;
     }
     await ref.askForResource(context: ref.context, aim: aim);
+  }
+}
+
+extension NextCreation on WidgetRef {
+  /// Creates what comes next through a new link of the collection at [list],
+  /// beside what holds that. Null for a collection that does not say what
+  /// follows.
+  Future<void> Function()? creationInto(
+    BuildContext context,
+    AuthoringScope scope,
+    RealmEditing editing,
+    skir.ValueLocation list,
+  ) {
+    final document = editing.document;
+    final source = list.resource;
+    final outlet = document
+        .linkOutletsOf(source)
+        .firstWhereOrNull((it) => it.collection && it.of(source) == list);
+    final owner = switch (document.relations.ownerOf(source)) {
+      final owner? => document.owningField(owner, source),
+      null => null,
+    };
+    if (outlet == null || owner == null) return null;
+    return () async {
+      final start = await editing.document.startOfLinkItem(
+        list,
+        read(authoredResourceCommandsProvider(scope)).prepareValue,
+      );
+      if (!context.mounted) return;
+      final aim = editing.document.whatFollows(
+        outlet,
+        owner: owner,
+        also: (edit, created) => edit
+          ..placeAfter(created, source)
+          ..linkDropped(list, [created], item: start),
+      );
+      if (aim == null) {
+        return Teller.of(context).problem("Nothing new can follow here");
+      }
+      await askForResource(context: context, aim: aim);
+    };
   }
 }

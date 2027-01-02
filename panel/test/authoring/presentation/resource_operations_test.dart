@@ -25,7 +25,7 @@ void main() {
     expect(entries, ["Open", "Duplicate", "Move to", "Delete"]);
   });
 
-  testWidgets("the inspector offers the operations declared as buttons", (
+  testWidgets("the inspector offers the operations declared for it", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -36,8 +36,7 @@ void main() {
 
     await panel.resources.row("First").select();
 
-    expect(panel.inspector.operations, ["Open", "Duplicate", "Delete"]);
-    expect(panel.inspector.isEnabled("Delete"), isTrue);
+    expect(await panel.inspector.openMenu(), ["Open", "Duplicate", "Delete"]);
   });
 
   final openings = <String, Future<void> Function(PanelDriver panel)>{

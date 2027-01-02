@@ -579,6 +579,7 @@ skir.PresentationNode _portableSelect(
   properties: skir.PresentationProperties.defaultInstance,
   element: skir.PresentationElement.createSelectInput(
     control: skir.BoundControl(
+      formulaChoice: null,
       binding: _portableReference(bindingId),
       label: _portableLiteral(label),
       description: null,

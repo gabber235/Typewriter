@@ -102,6 +102,7 @@ void main() {
         skir.PresentationElement.wrapChildren(
           skir.ChildrenElement.createRow(
             layout: skir.AxisChildrenLayout(
+              joined: false,
               clipOverflow: false,
 
               spacing: 12,
@@ -417,6 +418,7 @@ void main() {
 }
 
 final _stretch = skir.AxisChildrenLayout(
+  joined: false,
   clipOverflow: false,
   spacing: 0,
   mainAxisAlignment: skir.MainAxisAlignment.start,

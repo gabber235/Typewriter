@@ -119,6 +119,7 @@ extension PortableResourceHeading on skir.ExpressionNode {
                   ),
               ],
               layout: skir.AxisChildrenLayout(
+                joined: false,
                 clipOverflow: false,
 
                 spacing: 8,

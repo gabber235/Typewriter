@@ -168,6 +168,12 @@ abstract interface class PortableLinkHost {
     required PortableInvocationContext context,
   });
 
+  /// Creates something new and links it through a new item of [collection]. Null
+  /// where nothing new can be linked.
+  Future<void> Function()? creationInto(skir.ValueLocation collection);
+
+  /// Writes a link at [plan]. An item around it that is not there yet is added
+  /// first.
   Future<PortablePresentationWriteResult> connectLink({
     required PortableLinkPlan plan,
     required PortableLinkTargetChoice target,

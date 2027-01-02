@@ -17,7 +17,10 @@ class MenuSurface extends StatelessWidget {
   final OutlinedBorder? shape;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      OutsidePlate(child: Builder(builder: _surface));
+
+  Widget _surface(BuildContext context) {
     final colors = context.colors;
     final fill = color ?? colors.surfaceRaised;
     final shape =

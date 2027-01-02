@@ -281,6 +281,8 @@ class _PortableDiagnosticBoundary extends HookWidget {
   Widget build(BuildContext context) {
     final tree = useMemoized(PortableDiagnosticTree.new);
     useEffect(() => tree.dispose, [tree]);
+    final actions = useMemoized(_FieldActions.new);
+    useEffect(() => actions.dispose, [actions]);
     useListenable(operations);
     useListenable(tree);
     final presentation = tree.snapshot;
@@ -323,7 +325,7 @@ class _PortableDiagnosticBoundary extends HookWidget {
     return PortableDiagnosticScope(
       tree: tree,
       placement: placement,
-      child: child,
+      child: _FieldActionsScope(actions: actions, child: child),
     );
   }
 }

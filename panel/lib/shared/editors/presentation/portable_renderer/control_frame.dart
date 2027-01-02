@@ -7,6 +7,7 @@ Widget _controlFrame(
   bool renderPrefix = false,
   bool labelsInput = false,
   Widget? labelTrailing,
+  double Function(BuildContext context)? beside,
 }) {
   final association = childScope.associationFor(control);
   final resolvedLabel = association.label;
@@ -48,6 +49,7 @@ Widget _controlFrame(
             value: childScope.read(control.binding),
             label: label,
             labelTrailing: labelTrailing,
+            beside: beside,
             description: description,
             child: MouseRegion(
               onEnter: (_) => states.update(WidgetState.hovered, true),
@@ -117,8 +119,9 @@ Widget _controlAssociation(
 Widget _tellingAssociation(
   skir.BoundControl control,
   PortablePresentationScope scope,
-  Widget Function(List<PortablePresentationDiagnostic> findings) content,
-) {
+  Widget Function(List<PortablePresentationDiagnostic> findings) content, {
+  double Function(BuildContext context)? beside,
+}) {
   final association = scope.associationFor(control);
   final label = association.label;
   final description = association.description;
@@ -147,14 +150,12 @@ Widget _tellingAssociation(
           explicitChildNodes: true,
           label: semanticLabel,
           hint: description,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (effectiveLabel != null || description != null)
-                _LabelLine(
-                  label: effectiveLabel,
-                  title: ExcludeSemantics(
+          child: _LabeledField(
+            label: effectiveLabel,
+            target: scope.diagnosticTarget(control.binding),
+            title: effectiveLabel == null && description == null
+                ? null
+                : ExcludeSemantics(
                     child: LabeledMessage(
                       label: effectiveLabel,
                       message: description,
@@ -162,12 +163,11 @@ Widget _tellingAssociation(
                       messageStyle: style.descriptionStyle,
                     ),
                   ),
-                ),
-              _LabelEndsBelow(
-                label: effectiveLabel,
-                child: content(summary.direct),
-              ),
-            ],
+            beside: beside,
+            child: _LabelEndsBelow(
+              label: effectiveLabel,
+              child: content(summary.direct),
+            ),
           ),
         );
       },

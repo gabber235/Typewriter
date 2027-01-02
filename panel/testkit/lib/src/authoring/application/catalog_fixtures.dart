@@ -282,6 +282,7 @@ final class AuthoredDraft {
             spacing: 0,
             mainAxisAlignment: skir.MainAxisAlignment.start,
             crossAxisAlignment: skir.CrossAxisAlignment.start,
+            joined: false,
           ),
         ),
       ),
@@ -493,6 +494,7 @@ final class AuthoredDraft {
                         description: null,
                         prefix: null,
                         semanticLabel: null,
+                        formulaChoice: null,
                       ))
                     .toFrozen(),
               ),
@@ -624,6 +626,7 @@ final class AuthoredDraft {
                     spacing: 0,
                     mainAxisAlignment: skir.MainAxisAlignment.start,
                     crossAxisAlignment: skir.CrossAxisAlignment.start,
+                    joined: false,
                   ),
                 ),
               ),
@@ -943,6 +946,7 @@ skir.PresentationNode bookSectionsLayout({required bool showTitleEditor}) {
           spacing: 12,
           mainAxisAlignment: skir.MainAxisAlignment.start,
           crossAxisAlignment: skir.CrossAxisAlignment.stretch,
+          joined: false,
         ),
         children: [
           for (final (field, title) in [

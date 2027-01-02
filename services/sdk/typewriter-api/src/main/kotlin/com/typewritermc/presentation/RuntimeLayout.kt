@@ -63,6 +63,7 @@ internal class RuntimeLayout(
                                 mainAxisAlignment = MainAxisAlignment.START,
                                 crossAxisAlignment = CrossAxisAlignment.CENTER,
                                 clipOverflow = true,
+                                joined = false,
                             ),
                     ),
                 ),
@@ -82,6 +83,11 @@ internal class RuntimeLayout(
         cross: CrossAxisAlignment,
         body: AxisLayout.() -> Unit,
     ) = axisLayout(false, spacing, main, cross, body)
+
+    override fun steps(
+        spacing: Spacing,
+        body: AxisLayout.() -> Unit,
+    ) = axisLayout(false, spacing, MainAxisAlignment.START, CrossAxisAlignment.STRETCH, body, joined = true)
 
     override fun slot(id: String) {
         target += state.node(PresentationElement.createSlot(slotId = id))
@@ -245,12 +251,8 @@ internal class RuntimeLayout(
         body: TabsScope.() -> Unit,
     ) {
         val items = mutableListOf<skirout.editor.v1.presentation.TabItem>()
-        val visual =
-            skirout.editor.v1.presentation.InputAppearance
-                .partial()
-                .toMutable()
         val scope =
-            RuntimeTabsScope(RuntimeTextEntryAppearance(state, visual)) { id, label, icon, body ->
+            RuntimeTabsScope { id, label, icon, visibleIf, body ->
                 require(id.isNotBlank() && items.none { it.tabId == id }) { "Tab identifiers must be nonempty and unique." }
                 items +=
                     skirout.editor.v1.presentation.TabItem(
@@ -261,6 +263,7 @@ internal class RuntimeLayout(
                             icon?.let {
                                 state.iconNode(it, IconOptions())
                             },
+                        visibleIf = visibleIf?.let { state.lower(it, BOOLEAN_SLOT) },
                     )
             }
         scope.body()
@@ -269,9 +272,6 @@ internal class RuntimeLayout(
                 PresentationElement.createTabs(
                     tabs = items,
                     initiallySelectedTabId = initial,
-                    appearance = visual.toFrozen(),
-                    spacing = scope.spacing,
-                    contentSpacing = scope.contentSpacing,
                 ),
             )
     }
@@ -288,6 +288,7 @@ internal class RuntimeLayout(
         main: MainAxisAlignment,
         cross: CrossAxisAlignment,
         body: AxisLayout.() -> Unit,
+        joined: Boolean = false,
     ) {
         val children = PresentationAxisNodeList(horizontal = row)
         state.withTarget(children) { state.scope(children, children).body() }
@@ -298,6 +299,7 @@ internal class RuntimeLayout(
                 spacing,
                 main,
                 cross,
+                joined,
             )
     }
 

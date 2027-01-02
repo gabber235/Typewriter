@@ -1,7 +1,9 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MayBeMissing
 import com.typewritermc.expression.literal
 import skirout.editor.v1.presentation.ButtonVariant
 import skirout.editor.v1.presentation.PresentationElement
@@ -78,6 +80,25 @@ internal class RuntimePresentationInteractions(
                     consequence = state.consequence(action),
                 ),
             )
+    }
+
+    override fun actions(
+        place: Expr<out BoundPath<*>, MayBeMissing>,
+        body: ActionsScope.() -> Unit,
+    ) {
+        val items = mutableListOf<SecondaryAction>()
+        object : ActionsScope {
+            override fun action(
+                id: String,
+                icon: String,
+                label: Expr<String, Handled>,
+                action: PresentationAction,
+            ) {
+                items.add(state, id, literal(icon), label, action)
+            }
+        }.body()
+        require(items.isNotEmpty()) { "Actions need at least one action." }
+        target += state.node(PresentationElement.createActions(binding = place.field(), items = items))
     }
 
     override fun tooltip(
@@ -179,16 +200,26 @@ internal class RuntimeButtonScope(
         label: Expr<String, Handled>,
         action: PresentationAction,
     ) {
-        require(id.isNotBlank() && secondary.none { it.actionId == id }) { "Secondary action identifiers must be nonempty and unique." }
-        secondary +=
-            SecondaryAction(
-                actionId = id,
-                icon = state.lower(icon, TEXT_SLOT),
-                label = state.lower(label, TEXT_SLOT),
-                action = state.action(action),
-                consequence = state.consequence(action),
-            )
+        secondary.add(state, id, icon, label, action)
     }
+}
+
+private fun MutableList<SecondaryAction>.add(
+    state: PresentationBuildState,
+    id: String,
+    icon: Expr<String, Handled>,
+    label: Expr<String, Handled>,
+    action: PresentationAction,
+) {
+    require(id.isNotBlank() && none { it.actionId == id }) { "Action identifiers must be nonempty and unique." }
+    this +=
+        SecondaryAction(
+            actionId = id,
+            icon = state.lower(icon, TEXT_SLOT),
+            label = state.lower(label, TEXT_SLOT),
+            action = state.action(action),
+            consequence = state.consequence(action),
+        )
 }
 
 internal class RuntimeIconButtonScope(

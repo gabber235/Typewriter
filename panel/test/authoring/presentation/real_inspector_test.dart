@@ -10,8 +10,8 @@ void main() {
     await _inspect(tester, "Simple Message Action: keeper_thanks");
 
     for (final (said, written) in [
-      ("Refused", "refused"),
-      ("Triggers", "triggers"),
+      ("When it is refused", "refused"),
+      ("Then", "triggers"),
       ("Message", "message"),
     ]) {
       expect(find.text(said), findsWidgets);
@@ -19,14 +19,45 @@ void main() {
     }
   });
 
-  testWidgets("what makes an element what it is comes before where it sits", (
+  testWidgets("an element reads from what comes in to what goes out", (
     tester,
   ) async {
     await _inspect(tester, "Simple Message Action: keeper_thanks");
 
     double top(String label) => tester.getTopLeft(find.text(label).first).dy;
-    expect(top("Message"), lessThan(top("Triggers")));
-    expect(top("Triggers"), lessThan(top("Placement")));
+    final steps = [
+      for (final label in [
+        "Placement",
+        "Inputs",
+        "Runs",
+        "Message",
+        "Changes",
+        "Then",
+        "When it is refused",
+      ])
+        top(label),
+    ];
+    expect(steps, [...steps]..sort());
+  });
+
+  testWidgets("a condition that still has to be written says so once, and is "
+      "right as soon as it is", (tester) async {
+    final panel = await _inspect(
+      tester,
+      "Simple Message Action: keeper_thanks",
+      traits: [window(const Size(1400, 1800))],
+    );
+    const missing = "Fill this in before you publish.";
+
+    await panel.eventually(() => expect(find.text("Runs"), findsOneWidget));
+    await panel.tapOn(find.text("Always"));
+    await panel.tapOn(find.text("Only when").last);
+    await panel.eventually(() => expect(find.text(missing), findsOneWidget));
+
+    await panel.field("Runs formula").type("true");
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.settle();
+    expect(find.text(missing), findsNothing);
   });
 
   testWidgets("a value that holds one thing shows as that one thing", (
@@ -45,12 +76,8 @@ void main() {
     final panel = await _inspect(
       tester,
       "Simple Message Action: keeper_thanks",
-      traits: [window(const Size(1800, 900))],
     );
 
-    // The letters of a test are wide, and all of the buttons need their line.
-    panel.container.read(inspectorSizeProvider.notifier).size(520);
-    await panel.settle();
     expect(panel.field("Name").value, "keeper_thanks");
     expect(
       panel.inspector.texts.join("\n"),
@@ -59,15 +86,10 @@ void main() {
         "The keeper's request",
       ]),
     );
-    expect(panel.inspector.operations, [
-      "Open",
-      "Duplicate",
-      "Delete",
-      "More actions",
-    ]);
-    await panel.inspector.run("More actions");
-    expect(find.text("Move to"), findsOneWidget);
-    expect(find.text("Unlink"), findsOneWidget);
+    expect(
+      await panel.inspector.openMenu(),
+      containsAll(["Open", "Duplicate", "Delete", "Move to", "Unlink"]),
+    );
   });
 
   testWidgets("what a person reads stays in its place while the actions of "
@@ -79,7 +101,7 @@ void main() {
       traits: [latency(answer)],
     );
     await panel.eventually(
-      () => expect(panel.inspector.operations, contains("Duplicate")),
+      () => expect(panel.inspector.isEnabled("More actions"), isTrue),
     );
     final message = find.text("Message");
 
@@ -99,12 +121,13 @@ void main() {
     }
 
     expect(places, hasLength(1), reason: "the fields jumped");
-    expect(panel.inspector.operations, contains("Duplicate"));
+    expect(await panel.inspector.openMenu(), contains("Duplicate"));
   });
 
-  for (final width in [390.0, 1000.0, 1100.0, 1440.0]) {
-    testWidgets("in a window $width wide the actions stand on one line, and "
-        "none is lost", (tester) async {
+  for (final width in [390.0, 1440.0]) {
+    testWidgets("in a window $width wide the actions open beside the name", (
+      tester,
+    ) async {
       final panel = await _inspect(
         tester,
         "Simple Message Action: keeper_thanks",
@@ -115,22 +138,20 @@ void main() {
       );
       await panel.settle();
 
-      final shown = panel.inspector.operations;
-      expect({
-        for (final place in panel.inspector.operationPlaces) place.center.dy,
-      }, hasLength(1));
+      final more = panel.inspector.operationPlaces.single;
       final pane = panel.inspector.rect;
-      for (final place in panel.inspector.operationPlaces) {
-        expect(place.right, lessThanOrEqualTo(pane.right));
-      }
-      await panel.inspector.run("More actions");
-      for (final name in ["Open", "Duplicate", "Delete", "Move to"]) {
-        expect(
-          shown.contains(name) || find.text(name).evaluate().isNotEmpty,
-          isTrue,
-          reason: "$name is neither a button nor in the menu",
-        );
-      }
+      expect(
+        pane.contains(more.topLeft) && pane.contains(more.bottomRight),
+        isTrue,
+      );
+      expect(
+        more.top,
+        lessThan(tester.getRect(find.text("keeper_thanks").first).bottom),
+      );
+      expect(
+        await panel.inspector.openMenu(),
+        containsAll(["Open", "Duplicate", "Delete", "Move to"]),
+      );
     });
   }
 
@@ -238,32 +259,34 @@ void main() {
     expect(find.text("With a name, formulas can use it."), findsNothing);
   });
 
-  testWidgets("a field is found by its name, also inside a folded part", (
-    tester,
-  ) async {
-    final panel = await _inspect(tester, "Event: says_the_light_burns");
-    await tester.tap(find.bySemanticsLabel("Collapse").first);
-    await panel.settle();
+  testWidgets(
+    "a field is found by its name from anywhere on the page, also inside a folded part",
+    (tester) async {
+      final panel = await _inspect(tester, "Event: says_the_light_burns");
+      await tester.tap(find.bySemanticsLabel("Collapse").first);
+      await panel.settle();
 
-    await tester.tap(find.bySemanticsLabel("Find a field"));
-    await panel.eventually(
-      () => expect(find.text("Search a field or what is in it"), findsWidgets),
-    );
-    tester.testTextInput.enterText("triggers 1");
-    await panel.settle();
-    await panel.press(LogicalKeyboardKey.enter);
+      await panel.pressPrimary(LogicalKeyboardKey.keyF);
+      await panel.eventually(
+        () =>
+            expect(find.text("Search a field or what is in it"), findsWidgets),
+      );
+      tester.testTextInput.enterText("triggers 1");
+      await panel.settle();
+      await panel.press(LogicalKeyboardKey.enter);
 
-    await panel.eventually(
-      () => expect(
-        FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<PortableLocationTarget>()
-            ?.location
-            ?.path
-            .diagnosticLabel,
-        contains("triggers"),
-      ),
-    );
-  });
+      await panel.eventually(
+        () => expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<PortableLocationTarget>()
+              ?.location
+              ?.path
+              .diagnosticLabel,
+          contains("triggers"),
+        ),
+      );
+    },
+  );
 
   testWidgets(
     "a folded link says where it leads and what makes it special, not "
@@ -271,7 +294,8 @@ void main() {
     (tester) async {
       await _inspect(tester, "Random Gate: weather");
 
-      expect(find.text("Calm sea, weight 3"), findsOneWidget);
+      expect(find.text("Calm sea"), findsWidgets);
+      expect(find.text("weight 3"), findsOneWidget);
       expect(find.textContaining("Input value"), findsNothing);
     },
   );
@@ -369,6 +393,7 @@ void main() {
       name,
       traits: [window(const Size(1400, 1800))],
     );
+    await panel.tapOn(find.text("Reuse"));
     skir.DataValue reuse() => panel.container
         .read(realmEditingProvider(_scope))
         .document
@@ -416,11 +441,9 @@ void main() {
       await panel.eventually(() => expect(find.text(shows), findsOneWidget));
     }
 
-    final condition = find.descendant(
-      of: find.byType(InspectorScaffold),
-      matching: find.byType(Switch),
-    );
-    await panel.tapOn(condition.first);
+    await panel.tapOn(find.text("Always"));
+    await panel.tapOn(find.text("Never").last);
+    await panel.tapOn(find.text("Reuse"));
     final before = now();
     expect(find.text("Discard"), findsOneWidget);
     expect(
@@ -482,6 +505,8 @@ void main() {
       traits: [window(const Size(960, 1100))],
     );
 
+    await tester.ensureVisible(find.text("On top of its type"));
+    await tester.pump();
     final label = tester.renderObject<RenderParagraph>(
       find
           .descendant(
@@ -503,9 +528,10 @@ void main() {
     final panel = await _inspect(
       tester,
       "Book: Toll gate",
-      traits: [window(const Size(1400, 700))],
+      traits: [window(const Size(1400, 420))],
       motion: true,
     );
+    await panel.tapOn(find.text("Reuse"));
     final once = find.text("Runs once");
     final scroll = find
         .ancestor(of: once, matching: find.byType(Scrollable))
@@ -518,7 +544,7 @@ void main() {
       ),
     );
     await panel.settle();
-    expect(position.pixels, greaterThan(100));
+    expect(position.pixels, greaterThan(40));
     final at = tester.getCenter(once);
     expect(tester.getRect(scroll).contains(at), isTrue);
 
@@ -562,10 +588,13 @@ void main() {
     );
     final chosen = find.widgetWithText(Button, "Repair cost");
     if (chosen.evaluate().isEmpty) {
-      await panel.tapOn(find.textContaining("Repair cost").first);
+      final row = find.textContaining("Repair cost").first;
+      await tester.ensureVisible(row);
+      await panel.tapOn(row);
       await panel.eventually(() => expect(chosen, findsOneWidget));
     }
 
+    await tester.ensureVisible(chosen);
     await panel.tapOn(chosen);
     await panel.eventually(
       () => expect(find.text("Search value types"), findsWidgets),
@@ -616,8 +645,15 @@ void main() {
       ],
     );
 
-    expect(find.text("Custom name: Lantern oil"), findsOneWidget);
-    expect(find.text("Dyed color: #D9822B"), findsOneWidget);
+    for (final (kind, inside) in [
+      ("Custom name", "Lantern oil"),
+      ("Dyed color", "#D9822B"),
+    ]) {
+      expect(
+        tester.getCenter(find.text(kind)).dx,
+        lessThan(tester.getCenter(find.text(inside)).dx),
+      );
+    }
     expect(find.text("Unbreakable"), findsOneWidget);
     expect(find.text("On top of its type"), findsOneWidget);
   });
@@ -822,22 +858,17 @@ void main() {
     expect(faults, isEmpty);
   });
 
-  testWidgets("the header counts the problems and goes to the first", (
-    tester,
-  ) async {
+  testWidgets("the header counts the problems and goes to one", (tester) async {
     final panel = await _inspect(
       tester,
       "Drop Item Action: wreckage",
       adding: const [ExampleResource("Drop Item Action", "wreckage")],
     );
     await panel.eventually(
-      () => expect(
-        find.byTooltip("1 problem. Go to the first one"),
-        findsOneWidget,
-      ),
+      () => expect(find.byTooltip("1 problem. Go to it"), findsOneWidget),
     );
 
-    await panel.tapOn(find.byTooltip("1 problem. Go to the first one"));
+    await panel.tapOn(find.byTooltip("1 problem. Go to it"));
     await panel.eventually(
       () => expect(
         FocusManager.instance.primaryFocus?.context
@@ -873,6 +904,7 @@ void main() {
     expect(panel.field("Message").value, "Mine");
     expect(find.text("Apply"), findsNothing);
 
+    await tester.ensureVisible(find.text("Discard"));
     await panel.tapOn(find.text("Discard"));
     await panel.eventually(
       () => expect(panel.field("Message").value, "Theirs"),

@@ -63,10 +63,15 @@ final class ButtonPalette {
         : neutral
         ? tint(dark ? 0.42 : 0.34)
         : Color.lerp(base, Colors.black, dark ? 0.25 : 0.1)!;
-    // Ink of the button's own hue instead of plain black or white.
+    // Ink of the button's own hue instead of plain black or white. Without a
+    // hue it is the ink of the text around it, as long as that can be read.
     final content = base.readableOn(
       solid ? base : raised,
-      contrast: solid ? 4.8 : 6,
+      contrast: solid
+          ? 4.8
+          : neutral
+          ? 3
+          : 6,
     );
     final belowDanger = Color.lerp(colors.danger, Colors.black, 0.45)!;
     if (!available) {

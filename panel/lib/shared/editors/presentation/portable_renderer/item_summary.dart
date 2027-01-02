@@ -3,12 +3,46 @@ part of "../portable_presentation_renderer.dart";
 /// What a folded item says about itself, so a person finds the right one
 /// without opening them all.
 extension PortableItemSummary on PortablePresentationScope {
+  /// What [value] is and what is in it, apart when both are known, so a line can
+  /// show one at its start and the other at its end.
+  ({String? kind, String? inside}) toldOf(skir.DataValue value) {
+    final whole = summaryOf(value);
+    if (value case skir.DataValue_namedWrapper(value: final named)
+        when whole != null && named.payload is skir.DataValue_recordWrapper) {
+      final kind = kindNameOf(named.actualType.definition)?.sentenceCase();
+      if (kind != null && whole.startsWith("$kind: ")) {
+        return (kind: kind, inside: whole.substring(kind.length + 2));
+      }
+    }
+    // What comes first tells it apart, and the rest is about that.
+    final parts = _partsOf(value).take(_told).toList();
+    return parts.length < 2
+        ? (kind: whole, inside: null)
+        : (kind: parts.first._open, inside: _joined(parts.skip(1)));
+  }
+
   /// The first words that tell [value] apart: its name when it has one, else
   /// its first few values. Null when nothing is filled in yet.
   String? summaryOf(skir.DataValue value) {
     final words = _wordsOf(value, inside: false);
     return words == null || words.isEmpty ? null : words;
   }
+
+  /// How many values one line tells at most.
+  static const _told = 3;
+
+  /// What one line tells of a record, each value apart.
+  List<String> _partsOf(skir.DataValue value) => switch (value) {
+    skir.DataValue_namedWrapper(value: final named) =>
+      _leadsOf(value) ??
+          (named.payload == skir.DataValue.unit || value.colorOf(null) != null
+              ? const []
+              : _partsOf(named.payload)),
+    skir.DataValue_recordWrapper(:final value) => _wordsOfRecord(
+      value.fields.toList(),
+    ),
+    _ => const [],
+  };
 
   String? _wordsOf(skir.DataValue value, {required bool inside}) {
     if (value == skir.DataValue.unfilled || value == skir.DataValue.null_) {
@@ -20,7 +54,7 @@ extension PortableItemSummary on PortablePresentationScope {
             kindNameOf(named.actualType.definition) ?? value.enumCaseName;
         return name?.sentenceCase();
       }
-      if (_leadsOf(value) case final leads?) return leads;
+      if (_leadsOf(value) case final leads?) return _joined(leads);
       final words = _wordsOf(named.payload, inside: inside);
       final definition = named.actualType.definition;
       if (value.colorOf(null) case final color?) {
@@ -40,8 +74,8 @@ extension PortableItemSummary on PortablePresentationScope {
         inside ? null : (value ? "Yes" : "No"),
       skir.DataValue_linkWrapper(:final value) =>
         _appearanceOf(value.target.resource)?.name ?? "Removed",
-      skir.DataValue_recordWrapper(:final value) => _wordsOfRecord(
-        value.fields.toList(),
+      skir.DataValue_recordWrapper(:final value) => _joined(
+        _wordsOfRecord(value.fields.toList()),
       ),
       skir.DataValue_listValueWrapper(:final value) => _wordsOfAll(
         value.items.map((item) => item.value),
@@ -63,7 +97,7 @@ extension PortableItemSummary on PortablePresentationScope {
 
   /// Where [link] leads when it is one of a chain. What it fills in there is a
   /// detail, which would only hide the target.
-  String? _leadsOf(skir.DataValue link) {
+  List<String>? _leadsOf(skir.DataValue link) {
     final type = link.authoredActualType?.definition;
     final links = catalog?.snapshot.chainInputs.links ?? const [];
     if (!links.any((known) => known.definition == type)) return null;
@@ -71,17 +105,17 @@ extension PortableItemSummary on PortablePresentationScope {
       final target? => _wordsOf(target, inside: true),
       null => null,
     };
-    return _joined([?target, if (link.hasCondition) "with a condition"]);
+    return [?target, if (link.hasCondition) "with a condition"];
   }
 
-  String? _wordsOfRecord(List<skir.FieldValue> fields) {
+  List<String> _wordsOfRecord(List<skir.FieldValue> fields) {
     final names = fields.where(
       (field) => const {"name", "title", "label"}.contains(field.name),
     );
     for (final field in names) {
-      if (_wordsOf(field.value, inside: true) case final name?) return name;
+      if (_wordsOf(field.value, inside: true) case final name?) return [name];
     }
-    return _joined([
+    return [
       for (final field in fields)
         if (_wordsOf(field.value, inside: true) case final words?)
           // A number among other values says nothing without its name, except
@@ -92,7 +126,7 @@ extension PortableItemSummary on PortablePresentationScope {
             "${field.name.sentenceCase().toLowerCase()} $words"
           else
             words,
-    ]);
+    ];
   }
 
   String? _wordsOfAll(Iterable<skir.DataValue> values) =>
@@ -101,11 +135,9 @@ extension PortableItemSummary on PortablePresentationScope {
   /// The first few [words] as one line, in which only the end closes a
   /// sentence.
   String? _joined(Iterable<String> words) {
-    final told = words.where((words) => words.isNotEmpty).take(3).toList();
+    final told = words.where((words) => words.isNotEmpty).take(_told).toList();
     if (told.length < 2) return told.firstOrNull;
-    return told
-        .map((words) => words.replaceFirst(RegExp(r"[.,;:]+$"), ""))
-        .join(", ");
+    return told.map((words) => words._open).join(", ");
   }
 }
 
@@ -116,4 +148,9 @@ extension on skir.DataValue {
     skir.DataValue_decimalWrapper() => colorOf(null) == null,
     _ => false,
   };
+}
+
+extension on String {
+  /// Without the sign that closes it, for when more follows.
+  String get _open => replaceFirst(RegExp(r"[.,;:]+$"), "");
 }

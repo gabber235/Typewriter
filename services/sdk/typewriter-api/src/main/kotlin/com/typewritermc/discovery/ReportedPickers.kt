@@ -125,6 +125,7 @@ private fun column(vararg nodes: PresentationNode): PresentationElement =
                         mainAxisAlignment = MainAxisAlignment.START,
                         crossAxisAlignment = CrossAxisAlignment.STRETCH,
                         clipOverflow = false,
+                        joined = false,
                     ),
             ),
         ),

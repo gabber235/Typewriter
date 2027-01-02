@@ -18,6 +18,27 @@ extension PresentationNodeStructure on skir.PresentationNode {
     includeControlPrefix: includeControlPrefix,
   );
 
+  /// Every slot in this tree, for content that the layout does not know.
+  Iterable<String> get placedSlots sync* {
+    if (element case skir.PresentationElement_slotWrapper(:final value)) {
+      yield value.slotId;
+    }
+    for (final node in nestedPresentationNodes) {
+      yield* node.placedSlots;
+    }
+  }
+
+  /// Whether it has a place for something it does not know itself, such as the
+  /// part of a type below it or the fields that are left.
+  bool get isOpen =>
+      switch (element) {
+        skir.PresentationElement_partWrapper() ||
+        skir.PresentationElement_slotWrapper() ||
+        skir.PresentationElement_remainingFieldsWrapper() => true,
+        _ => false,
+      } ||
+      nestedPresentationNodes.any((node) => node.isOpen);
+
   /// Whether it only says where others stand, so there is nothing about it that
   /// a person could hear.
   bool get onlyArranges =>

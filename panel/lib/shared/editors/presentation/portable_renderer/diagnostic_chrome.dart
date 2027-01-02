@@ -16,6 +16,7 @@ class PortableDiagnosticFrame extends HookWidget {
     required this.child,
     this.label,
     this.labelTrailing,
+    this.beside,
     this.description,
     this.scope,
     super.key,
@@ -25,6 +26,9 @@ class PortableDiagnosticFrame extends HookWidget {
 
   /// What stands at the end of the line of [label], if there is a label.
   final Widget? labelTrailing;
+
+  /// How wide [child] is beside [label], for one that is short enough.
+  final double Function(BuildContext context)? beside;
   final String? description;
   final PortableDiagnosticTarget target;
   final skir.DataValue? value;
@@ -124,26 +128,25 @@ class PortableDiagnosticFrame extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (hasLabel)
-              _LabelLine(
-                label: label,
-                title: title,
-                trailing: label == null || label!.isEmpty
-                    ? null
-                    : labelTrailing,
-              ),
-            _LabelEndsBelow(
+            _LabeledField(
               label: label,
-              child: PortableControlDiagnostics(
-                identity: identity,
-                invalid: severity == skir.DiagnosticSeverity.error,
-                onValidationChanged: reportParseMessage,
-                child: NotificationListener<AwaitsFirstLetter>(
-                  onNotification: (field) {
-                    quiet.value = field.waits;
-                    return true;
-                  },
-                  child: child,
+              target: target,
+              title: hasLabel ? title : null,
+              trailing: label == null || label!.isEmpty ? null : labelTrailing,
+              beside: beside,
+              child: _LabelEndsBelow(
+                label: label,
+                child: PortableControlDiagnostics(
+                  identity: identity,
+                  invalid: severity == skir.DiagnosticSeverity.error,
+                  onValidationChanged: reportParseMessage,
+                  child: NotificationListener<AwaitsFirstLetter>(
+                    onNotification: (field) {
+                      quiet.value = field.waits;
+                      return true;
+                    },
+                    child: child,
+                  ),
                 ),
               ),
             ),

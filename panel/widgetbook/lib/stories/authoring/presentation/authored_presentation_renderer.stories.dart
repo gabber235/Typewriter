@@ -211,9 +211,6 @@ final _interactionGallery = skir.PresentationNode(
                 _tab("preview", "Preview", "Preview content"),
               ],
               initiallySelectedTabId: "general",
-              appearance: null,
-              spacing: null,
-              contentSpacing: null,
             ),
           ),
         ),
@@ -305,6 +302,7 @@ final _interactionGallery = skir.PresentationNode(
         skir.AxisChild.wrapFixed(_questRoute()),
       ],
       layout: skir.AxisChildrenLayout(
+        joined: false,
         clipOverflow: false,
 
         spacing: 16,
@@ -433,6 +431,7 @@ skir.PresentationNode _rewardFields() => presentationNode(
               ),
           ],
           layout: skir.AxisChildrenLayout(
+            joined: false,
             clipOverflow: false,
             spacing: 12,
             mainAxisAlignment: skir.MainAxisAlignment.start,
@@ -722,6 +721,7 @@ final _reorderableListItem = skir.PresentationNode(
 );
 
 skir.TabItem _tab(String id, String label, String content) => skir.TabItem(
+  visibleIf: null,
   tabId: id,
   label: textLiteral(label),
   child: presentationText("tab.$id", textLiteral(content)),
@@ -862,6 +862,7 @@ skir.BindingRef _fieldReference(String name) =>
 
 skir.BoundControl _controlRef(skir.BindingRef reference, String label) =>
     skir.BoundControl(
+      formulaChoice: null,
       binding: reference,
       label: textLiteral(label),
       description: null,

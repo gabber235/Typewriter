@@ -137,6 +137,7 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
             ),
       ),
       labelsInput: true,
+      beside: _wide(input.includeAlpha ? 216 : 196),
     );
   }
 }

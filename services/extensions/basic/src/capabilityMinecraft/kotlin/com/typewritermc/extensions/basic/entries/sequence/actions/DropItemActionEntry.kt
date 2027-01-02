@@ -2,6 +2,8 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.minecraft.item.Item
@@ -17,6 +19,7 @@ import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
@@ -51,13 +54,14 @@ suspend fun Triggered<DropItemActionEntry>.drop(player: HasInventory) = conclude
 object DropItemActionEntryAuthoring : Authoring {
     val about = DropItemActionEntryDefinition.about { summary(item.input.formulaSource()) }
 
-    val dropItemActionEntryView =
-        DropItemActionEntryDefinition.presentation {
-            item { label("Item") }
-            at {
-                label("At")
-                description(literal("Without a place, it drops where the player stands."))
+    val steps =
+        DropItemActionEntryDefinition.entryInspector {
+            EntrySteps.own {
+                item { label("Item") }
+                at {
+                    label("At")
+                    description(literal("Without a place, it drops where the player stands."))
+                }
             }
-            remainingFields()
         }
 }

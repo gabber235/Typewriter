@@ -7,6 +7,7 @@ import com.typewritermc.discovery.checkedGeneratedScope
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.literal
+import com.typewritermc.formula.VarDefinition
 import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.unknownVariant
@@ -14,6 +15,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.BoundControl
+import skirout.editor.v1.presentation.FormulaChoice
 import skirout.editor.v1.presentation.GraphDirection
 import skirout.editor.v1.presentation.LinkRejectionDisplay
 import skirout.editor.v1.presentation.PresentationElement
@@ -22,6 +24,7 @@ import skirout.editor.v1.presentation.ResourcesLayout
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.presentation.PlainChoice as WirePlainChoice
 import skirout.editor.v1.presentation.PresentationProperties as WirePresentationProperties
 import skirout.editor.v1.type_catalog.ValuePath as WireValuePath
 
@@ -49,6 +52,7 @@ internal class RuntimeControlBinding(
     private var label: skirout.editor.v1.expression.ExpressionNode? = null
     private var description: skirout.editor.v1.expression.ExpressionNode? = null
     private var semanticLabel: skirout.editor.v1.expression.ExpressionNode? = null
+    private var formulaChoice: FormulaChoice? = null
     private var enabledIf: skirout.editor.v1.expression.ExpressionNode? = null
     private var prefix: PresentationNode? = null
     private var readOnly = false
@@ -68,6 +72,31 @@ internal class RuntimeControlBinding(
 
     override fun semanticLabel(text: Expr<String, Handled>) {
         semanticLabel = state.lower(text, TEXT_SLOT)
+    }
+
+    override fun choicesOrFormula(
+        formula: String,
+        vararg values: PlainChoice,
+    ) {
+        val wanted =
+            requireNotNull((checked.type as? TypeTemplate.NamedWrapper)?.value?.takeIf { it.definition == VarDefinition.id }) {
+                "Only a variable can be a formula."
+            }
+        require(values.isNotEmpty() && values.distinctBy(PlainChoice::id).size == values.size) {
+            "Give at least one plain choice, each with an id of its own."
+        }
+        formulaChoice =
+            FormulaChoice(
+                formulaLabel = state.lower(literal(formula), TEXT_SLOT),
+                values =
+                    values.map { choice ->
+                        WirePlainChoice(
+                            choiceId = choice.id,
+                            label = state.lower(literal(choice.label), TEXT_SLOT),
+                            value = choice.value?.let { state.lower(it, wanted.arguments.first()) },
+                        )
+                    },
+            )
     }
 
     override fun enabledIf(condition: Expr<Boolean, Handled>) {
@@ -529,7 +558,14 @@ internal class RuntimeControlBinding(
     fun finishInto(destination: MutableList<PresentationNode>) {
         check(!finished) { "A field presentation is already complete." }
         val control =
-            BoundControl(binding = fieldBinding, label = label, description = description, prefix = prefix, semanticLabel = semanticLabel)
+            BoundControl(
+                binding = fieldBinding,
+                label = label,
+                description = description,
+                prefix = prefix,
+                semanticLabel = semanticLabel,
+                formulaChoice = formulaChoice,
+            )
         val element =
             selected?.invoke(control)
                 ?: PresentationElement.createDefaultPresentation(control = control, presentationId = selectedPresentation)

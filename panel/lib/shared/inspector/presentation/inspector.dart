@@ -253,38 +253,43 @@ class _InspectorSheet extends HookConsumerWidget {
                       ),
                       child: Section(
                         margin: MobileInspector._marginOf(context),
-                        child: CustomScrollView(
-                          controller: scrollController,
-                          slivers: [
-                            const SliverPersistentHeader(
-                              pinned: true,
-                              delegate: DraggableSheetHandleDelegate(
-                                extent: MobileInspector._handle,
-                              ),
-                            ),
-                            PinnedHeaderSliver(
-                              child: Builder(
-                                builder: (context) => ColoredBox(
-                                  color: Surface.colorOf(context),
-                                  child: _HeightTold(
-                                    onHeight: onHeaderHeight,
-                                    child: const _InspectorHeader(topRoom: 0),
+                        backgroundColor: context.colors.panel,
+                        child: TabsPlace(
+                          child: CustomScrollView(
+                            controller: scrollController,
+                            slivers: [
+                              PinnedHeaderSliver(
+                                child: Builder(
+                                  builder: (context) => ColoredBox(
+                                    color: Surface.colorOf(context),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const SizedBox(
+                                          height: MobileInspector._handle,
+                                          child: DraggableSheetHandle(),
+                                        ),
+                                        _HeightTold(
+                                          onHeight: onHeaderHeight,
+                                          child: const _InspectorHeader(),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  context.spacing.space4,
-                                  context.spacing.space2,
-                                  context.spacing.space4,
-                                  context.spacing.space4,
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.all(
+                                    context.spacing.space3,
+                                  ),
+                                  child: const _InspectorContent(),
                                 ),
-                                child: const _InspectorContent(),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -452,6 +457,7 @@ class DesktopInspector extends HookConsumerWidget {
                       margin: null,
                       child: Section(
                         margin: EdgeInsets.zero,
+                        backgroundColor: context.colors.panel,
                         child: AnimatedContainer(
                           duration: isDragging.value
                               ? Duration.zero
@@ -464,24 +470,22 @@ class DesktopInspector extends HookConsumerWidget {
                               alignment: Alignment.centerLeft,
                               minWidth: effectiveSize,
                               maxWidth: effectiveSize,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const _InspectorHeader(),
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      child: Padding(
-                                        padding: EdgeInsets.fromLTRB(
-                                          context.spacing.space4,
-                                          context.spacing.space2,
-                                          context.spacing.space4,
-                                          context.spacing.space4,
+                              child: TabsPlace(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const _InspectorHeader(),
+                                    Expanded(
+                                      child: SingleChildScrollView(
+                                        padding: EdgeInsets.all(
+                                          context.spacing.space3,
                                         ),
                                         child: const _InspectorContent(),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -499,43 +503,20 @@ class DesktopInspector extends HookConsumerWidget {
   }
 }
 
-/// What the inspection is about and what can be done with it. It stays in
-/// place while the rest scrolls below it.
+/// What the inspection is about, which stays in place while the rest scrolls
+/// below it.
 class _InspectorHeader extends ConsumerWidget {
-  const _InspectorHeader({this.topRoom});
-
-  final double? topRoom;
+  const _InspectorHeader();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(inspectionSessionProvider);
     return ListenableBuilder(
       listenable: session,
-      builder: (context, _) {
-        final header = session.header;
-        if (header == null) return const SizedBox.shrink();
-        final room = context.spacing.space4;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            room,
-            topRoom ?? room,
-            room,
-            context.spacing.space2,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: context.spacing.space2,
-            children: [
-              ChosenArrival(
-                chosen: ref.watch(selectionProvider),
-                child: header,
-              ),
-              const InspectorOperations(),
-            ],
-          ),
-        );
-      },
+      builder: (context, _) => ChosenArrival(
+        chosen: ref.watch(selectionProvider),
+        child: session.header ?? const SizedBox.shrink(),
+      ),
     );
   }
 }
@@ -617,8 +598,7 @@ class _InspectorContent extends HookConsumerWidget {
                     key: ValueKey((selection, index)),
                     host: hosts[index],
                   ),
-                if (session.header == null)
-                  const InspectorOperations.atTheEnd(),
+                if (session.header == null) const InspectorOperations(),
                 SizedBox(height: context.spacing.space6),
               ],
             );
@@ -640,28 +620,22 @@ class _InspectorContent extends HookConsumerWidget {
 /// What can be done with everything that is selected.
 ///
 /// It goes by the selection, not by what has the focus, and leaves out what
-/// does not work for all of it. The first few stand as buttons, and the rest is
-/// one press further, so that what is edited starts high.
-///
-/// Above what is edited it takes one line at every width, and has it before it is
-/// known what can be done, so nothing below ever moves.
+/// does not work for all of it.
 class InspectorOperations extends HookConsumerWidget {
-  const InspectorOperations({super.key}) : _staysOneLine = true;
+  /// Every operation as a button, for where acting is what a person came for.
+  const InspectorOperations({super.key}) : _asMenu = false;
 
-  /// For below all that is read, where more lines push nothing away, so they
-  /// can all stand there.
-  const InspectorOperations.atTheEnd({super.key}) : _staysOneLine = false;
+  /// Only the button that opens them, for beside a title. What is edited then
+  /// starts high.
+  const InspectorOperations.menu({super.key}) : _asMenu = true;
 
-  final bool _staysOneLine;
+  final bool _asMenu;
 
   /// What assistive technology calls the buttons together.
   static const semanticsLabel = "Actions";
 
-  /// What opens the menu with the rest.
+  /// What opens the menu.
   static const moreLabel = "More actions";
-
-  /// How many stand as buttons at most.
-  static const _shown = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -700,60 +674,47 @@ class InspectorOperations extends HookConsumerWidget {
             : const SizedBox.shrink(),
       );
     }
-    // What has a key of its own is what people do all day.
-    final byUse = [
-      ...operations.whereType<ShortcutableOperation>(),
-      ...operations.whereNot((it) => it is ShortcutableOperation),
-    ];
-    final first = byUse.take(_shown);
-    final buttons = [
-      ...first.whereNot((operation) => operation.destroys),
-      ...first.where((operation) => operation.destroys),
-    ];
     bool waits(SelectionOperation operation) =>
         pending && !ready.contains(operation);
-    Widget control(SelectionOperation operation) => _Waits(
-      waits: waits(operation),
-      child: operation.inspectorButton(selected),
-    );
-
-    Widget more(int count) {
-      final stands = buttons.take(buttons.length - count);
-      final folded = operations.whereNot(stands.contains);
-      return _Waits(
-        waits: folded.any(waits),
-        child: ContextMenuRegion(
-          enableGestures: false,
-          items: selectionOperationMenuItems(folded, ref),
-          builder: (context, controller, _) => Button.icon(
-            label: moreLabel,
-            icon: const Icon(Icons.more_horiz_rounded),
-            size: ButtonSize.small,
-            onPressed: () =>
-                controller.isOpen ? controller.close() : controller.open(),
+    if (_asMenu) {
+      return Semantics(
+        label: semanticsLabel,
+        container: true,
+        explicitChildNodes: true,
+        child: _Waits(
+          waits: operations.any(waits),
+          child: ContextMenuRegion(
+            enableGestures: false,
+            items: selectionOperationMenuItems(operations, ref),
+            builder: (context, controller, _) => Button.icon(
+              label: moreLabel,
+              icon: const Icon(Icons.more_horiz_rounded),
+              size: ButtonSize.small,
+              onPressed: ContextMenuRegion.onPress(controller),
+            ),
           ),
         ),
       );
     }
-
-    final hasMore = operations.length > buttons.length;
-    final space = context.spacing.space1;
+    // What has a key of its own is what people do all day, and what destroys
+    // stands last.
+    int rank(SelectionOperation it) =>
+        it.destroys ? 2 : (it is ShortcutableOperation ? 0 : 1);
     return Semantics(
       label: semanticsLabel,
       container: true,
       explicitChildNodes: true,
-      child: _staysOneLine
-          ? FoldActions(
-              spacing: space,
-              alwaysMore: hasMore,
-              more: more,
-              children: buttons.map(control).toList(),
-            )
-          : Wrap(
-              spacing: space,
-              runSpacing: space,
-              children: [...buttons.map(control), if (hasMore) more(0)],
+      child: Wrap(
+        spacing: context.spacing.space2,
+        runSpacing: context.spacing.space2,
+        children: [
+          for (final operation in operations.sortedBy<num>(rank))
+            _Waits(
+              waits: waits(operation),
+              child: operation.inspectorButton(selected),
             ),
+        ],
+      ),
     );
   }
 }

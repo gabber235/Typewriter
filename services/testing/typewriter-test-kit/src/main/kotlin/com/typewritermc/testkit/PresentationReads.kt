@@ -52,13 +52,14 @@ fun PresentationNode.resourcesElement(): ResourcesElement =
         (it.element as? PresentationElement.ResourcesWrapper)?.value
     }
 
-/** The action of every button in this layout, in tree order, each followed by its secondary actions. */
+/** What a creator can do in this layout, in tree order: the action of every button, each followed by its secondary ones, and those of fields. */
 fun PresentationNode.actions(): List<EditorAction> =
     allNodes().flatMap { node ->
-        (node.element as? PresentationElement.ButtonWrapper)
-            ?.value
-            ?.let { button -> listOf(button.action) + button.secondary.map { it.action } }
-            .orEmpty()
+        when (val element = node.element) {
+            is PresentationElement.ButtonWrapper -> listOf(element.value.action) + element.value.secondary.map { it.action }
+            is PresentationElement.ActionsWrapper -> element.value.items.map { it.action }
+            else -> emptyList()
+        }
     }
 
 /** The fields of the presented resource's appearance that this node's text, icon and background color read. */

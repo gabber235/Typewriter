@@ -6,6 +6,8 @@ import com.typewritermc.expression.inputExpression
 import com.typewritermc.expression.literal
 import com.typewritermc.types.requireValid
 import skirout.editor.v1.expression.ExpressionNode
+import skirout.editor.v1.presentation.AdditionWay
+import skirout.editor.v1.presentation.CollectionAddition
 import skirout.editor.v1.presentation.ControlDensity
 import skirout.editor.v1.presentation.PresentationNode
 import skirout.editor.v1.type_catalog.PathSegment
@@ -402,6 +404,41 @@ internal class RuntimeCollectionAddContent(
         options: IconOptions,
     ) {
         target.addIcon = state.iconNode(id, options)
+    }
+
+    override fun additions(body: AdditionsScope.() -> Unit) {
+        val additions = mutableListOf<CollectionAddition>()
+
+        fun add(
+            way: AdditionWay,
+            label: String,
+            icon: String,
+        ) {
+            additions +=
+                CollectionAddition(
+                    label = state.lower(literal(label), TEXT_SLOT),
+                    icon = state.lower(literal(icon), TEXT_SLOT),
+                    way = way,
+                )
+        }
+        object : AdditionsScope {
+            override fun plain(
+                label: String,
+                icon: String,
+            ) = add(AdditionWay.PLAIN, label, icon)
+
+            override fun existing(
+                label: String,
+                icon: String,
+            ) = add(AdditionWay.EXISTING, label, icon)
+
+            override fun created(
+                label: String,
+                icon: String,
+            ) = add(AdditionWay.CREATED, label, icon)
+        }.body()
+        require(additions.isNotEmpty()) { "Name at least one way to add an item." }
+        target.additions = additions
     }
 }
 

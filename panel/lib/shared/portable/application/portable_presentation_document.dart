@@ -261,6 +261,11 @@ abstract class PortablePresentationCapabilities
     watchSearch,
     Future<void> Function()? reload,
     ValueChanged<skir.ResourceId>? openResource,
+
+    /// What creates something new and links it through a new item of a
+    /// collection, or null for one where nothing new can be linked.
+    Future<void> Function()? Function(skir.ValueLocation collection)?
+    creationInto,
     Future<PortablePresentationWriteResult> Function(
       skir.EditorAction action,
       PortableInvocationContext context,
@@ -301,7 +306,7 @@ abstract class PortablePresentationCapabilities
     // Without `this` it is the function of Flutter with the same name.
     (invokeCommand != null, this.compute != null, watchSearch != null),
     (reload != null, openResource != null, resourceAction != null),
-    (live != null, prepareValue != null),
+    (live != null, prepareValue != null, creationInto != null),
   );
 }
 

@@ -66,33 +66,37 @@ object AreaNaming : AreaDisplay {
 object NoteInspector : Authoring {
     val noteView =
         NoteDefinition.presentation {
-            text {
-                label("Text")
-                textInput {
-                    lines(TextLines.Multiple(minimum = 4))
-                    placeholder("Write it down for the others")
+            section {
+                text {
+                    label("Text")
+                    textInput {
+                        lines(TextLines.Multiple(minimum = 4))
+                        placeholder("Write it down for the others")
+                    }
                 }
+                color {
+                    label("Color")
+                    colorInput { includeAlpha(false) }
+                }
+                remainingFields()
             }
-            color {
-                label("Color")
-                colorInput { includeAlpha(false) }
-            }
-            remainingFields()
         }
 }
 
 object AreaInspector : Authoring {
     val areaView =
         AreaDefinition.presentation {
-            name {
-                label("Title")
-                textInput { onComplete { value.trim() } }
+            section {
+                name {
+                    label("Title")
+                    textInput { onComplete { value.trim() } }
+                }
+                color {
+                    label("Color")
+                    colorInput { includeAlpha(false) }
+                }
+                remainingFields()
             }
-            color {
-                label("Color")
-                colorInput { includeAlpha(false) }
-            }
-            remainingFields()
         }
 }
 

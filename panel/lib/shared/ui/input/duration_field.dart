@@ -35,47 +35,28 @@ class DurationField extends StatelessWidget {
           final next? => () => onChanged(next),
           null => null,
         };
-    return ValidatedTextField<Duration>(
-      value: value,
-      format: format,
-      display: format.explain,
-      controller: controller,
-      onChanged: onChanged,
-      onCleared: onCleared,
-      semanticLabel: semanticLabel,
-      look: FieldLook(
-        leading: const Icon(Icons.timer_outlined),
-        help: help,
-        trailing: [DurationSteps(onLess: steps(-1), onMore: steps(1))],
+    return SteppedField(
+      child: ValidatedTextField<Duration>(
+        value: value,
+        format: format,
+        display: format.explain,
+        controller: controller,
+        onChanged: onChanged,
+        onCleared: onCleared,
+        semanticLabel: semanticLabel,
+        look: FieldLook(
+          leading: const Icon(Icons.timer_outlined),
+          help: help,
+          trailing: [
+            StepButtons(
+              onLess: steps(-1),
+              onMore: steps(1),
+              less: "Decrease duration",
+              more: "Increase duration",
+            ),
+          ],
+        ),
       ),
     );
   }
-}
-
-/// Makes a duration a step shorter or longer, beside any field that holds one.
-class DurationSteps extends StatelessWidget {
-  const DurationSteps({required this.onLess, required this.onMore, super.key});
-
-  /// Null when it cannot be any shorter.
-  final VoidCallback? onLess;
-
-  /// Null when it cannot be any longer.
-  final VoidCallback? onMore;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Button.icon(
-        label: "Decrease duration",
-        icon: const Icon(Icons.remove),
-        onPressed: onLess,
-      ),
-      Button.icon(
-        label: "Increase duration",
-        icon: const Icon(Icons.add),
-        onPressed: onMore,
-      ),
-    ],
-  );
 }

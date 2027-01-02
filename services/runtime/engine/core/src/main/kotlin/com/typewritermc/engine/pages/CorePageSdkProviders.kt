@@ -2,43 +2,21 @@ package com.typewritermc.engine.pages
 
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
+import com.typewritermc.presentation.invoke
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.presentation.GraphDirection
 
-/**
- * Supplies inherited inspector composition for core entry roles.
- *
- * Priority zero leaves specialized presentations ahead of these defaults. Placement uses its SDK provider,
- * allowing authored entry inspectors to share the core layout without owning panel widget policy.
- */
+/** Every entry of a page of the engine stands somewhere on it. */
 object CoreEntryInspectors : Authoring {
-    val sequenceEntryView =
-        SequenceEntryDefinition.presentation {
-            name()
-            remainingFields()
-            placement(using = PlacementSdkProvider)
-        }
+    val sequenceEntry = SequenceEntryDefinition.entryInspector { EntrySteps.place { placement(using = PlacementSdkProvider) } }
 
-    val staticEntryView =
-        StaticEntryDefinition.presentation {
-            name()
-            remainingFields()
-            placement(using = PlacementSdkProvider)
-        }
+    val staticEntry = StaticEntryDefinition.entryInspector { EntrySteps.place { placement(using = PlacementSdkProvider) } }
 
-    val manifestEntryView =
-        ManifestEntryDefinition.presentation {
-            name()
-            remainingFields()
-            placement(using = PlacementSdkProvider)
-        }
+    val manifestEntry = ManifestEntryDefinition.entryInspector { EntrySteps.place { placement(using = PlacementSdkProvider) } }
 
-    val sceneEntryView =
-        SceneEntryDefinition.presentation {
-            name()
-            remainingFields()
-            placement(using = PlacementSdkProvider)
-        }
+    val sceneEntry = SceneEntryDefinition.entryInspector { EntrySteps.place { placement(using = PlacementSdkProvider) } }
 }
 
 object SequencePageEditor : Authoring {

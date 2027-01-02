@@ -102,6 +102,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
               );
               return directLinkEntry(
                 item: item,
+                last: index == items.length - 1,
                 reference: reference,
                 location: itemLocation,
                 scope: childScope,
@@ -157,6 +158,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
 extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
   Widget directLinkEntry({
     required skir.ListItem item,
+    required bool last,
     required skir.BindingRef reference,
     required skir.ValueLocation location,
     required PortablePresentationScope scope,
@@ -215,6 +217,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
           initiallyNeedsRepair: false,
           scope: scope,
           owner: owner,
+          last: last,
           appearance: control.appearance,
         );
       },
@@ -599,3 +602,17 @@ final class _MissingLinkTarget extends StatelessWidget {
     );
   }
 }
+
+/// The editor of a link that no presentation says more about.
+skir.LinkControl _plainLink(skir.BoundControl control) => skir.LinkControl(
+  control: control,
+  appearance: null,
+  content: null,
+  inputAppearance: null,
+  inputContent: null,
+  popup: null,
+  allowReorder: true,
+  candidatePolicy: null,
+  rejectionDisplay: skir.LinkRejectionDisplay.disabled,
+  sourceId: null,
+);

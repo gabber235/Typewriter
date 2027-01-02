@@ -47,6 +47,38 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       );
     }
     final association = _formulaAssociation(control, scope);
+    if (control.formulaChoice case final choice?) {
+      final named = scope.copyWith(
+        associatedControl: control,
+        fieldAssociation: association,
+      );
+      return _CollectionEditorContinuation(
+        owner: owner,
+        scope: scope,
+        layout: CollectionEntryLayout.inline,
+        render: (context, _) => _renderNode(
+          context,
+          node.element!,
+          scope,
+          available,
+          renderedContent: _FormulaChoice(
+            scope: named,
+            control: control,
+            choice: choice,
+            position: position,
+            formula: () => _formulaEditor(
+              control,
+              scope,
+              ResolvedFieldAssociation(
+                semanticLabel: association.semanticLabel ?? association.label,
+              ),
+              formula: control.binding._field("formula"),
+              source: control.binding._field("formula")._field("source"),
+            ),
+          ),
+        ),
+      );
+    }
     Widget switching(Widget editor) => _FormulaSwitch(
       scope: scope,
       reference: control.binding,
@@ -174,6 +206,7 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
         skir.ExpressionNode.wrapLiteral(skir.DataValue.wrapStringValue(value));
     final name = association.semanticLabel ?? association.label;
     final input = skir.BoundControl(
+      formulaChoice: null,
       binding: source,
       label: null,
       description: null,
@@ -529,6 +562,17 @@ class _FormulaSwitch extends HookWidget {
 final class _LeftValues {
   skir.DataValue? _value;
   skir.DataValue? _formula;
+
+  /// Remembers what [position] holds before something else takes its place.
+  void keep(PortablePosition position) => position.holdsFormula
+      ? _formula = position.value
+      : _value = position.value;
+
+  /// The formula that was at [position] before, or one that is still empty.
+  skir.DataValue formulaAgain(PortablePosition position) {
+    keep(position);
+    return _formula ?? position.unfinishedFormula!;
+  }
 
   /// The formula that takes the place of the value of [position].
   skir.DataValue formulaInstead(PortablePosition position) {

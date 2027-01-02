@@ -2,10 +2,13 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.engine.events.Changing
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.complete
+import com.typewritermc.engine.events.leadsOn
 import com.typewritermc.engine.events.random
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
@@ -19,6 +22,7 @@ import com.typewritermc.formula.Var
 import com.typewritermc.formula.stdlib.RandomFormulas.anyWeighted
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.about
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
@@ -100,6 +104,18 @@ private fun <T> List<Pair<T, Int>>.picked(
             if (draw == LinkDraw.Distinct) left.remove(picked)
         }
     }
+}
+
+object RandomGateInspector : Authoring {
+    val steps =
+        RandomGateEntryDefinition.entryInspector {
+            EntrySteps.own {
+                links {
+                    label("One of")
+                    leadsOn()
+                }
+            }
+        }
 }
 
 object RandomGateEntryAbout : Authoring {

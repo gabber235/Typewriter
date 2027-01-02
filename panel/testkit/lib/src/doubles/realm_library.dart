@@ -832,6 +832,7 @@ CheckedEditorCatalog libraryCatalog({
         description: null,
         prefix: null,
         semanticLabel: null,
+        formulaChoice: null,
       ),
       layout: layout,
       order: null,

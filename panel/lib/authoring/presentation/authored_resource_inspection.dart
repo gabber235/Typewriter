@@ -5,6 +5,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 part "inspector_sections.dart";
 part "new_configuration.dart";
 
+/// Where the layout of a resource leaves room for the links that lead to it. The
+/// Realm names it, since only the panel knows them while a creator edits.
+const incomingSlot = "resource.incoming";
+
+/// Where the layout of a resource leaves room for what the realm shares with
+/// it, which are not fields of its own.
+const configurationSlot = "resource.configuration";
+
 /// Owns a view binding into retained Realm work, plus its review and apply
 /// controls. Rebinding or disposal detaches the view without discarding edits.
 /// Type argument changes require existing related work to be resolved first,
@@ -103,8 +111,35 @@ final class _AuthoredResourceInspectionState
         .resource(widget.resource)
         ?.configuration;
     final needsReview = _binding.phase?.needsReview ?? false;
+    final inspectsAll =
+        widget.role == skir.PresentationRole.inspector && widget.part == null;
     final editor = _editor(
       widget.role,
+      surroundings: {
+        if (inspectsAll)
+          incomingSlot: StepColumn(
+            gap: context.spacing.space3,
+            children: [
+              IncomingLinksTable(
+                binding: _binding,
+                commands: widget.commands,
+                openResource: widget.openResource,
+              ),
+              UsesTable(
+                binding: _binding,
+                commands: widget.commands,
+                openResource: widget.openResource,
+              ),
+            ],
+          ),
+        if (inspectsAll && configuration != null)
+          configurationSlot: _InspectorSections(
+            key: ObjectKey(_binding),
+            binding: _binding,
+            commands: widget.commands,
+            openResource: widget.openResource,
+          ),
+      },
       enabled: _binding.document.entry(widget.resource) != null,
       readOnly: !_binding.control.canEdit,
     );
@@ -112,15 +147,13 @@ final class _AuthoredResourceInspectionState
     final workspace = widget.role == skir.PresentationRole.workspace;
     // The workspace takes the page to its edge, and what comes above or below
     // it brings its own room.
-    Widget beside(Widget child) => workspace
-        ? _RoomAround(
-            room: EdgeInsets.symmetric(
-              horizontal: PageRoom.of(context).left,
-              vertical: context.spacing.space2,
-            ),
-            child: child,
-          )
-        : child;
+    Widget beside(Widget child) => RoomAround(
+      room: EdgeInsets.symmetric(
+        horizontal: PageRoom.of(context).left,
+        vertical: context.spacing.space2,
+      ),
+      child: child,
+    );
     final above = [
       if (needsReview && !widget.conflictShownElsewhere)
         AuthoringConflictNotice(
@@ -199,28 +232,7 @@ final class _AuthoredResourceInspectionState
       if (workspace)
         ViewAsChoice(document: _binding.document, page: widget.resource),
     ];
-    final inspectsAll =
-        widget.role == skir.PresentationRole.inspector && widget.part == null;
     final below = [
-      if (inspectsAll)
-        IncomingLinksTable(
-          binding: _binding,
-          commands: widget.commands,
-          openResource: widget.openResource,
-        ),
-      if (inspectsAll)
-        UsesTable(
-          binding: _binding,
-          commands: widget.commands,
-          openResource: widget.openResource,
-        ),
-      if (inspectsAll && configuration != null)
-        _InspectorSections(
-          key: ObjectKey(_binding),
-          binding: _binding,
-          commands: widget.commands,
-          openResource: widget.openResource,
-        ),
       if (_used case final used?)
         UsesToLookAt(
           before: widget.workspace.workspace.confirmed,
@@ -239,19 +251,19 @@ final class _AuthoredResourceInspectionState
               RealmEditingReview(workspace: widget.workspace, id: group.id),
         ),
     ];
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: workspace ? 0 : context.spacing.space2,
-      children: [
-        ...above.map(beside),
-        if (workspace) Expanded(child: editor) else editor,
-        ...below.map(beside),
-      ],
-    );
+    if (!workspace) {
+      return StepColumn(
+        gap: context.spacing.space2,
+        children: [...above, editor, ...below],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space3,
-      children: [if (workspace) Expanded(child: content) else content],
+      children: [
+        ...above.map(beside),
+        Expanded(child: editor),
+        ...below.map(beside),
+      ],
     );
   }
 
@@ -259,6 +271,7 @@ final class _AuthoredResourceInspectionState
     skir.PresentationRole role, {
     required bool enabled,
     required bool readOnly,
+    Map<String, Widget> surroundings = const {},
   }) => AuthoredResourceEditor(
     key: ValueKey(role),
     resource: widget.resource,
@@ -276,6 +289,7 @@ final class _AuthoredResourceInspectionState
     commands: widget.commands,
     enabled: enabled,
     readOnly: readOnly,
+    surroundings: surroundings,
   );
 
   Future<void> _invokeCommand(
@@ -292,49 +306,6 @@ final class _AuthoredResourceInspectionState
       reload: widget.commands.reload,
       openResource: (resource) => widget.openResource?.call(resource),
       reportStatus: _binding.reportStatus,
-    );
-  }
-}
-
-/// Keeps [room] around its child, and takes none itself while that shows
-/// nothing.
-class _RoomAround extends SingleChildRenderObjectWidget {
-  const _RoomAround({required this.room, required super.child});
-
-  final EdgeInsets room;
-
-  @override
-  _RenderRoomAround createRenderObject(BuildContext context) =>
-      _RenderRoomAround(room);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderRoomAround renderObject,
-  ) => renderObject.room = room;
-}
-
-class _RenderRoomAround extends RenderShiftedBox {
-  _RenderRoomAround(this._room) : super(null);
-
-  EdgeInsets get room => _room;
-  EdgeInsets _room;
-  set room(EdgeInsets room) {
-    if (room == _room) return;
-    _room = room;
-    markNeedsLayout();
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child!
-      ..layout(constraints.deflate(_room), parentUsesSize: true);
-    final shows = child.size.height > 0;
-    (child.parentData! as BoxParentData).offset = shows
-        ? _room.topLeft
-        : Offset.zero;
-    size = constraints.constrain(
-      shows ? _room.inflateSize(child.size) : child.size,
     );
   }
 }

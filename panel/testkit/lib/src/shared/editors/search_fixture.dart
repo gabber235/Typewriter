@@ -125,6 +125,7 @@ final class SearchControlScenario {
           description: null,
           prefix: null,
           semanticLabel: null,
+          formulaChoice: null,
         ),
         provider: selectedProvider,
         queryBinding: declareBinding(queryBinding, textTemplate),

@@ -3,6 +3,8 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.complete
@@ -20,10 +22,10 @@ import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
-import com.typewritermc.presentation.PresentationInsets
-import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.about
+import com.typewritermc.presentation.boundPath
 import com.typewritermc.presentation.emit
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.plainValue
 import com.typewritermc.presentation.summary
 import com.typewritermc.presentation.written
@@ -32,7 +34,6 @@ import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
-import skirout.editor.v1.presentation.CrossAxisAlignment
 
 /** Sends [message] to the player with its colours, clicks and hovers. */
 @TypewriterType(id = "85cd2c73df434a6485c4022f9e9e7c27")
@@ -66,21 +67,24 @@ object RichMessageActionEntryInspector : Authoring {
     /** What a creator starts from when adding a rich message. */
     val message = RichMessageActionEntryDefinition.rules { message { initialize { RichText("") } } }
 
-    val richMessageActionEntryView =
-        RichMessageActionEntryDefinition.presentation {
-            message { label("Message") }
-            val text = message.input.plainValue()
-            // Only a plain message has one look. What a formula gives can differ for each player.
-            showIf({ text.isPlain }) {
-                val player = context.read(EditorContext.targetProtagonist)
-                val gap = Spacing(8.0)
-                padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
-                    column(spacing = gap, cross = CrossAxisAlignment.START) {
-                        computedText(previewRichTextCapability, text.value)
-                        button(literal("Show to player"), emit(ShowRichMessageAction(protagonist = player, text = text.value)))
+    val steps =
+        RichMessageActionEntryDefinition.entryInspector {
+            EntrySteps.own {
+                val text = message.input.plainValue()
+                // Only a plain message has one look. What a formula gives can differ for each player.
+                showIf({ text.isPlain }) { computedText(previewRichTextCapability, text.value) }
+                message { label("Message") }
+                showIf({ text.isPlain }) {
+                    val player = context.read(EditorContext.targetProtagonist)
+                    actions(message.input.boundPath()) {
+                        action(
+                            id = "show",
+                            icon = "mdi:eye-outline",
+                            label = literal("Show to player"),
+                            action = emit(ShowRichMessageAction(protagonist = player, text = text.value)),
+                        )
                     }
                 }
             }
-            remainingFields()
         }
 }

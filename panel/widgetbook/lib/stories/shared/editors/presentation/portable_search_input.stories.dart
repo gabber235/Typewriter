@@ -87,6 +87,7 @@ final class _ReportedStory extends HookWidget {
           element: skir.PresentationElement.wrapSearchInput(
             searchControl(
               control: skir.BoundControl(
+                formulaChoice: null,
                 binding: skir.BindingRef(
                   bindingId: _target,
                   path: editorRootPath,
@@ -184,6 +185,7 @@ final class _SearchInputStory extends HookWidget {
   static skir.SearchControl _control({required bool rewards}) =>
       skir.SearchControl(
         control: skir.BoundControl(
+          formulaChoice: null,
           binding: skir.BindingRef(
             bindingId: _target,
             path: skir.ValuePath(segments: const []),

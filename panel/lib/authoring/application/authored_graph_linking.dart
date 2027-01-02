@@ -129,6 +129,39 @@ extension LinkOutletFields on AuthoringDocument {
       );
 }
 
+extension WhatFollows on AuthoringDocument {
+  /// What a person can create for a new link of [outlet], owned by [owner].
+  /// Null when nothing new can stand there.
+  CreationAim? whatFollows(
+    LinkOutletField outlet, {
+    required skir.ValueLocation owner,
+    required void Function(AuthoringEdit edit, skir.ResourceId created) also,
+  }) {
+    final type = switch (outlet.target) {
+      skir.ResourceMatch_definitionWrapper(:final value) => value,
+      skir.ResourceMatch_typeWrapper(:final value) => value.definition,
+      _ => null,
+    };
+    if (type == null) return null;
+    final holder = resource(owner.resource);
+    final member = holder == null
+        ? null
+        : catalog.owningFieldAt(holder.configuration, owner.path)?.memberType;
+    final aim = CreationAim(
+      type: type,
+      owner: owner,
+      fits: (choice) =>
+          (member == null ||
+              catalog
+                  .nominalDefinitions(choice.configuration)
+                  .contains(member)) &&
+          catalog.fits(choice.configuration, outlet.target) != ResourceFit.no,
+      also: also,
+    );
+    return aim.choices(catalog).isEmpty ? null : aim;
+  }
+}
+
 extension GraphLinkEdits on AuthoringEdit {
   /// Lets the one link at [link] lead to [target], and keeps what else the item
   /// around it holds.
@@ -146,6 +179,23 @@ extension GraphLinkEdits on AuthoringEdit {
       ),
     );
   }
+
+  /// Moves [resource] to the free place that reads as coming after [before],
+  /// where both have a place.
+  void placeAfter(skir.ResourceId resource, skir.ResourceId before) {
+    final checked =
+        catalog ?? (throw StateError("The editor catalog is unavailable"));
+    final from = this.resource(before)?.graphRect(checked);
+    final own = this.resource(resource)?.graphRect(checked);
+    if (from == null || own == null) return;
+    placeNear(
+      resource,
+      Offset(from.right + _between + own.width / 2, from.center.dy),
+    );
+  }
+
+  /// The room for a line between two cards, in grid units.
+  static const _between = 2;
 
   /// Moves [resource] to the free place nearest to [at], in grid units, among
   /// the others of its page.

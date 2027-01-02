@@ -32,16 +32,22 @@ object FieldAuthoring : Authoring {
     val positionView =
         PositionDefinition.presentation {
             val player = context.read(EditorContext.targetProtagonist)
-            button(literal("Use player position"), emit(UsePositionAction(player, boundPath()))) {
-                secondary(
+            actions(boundPath()) {
+                action(
+                    id = "position",
+                    icon = "mdi:account-outline",
+                    label = literal("Use player position"),
+                    action = emit(UsePositionAction(player, boundPath())),
+                )
+                action(
                     id = "centred",
-                    icon = literal("mdi:image-filter-center-focus"),
+                    icon = "mdi:image-filter-center-focus",
                     label = literal("Use the middle of the player's block"),
                     action = emit(UseCentredPositionAction(player, boundPath())),
                 )
-                secondary(
+                action(
                     id = "targeted",
-                    icon = literal("mdi:crosshairs-gps"),
+                    icon = "mdi:crosshairs-gps",
                     label = literal("Use the top of the block the player looks at"),
                     action = emit(UseTargetedTopAction(player, boundPath())),
                 )
@@ -52,10 +58,16 @@ object FieldAuthoring : Authoring {
     val locationView =
         LocationDefinition.presentation {
             val player = context.read(EditorContext.targetProtagonist)
-            button(literal("Use player location"), emit(UseLocationAction(player, boundPath()))) {
-                secondary(
+            actions(boundPath()) {
+                action(
+                    id = "location",
+                    icon = "mdi:account-outline",
+                    label = literal("Use player location"),
+                    action = emit(UseLocationAction(player, boundPath())),
+                )
+                action(
                     id = "targeted",
-                    icon = literal("mdi:crosshairs-gps"),
+                    icon = "mdi:crosshairs-gps",
                     label = literal("Use the middle of the block the player looks at"),
                     action = emit(UseTargetedCentreAction(player, boundPath())),
                 )
@@ -75,28 +87,34 @@ object FieldAuthoring : Authoring {
             // The value a server gives also chooses the kind, so an empty field takes either in one press.
             val position = boundPath().narrowedTo<WorldPoint, Position>(PositionDefinition.use)
             val location = boundPath().narrowedTo<WorldPoint, Location>(LocationDefinition.use)
-            button(literal("Use player position"), emit(UsePositionAction(player, position))) {
-                secondary(
+            actions(boundPath()) {
+                action(
+                    id = "position",
+                    icon = "mdi:account-outline",
+                    label = literal("Use player position"),
+                    action = emit(UsePositionAction(player, position)),
+                )
+                action(
                     id = "centred",
-                    icon = literal("mdi:image-filter-center-focus"),
+                    icon = "mdi:image-filter-center-focus",
                     label = literal("Use the middle of the player's block"),
                     action = emit(UseCentredPositionAction(player, position)),
                 )
-                secondary(
+                action(
                     id = "targeted",
-                    icon = literal("mdi:crosshairs-gps"),
+                    icon = "mdi:crosshairs-gps",
                     label = literal("Use the top of the block the player looks at"),
                     action = emit(UseTargetedTopAction(player, position)),
                 )
-                secondary(
+                action(
                     id = "location",
-                    icon = literal("mdi:map-marker-outline"),
+                    icon = "mdi:map-marker-outline",
                     label = literal("Use where the player stands, without a facing"),
                     action = emit(UseLocationAction(player, location)),
                 )
-                secondary(
+                action(
                     id = "targeted-centre",
-                    icon = literal("mdi:cube-scan"),
+                    icon = "mdi:cube-scan",
                     label = literal("Use the middle of the block the player looks at"),
                     action = emit(UseTargetedCentreAction(player, location)),
                 )
@@ -112,10 +130,16 @@ object FieldAuthoring : Authoring {
     val blockView =
         BlockLocationDefinition.presentation {
             val player = context.read(EditorContext.targetProtagonist)
-            button(literal("Use targeted block"), emit(UseTargetedBlockAction(player, boundPath()))) {
-                secondary(
+            actions(boundPath()) {
+                action(
+                    id = "targeted",
+                    icon = "mdi:crosshairs-gps",
+                    label = literal("Use targeted block"),
+                    action = emit(UseTargetedBlockAction(player, boundPath())),
+                )
+                action(
                     id = "feet",
-                    icon = literal("mdi:shoe-print"),
+                    icon = "mdi:shoe-print",
                     label = literal("Use the block at the player's feet"),
                     action = emit(UseBlockAtFeetAction(player, boundPath())),
                 )
@@ -126,7 +150,14 @@ object FieldAuthoring : Authoring {
     val rotationView =
         RotationDefinition.presentation {
             val player = context.read(EditorContext.targetProtagonist)
-            button(literal("Use player rotation"), emit(UseRotationAction(player, boundPath())))
+            actions(boundPath()) {
+                action(
+                    id = "rotation",
+                    icon = "mdi:compass-outline",
+                    label = literal("Use player rotation"),
+                    action = emit(UseRotationAction(player, boundPath())),
+                )
+            }
             remainingFields()
         }
 
@@ -135,22 +166,28 @@ object FieldAuthoring : Authoring {
             val player = context.read(EditorContext.targetProtagonist)
             // A server copies any stack as the game's own item, also for a field that takes no other kind.
             val copy = boundPath().narrowedTo<Item, MinecraftItem>(MinecraftItemDefinition.use)
-            button(literal("Use held item"), emit(UseHeldItemAction(player, copy))) {
-                secondary(
+            actions(boundPath()) {
+                action(
+                    id = "held",
+                    icon = "mdi:hand-back-right-outline",
+                    label = literal("Use held item"),
+                    action = emit(UseHeldItemAction(player, copy)),
+                )
+                action(
                     id = "held-defaults",
-                    icon = literal("mdi:hand-back-right"),
+                    icon = "mdi:hand-back-right",
                     label = literal("Use the held item and write out its defaults"),
                     action = emit(UseHeldItemWithDefaultsAction(player, copy)),
                 )
-                secondary(
+                action(
                     id = "offhand",
-                    icon = literal("mdi:hand-back-left-outline"),
+                    icon = "mdi:hand-back-left-outline",
                     label = literal("Use the item in the player's offhand"),
                     action = emit(UseOffhandItemAction(player, copy)),
                 )
-                secondary(
+                action(
                     id = "offhand-defaults",
-                    icon = literal("mdi:hand-back-left"),
+                    icon = "mdi:hand-back-left",
                     label = literal("Use the item in the player's offhand and write out its defaults"),
                     action = emit(UseOffhandItemWithDefaultsAction(player, copy)),
                 )

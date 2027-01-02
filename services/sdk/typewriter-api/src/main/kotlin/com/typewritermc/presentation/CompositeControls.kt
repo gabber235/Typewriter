@@ -45,6 +45,31 @@ interface CollectionAddContentScope {
         id: String,
         options: IconOptions = IconOptions(),
     )
+
+    /** Buttons below the items that say what each adds, instead of one plain button beside the name. */
+    fun additions(body: AdditionsScope.() -> Unit)
+}
+
+/** The ways to add an item, each with a button of its own. */
+@TypewriterDsl
+interface AdditionsScope {
+    /** Adds an item that starts as its type says. */
+    fun plain(
+        label: String,
+        icon: String = "material-symbols:add-rounded",
+    )
+
+    /** Lets the creator choose what the new item links to first. Only for items that hold one link each. */
+    fun existing(
+        label: String,
+        icon: String = "material-symbols:add-link-rounded",
+    )
+
+    /** Creates something the new item links to, beside what holds the items. Only for items that hold one link each. */
+    fun created(
+        label: String,
+        icon: String = "material-symbols:add-rounded",
+    )
 }
 
 interface ChooseContentScope {

@@ -362,6 +362,7 @@ internal fun fieldPresentationMaterial(
                             description = null,
                             prefix = null,
                             semanticLabel = null,
+                            formulaChoice = null,
                         ),
                     presentationId =
                         skirout.editor.v1.type_catalog.PresentationId(

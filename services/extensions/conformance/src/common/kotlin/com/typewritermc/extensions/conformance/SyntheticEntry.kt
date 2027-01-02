@@ -18,6 +18,8 @@ import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.discovery.TypewriterRegistrar
 import com.typewritermc.elements.Element
 import com.typewritermc.elements.Entry
+import com.typewritermc.elements.EntrySteps
+import com.typewritermc.elements.entryInspector
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.library.Book
@@ -26,6 +28,7 @@ import com.typewritermc.library.GraphPage
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.AppliedPresentation
 import com.typewritermc.presentation.TextLines
+import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -68,12 +71,7 @@ interface ConformanceEntry : Entry {
 }
 
 object ConformanceEntryInspector : Authoring {
-    val conformanceEntryView =
-        ConformanceEntryDefinition.presentation {
-            name()
-            remainingFields()
-            placement(using = PlacementSdkProvider)
-        }
+    val steps = ConformanceEntryDefinition.entryInspector { EntrySteps.place { placement(using = PlacementSdkProvider) } }
 }
 
 /** Conformance fixture connecting generated element discovery to polymorphic authoring metadata. */

@@ -256,6 +256,7 @@ skir.PresentationNode _column(
   skir.PresentationElement.wrapChildren(
     skir.ChildrenElement.createColumn(
       layout: skir.AxisChildrenLayout(
+        joined: false,
         clipOverflow: false,
         spacing: 16,
         mainAxisAlignment: skir.MainAxisAlignment.start,
@@ -398,9 +399,6 @@ skir.PresentationNode _questSummary({required bool configured}) {
       ..space = numberLiteral(20);
   }
   final tabs = skir.TabsLayout.mutable()
-    ..appearance = paint
-    ..spacing = 12
-    ..contentSpacing = 18
     ..tabs = [
       (skir.TabItem.mutable()
             ..tabId = "summary"

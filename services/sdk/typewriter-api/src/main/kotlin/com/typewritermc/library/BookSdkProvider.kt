@@ -2,6 +2,9 @@ package com.typewritermc.library
 
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.CONFIGURATION
+import com.typewritermc.elements.INCOMING
+import com.typewritermc.elements.whenItRuns
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.accent
@@ -72,41 +75,60 @@ object BookInspectorPresentation : Authoring {
     val bookView =
         BookDefinition.presentation {
             val tagOptions = libraryTagCollectionSource()
-            inspectorLayout {
-                title {
-                    label("Name")
-                    textInput { onComplete { value.trim() } }
-                }
-                icon {
-                    label("Icon")
-                    polymorphicInput {
-                        form(
-                            AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider.iconIconifyView),
-                            literal("Icon library"),
-                        )
-                        form(
-                            AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
-                            literal("SVG"),
-                        )
+            tabs {
+                tab("book", literal("Book")) {
+                    inspectorLayout {
+                        section {
+                            title {
+                                label("Name")
+                                textInput { onComplete { value.trim() } }
+                            }
+                            icon {
+                                label("Icon")
+                                polymorphicInput {
+                                    form(
+                                        AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider.iconIconifyView),
+                                        literal("Icon library"),
+                                    )
+                                    form(
+                                        AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
+                                        literal("SVG"),
+                                    )
+                                }
+                            }
+                            color {
+                                label("Color")
+                                colorInput { includeAlpha(false) }
+                            }
+                        }
+                        section {
+                            tags {
+                                label("Tags")
+                                collectionInput { items { linkInput(source = tagOptions) } }
+                            }
+                        }
+                        tagInheritanceSection("effective-tags", "Tags that apply", tagOptions, expressions.tags.map { target })
+                        section { whenItRuns(condition) }
+                        section {
+                            remainingFields {
+                                exclude(library)
+                                exclude(pages)
+                                exclude(points)
+                                exclude(reuse)
+                            }
+                        }
                     }
                 }
-                color {
-                    label("Color")
-                    colorInput { includeAlpha(false) }
+                tab("imports", literal("Imports")) {
+                    section { imports(using = ImportsSdkProvider) }
                 }
-                tags {
-                    label("Tags")
-                    collectionInput { items { linkInput(source = tagOptions) } }
+                tab("reuse", literal("Reuse")) {
+                    inspectorLayout {
+                        section { reuse { label("Reuse") } }
+                        slot(INCOMING)
+                    }
                 }
-                tagInheritanceSection("effective-tags", "Tags that apply", tagOptions, expressions.tags.map { target })
-                inspectorSection("imports", "Imports", input = imports.input) {
-                    imports(using = ImportsSdkProvider)
-                }
-                remainingFields {
-                    exclude(library)
-                    exclude(pages)
-                    exclude(points)
-                }
+                tab("configuration", literal("Configuration")) { slot(CONFIGURATION) }
             }
         }
 }

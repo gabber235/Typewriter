@@ -483,6 +483,7 @@ skir.PresentationNode _questForm({required bool expanded}) =>
             ),
           ],
           layout: skir.AxisChildrenLayout(
+            joined: false,
             clipOverflow: false,
             spacing: 16,
             mainAxisAlignment: skir.MainAxisAlignment.start,
@@ -503,6 +504,7 @@ skir.PresentationNode _questForm({required bool expanded}) =>
 
 skir.BoundControl _control(skir.ExpressionBindingId binding, String label) =>
     skir.BoundControl(
+      formulaChoice: null,
       binding: skir.BindingRef(bindingId: binding, path: editorRootPath),
       label: textLiteral(label),
       description: null,

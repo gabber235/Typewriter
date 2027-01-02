@@ -2,9 +2,6 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// With fewer fields than this a person sees them all at once.
-const _worthSearching = 8;
-
 /// Every field of [resource] with what is in it, in the order of the inspector.
 /// The name is left out, since the header shows it.
 List<FieldPlace> findableFields(
@@ -71,63 +68,35 @@ Future<void> findField(
   }
 }
 
-/// Lets a person look for a field of [resource] while there are many.
-class FindFieldButton extends ConsumerWidget {
-  const FindFieldButton({
-    required this.scope,
-    required this.resource,
-    required this.document,
-    super.key,
-  });
-
-  final AuthoringScope scope;
-  final skir.ResourceId resource;
-  final AuthoringDocument document;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final worthSearching = document.answer((
-      #worthSearching,
-      resource,
-    ), (it) => findableFields(it, resource).length >= _worthSearching);
-    if (!worthSearching) {
-      return const SizedBox.shrink();
-    }
-    return Button.icon(
-      label: SidePanelCommands.findField.label,
-      command: SidePanelCommands.findField,
-      size: ButtonSize.small,
-      icon: const Icon(Icons.manage_search_rounded),
-      onPressed: () =>
-          unawaited(findField(context, ref, scope: scope, resource: resource)),
-    );
-  }
-}
-
-/// Offers the key for [findField] while the keyboard is in [child].
-class FindFieldKey extends ConsumerWidget {
-  const FindFieldKey({
-    required this.scope,
-    required this.resource,
+/// Offers the key for [findField] wherever the keyboard is on the page, for the
+/// one thing that is selected.
+class FindFieldShortcut extends ConsumerWidget {
+  const FindFieldShortcut({
+    required this.enabled,
     required this.child,
     super.key,
   });
 
-  final AuthoringScope scope;
-  final skir.ResourceId resource;
+  final bool enabled;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ManagedActionSet(
-    shortcuts: [
-      ActionShortcut(
-        command: SidePanelCommands.findField,
-        priority: -1,
-        onInvoke: (_) => unawaited(
-          findField(context, ref, scope: scope, resource: resource),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shortcuts = [
+      if (ref.watch(selectionProvider).singleOrNull
+          case AuthoringResourceIdentifier(:final scope, :final resourceId)
+          when enabled)
+        ActionShortcut(
+          command: SidePanelCommands.findField,
+          priority: -1,
+          onInvoke: (_) => unawaited(
+            findField(context, ref, scope: scope, resource: resourceId),
+          ),
         ),
-      ),
-    ],
-    child: child,
-  );
+    ];
+    return RegisteredActionShortcuts(
+      shortcuts: shortcuts,
+      child: ActionSet(shortcuts: shortcuts, child: child),
+    );
+  }
 }

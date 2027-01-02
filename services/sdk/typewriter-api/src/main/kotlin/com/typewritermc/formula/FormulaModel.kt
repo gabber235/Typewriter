@@ -1,5 +1,7 @@
 package com.typewritermc.formula
 
+import com.typewritermc.configuration.default
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.FORMULA_TYPE_ID
 import com.typewritermc.types.Many
@@ -61,6 +63,11 @@ data class Formula(
     val source: String,
     val references: List<FormulaReference> = emptyList(),
 )
+
+object FormulaAuthoring : Authoring {
+    /** The Realm finds what a formula names, so nobody has to fill that in. */
+    val rules = FormulaDefinition.rules { references { default(emptyList()) } }
+}
 
 /**
  * A value an author either writes plainly or computes with a formula. In the catalog `Var<T, C>` is a closed record

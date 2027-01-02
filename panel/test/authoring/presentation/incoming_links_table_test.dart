@@ -42,7 +42,7 @@ void main() {
     await panel.openSurface(_chain.page);
 
     await panel.item("Pay").select();
-    expect(find.text("Incoming links"), findsOneWidget);
+    expect(find.text("What each link gives"), findsOneWidget);
     expect(find.textContaining("2 of 4 links are still open"), findsOneWidget);
     expect(panel.field("amount from Guard formula").value, "bounty");
     expect(find.text("value"), findsNothing);
@@ -85,7 +85,7 @@ void main() {
 
     await panel.item("Guard").select();
     expect(panel.inspector.isOpen, isTrue);
-    expect(find.text("Incoming links"), findsNothing);
+    expect(find.text("What each link gives"), findsNothing);
   });
 
   testWidgets("filling down gives the links that are still open the same text "

@@ -95,6 +95,7 @@ final class LinkChooserDriver extends ComponentDriver {
                         description: null,
                         prefix: null,
                         semanticLabel: null,
+                        formulaChoice: null,
                       ),
                       allowReorder: false,
                       candidatePolicy: null,

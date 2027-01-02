@@ -1,5 +1,6 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.capability.RealmComputationCapabilityRef
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactory
@@ -170,6 +171,15 @@ interface PresentationInteractions {
         body: MenuScope.() -> Unit,
     )
 
+    /**
+     * What else can be done with the value at [place], such as filling it in from the game. It is one small button at the end of the
+     * line that names the value, which unfolds into all of [body]. Where no line names it, the button stands here.
+     */
+    fun actions(
+        place: Expr<out BoundPath<*>, MayBeMissing>,
+        body: ActionsScope.() -> Unit,
+    )
+
     fun tooltip(
         message: Expr<String, Handled>,
         configure: TooltipAppearanceScope.() -> Unit = {},
@@ -179,15 +189,14 @@ interface PresentationInteractions {
     fun commitControls(binding: PresentationInput<*, *>)
 }
 
-interface TabsScope : InputAppearanceScope {
-    fun spacing(value: Spacing)
-
-    fun contentSpacing(value: Spacing)
-
+/** Pages of which one shows at a time. The outermost tabs of an inspector stand in its top, where they stay in sight. */
+interface TabsScope {
+    /** Adds a tab, which is only there while [visibleIf] holds. */
     fun tab(
         id: String,
         label: Expr<String, Handled>,
         icon: String? = null,
+        visibleIf: Expr<Boolean, Handled>? = null,
         body: Layout.() -> Unit,
     )
 }

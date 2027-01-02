@@ -519,6 +519,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
   bool get canPrepareCounterpart => prepareValue != null;
 
   @override
+  Future<void> Function()? creationInto(skir.ValueLocation collection) =>
+      capabilities.creationInto?.call(collection);
+
+  @override
   Future<PortablePresentationWriteResult> connectLink({
     required PortableLinkPlan plan,
     required PortableLinkTargetChoice target,

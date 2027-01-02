@@ -51,21 +51,19 @@ val FieldAuthoringTest by testSuite {
             StandardTypes.definitions + generatedTypes(),
         )
 
-    /** Every event [view] offers for a value of [type], the primary one first, each with the place it fills. */
+    /** Every event [view] offers for a value of [type], in the order it shows them, each with the place it fills. */
     fun offered(
         view: PresentationProvider,
         type: GeneratedTypeProvider,
     ): List<Pair<Any, ExpressionNode>> {
         val checked = (catalog.resolve(type.definition.id.use()) as Resolution.Ready).value
-        val button =
+        val actions =
             view
                 .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
                 .layout
                 .allNodes()
-                .mapNotNull { it.element as? PresentationElement.ButtonWrapper }
-                .single()
-                .value
-        return (listOf(button.action) + button.secondary.map { it.action }).map { action ->
+                .firstNotNullOf { (it.element as? PresentationElement.ActionsWrapper)?.value }
+        return actions.items.map { it.action }.map { action ->
             val emitted = (action as EditorAction.EmitWrapper).value
             emitted.event to emitted.fields.single { it.name == "into" }.value
         }

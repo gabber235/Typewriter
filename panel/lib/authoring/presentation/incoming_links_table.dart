@@ -26,21 +26,23 @@ final class IncomingLinksTable extends StatelessWidget {
         ? const <IncomingLink>[]
         : document.linksInto(binding.resource);
     if (links.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space4,
-      children: [
-        const SectionTitle(title: "Incoming links"),
-        for (final input in inputs)
-          _InputColumn(
-            key: ValueKey(input.key),
-            input: input,
-            links: links,
-            binding: binding,
-            commands: commands,
-            openResource: openResource,
-          ),
-      ],
+    return Block(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.space4,
+        children: [
+          const InputsTitle("What each link gives"),
+          for (final input in inputs)
+            _InputColumn(
+              key: ValueKey(input.key),
+              input: input,
+              links: links,
+              binding: binding,
+              commands: commands,
+              openResource: openResource,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -165,86 +167,89 @@ final class _LinkCell extends HookWidget {
       });
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Button(
-                  label: origin,
-                  icon: switch (appearance?.icon) {
-                    final icon? => ResourceIcon(icon: icon, size: 16),
-                    null => null,
-                  },
-                  strength: ButtonStrength.plain,
-                  size: ButtonSize.small,
-                  onPressed: openSource == null
-                      ? null
-                      : () => openSource(link.link.source),
+    return Block(
+      room: EdgeInsets.all(context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Button(
+                    label: origin,
+                    icon: switch (appearance?.icon) {
+                      final icon? => ResourceIcon(icon: icon, size: 16),
+                      null => null,
+                    },
+                    strength: ButtonStrength.plain,
+                    size: ButtonSize.small,
+                    onPressed: openSource == null
+                        ? null
+                        : () => openSource(link.link.source),
+                  ),
                 ),
               ),
-            ),
-            if (item case final item?) ...[
-              if (commands.formulas.display case final display?
-                  when open.isNotEmpty)
+              if (item case final item?) ...[
+                if (commands.formulas.display case final display?
+                    when open.isNotEmpty)
+                  Button.icon(
+                    label: "Fill down $name",
+                    size: ButtonSize.small,
+                    onPressed: editable
+                        ? () => thenEdit(
+                            binding.fillDown(
+                              link.valueAt(item),
+                              input,
+                              open: open,
+                              display: display,
+                            ),
+                          )
+                        : null,
+                    icon: const Icon(Icons.arrow_downward_rounded),
+                  ),
                 Button.icon(
-                  label: "Fill down $name",
+                  label: "Clear $name",
                   size: ButtonSize.small,
                   onPressed: editable
+                      ? () => binding.clearInput(link.values, item)
+                      : null,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ] else
+                FillInButton(
+                  about: name,
+                  onPressed: editable && input.type != null
                       ? () => thenEdit(
-                          binding.fillDown(
-                            link.valueAt(item),
+                          binding.fillIn(
+                            link.values,
                             input,
-                            open: open,
-                            display: display,
+                            prepareValue: commands.prepareValue,
                           ),
                         )
                       : null,
-                  icon: const Icon(Icons.arrow_downward_rounded),
                 ),
-              Button.icon(
-                label: "Clear $name",
-                size: ButtonSize.small,
-                onPressed: editable
-                    ? () => binding.clearInput(link.values, item)
-                    : null,
-                icon: const Icon(Icons.close_rounded),
+            ],
+          ),
+          Focus(
+            focusNode: value,
+            child: switch (item) {
+              final item? => AuthoredResourceInspection(
+                resource: link.link.source,
+                part: ResourcePart(
+                  link.valueAt(item).path.field("value"),
+                  name: name,
+                ),
+                workspace: binding.workspace,
+                commands: commands,
+                openResource: openResource,
               ),
-            ] else
-              FillInButton(
-                about: name,
-                onPressed: editable && input.type != null
-                    ? () => thenEdit(
-                        binding.fillIn(
-                          link.values,
-                          input,
-                          prepareValue: commands.prepareValue,
-                        ),
-                      )
-                    : null,
-              ),
-          ],
-        ),
-        Focus(
-          focusNode: value,
-          child: switch (item) {
-            final item? => AuthoredResourceInspection(
-              resource: link.link.source,
-              part: ResourcePart(
-                link.valueAt(item).path.field("value"),
-                name: name,
-              ),
-              workspace: binding.workspace,
-              commands: commands,
-              openResource: openResource,
-            ),
-            null => const SizedBox.shrink(),
-          },
-        ),
-      ],
+              null => const SizedBox.shrink(),
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -277,11 +282,23 @@ class EntryInputHeading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space1,
       children: [
-        Text(input.name, style: context.theme.textTheme.labelLarge),
-        Text(switch (input.type) {
-          final type? => document.typeUseName(type),
-          null => "This input has no type yet",
-        }, style: quiet),
+        Row(
+          spacing: context.spacing.space2,
+          children: [
+            Flexible(
+              child: Text(
+                input.name,
+                style: context.theme.textTheme.bodyMedium,
+              ),
+            ),
+            Flexible(
+              child: Text(switch (input.type) {
+                final type? => document.typeUseName(type),
+                null => "This input has no type yet",
+              }, style: quiet),
+            ),
+          ],
+        ),
         if (about case final about?) Text(about, style: quiet),
         if (open != null)
           Row(
@@ -316,5 +333,18 @@ class FillInButton extends StatelessWidget {
     size: ButtonSize.small,
     icon: const Icon(Icons.add_rounded),
     onPressed: onPressed,
+  );
+}
+
+/// Names a list of inputs the way a field names what it holds.
+class InputsTitle extends StatelessWidget {
+  const InputsTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Text(title, style: context.theme.textTheme.labelLarge),
   );
 }

@@ -78,7 +78,9 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         case skir.PresentationElement_remainingFieldsWrapper():
           admit(node.nodeId);
           ownerRemainders.add(node.nodeId);
-        case skir.PresentationElement_childrenWrapper():
+        case skir.PresentationElement_childrenWrapper() ||
+            skir.PresentationElement_sectionWrapper() ||
+            skir.PresentationElement_tabsWrapper():
           admit(node.nodeId);
           for (final child in node.presentationBodyNodes) {
             visit(child, [...parents, node.nodeId]);

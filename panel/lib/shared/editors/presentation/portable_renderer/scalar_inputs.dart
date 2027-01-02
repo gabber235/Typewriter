@@ -20,6 +20,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       void Function(skir.DataValue? Function(PortablePresentationScope)),
     )?
     leadingBuilder,
+    double Function(BuildContext context)? beside,
   }) {
     final current = scope.read(control.binding)?.authoredPayload;
     if (current == null) {
@@ -54,18 +55,10 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                     : leadingBuilder?.call(plainLeading, mutate) ??
                           plainLeading;
                 final diagnostics = PortableControlDiagnostics.of(context);
-                final outsideTrailing = <Widget>[
-                  ?trailingBuilder?.call(context, mutate),
-                  ?adornments.outsideSuffix,
-                ];
-                return _entryComposition(
+                final steps = trailingBuilder?.call(context, mutate);
+                final whole = _entryComposition(
                   leading: adornments.outsideLeading,
-                  trailing: outsideTrailing.isEmpty
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: outsideTrailing,
-                        ),
+                  trailing: adornments.outsideSuffix,
                   child: _semanticInput(
                     control,
                     scope,
@@ -87,7 +80,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                             ? "Not filled in yet"
                             : null,
                         leading: leading,
-                        trailing: adornments.insideTrailing,
+                        trailing: [?steps, ...adornments.insideTrailing],
                       ),
                       display: (value) =>
                           _mappedDisplay(
@@ -109,10 +102,12 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                     ),
                   ),
                 );
+                return steps == null ? whole : SteppedField(child: whole);
               },
             ),
       ),
       labelsInput: true,
+      beside: beside,
     );
   }
 
@@ -341,6 +336,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       maximum: option(input.options.maximum, evaluation),
     );
     final editable = scope.enabled && !scope.readOnly;
+    final steps = input.options.steppers != skir.NumericSteppers.hidden;
     return _renderEntry(
       control: input.control,
       scope: scope,
@@ -349,6 +345,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       content: input.content,
       mappings: input.mappings,
       entry: input.entry,
+      beside: _wide(steps ? 112 + StepButtons.width : 136),
       format: _NumberFormat(
         limits: stepsIn(scope),
         writes: (value) =>
@@ -363,27 +360,20 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
             mutate((fresh) => stepsIn(fresh).move(from, steps) ?? from),
         child: leading,
       ),
-      trailingBuilder: input.options.steppers == skir.NumericSteppers.inline
-          ? (context, mutate) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final direction in [-1, 1])
-                  Button.icon(
-                    label: direction < 0 ? "Decrease" : "Increase",
-                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-                    onPressed: editable
-                        ? () => mutate((fresh) {
-                            final value = fresh
-                                .read(input.control.binding)
-                                ?.authoredPayload;
-                            return value == null
-                                ? null
-                                : stepsIn(fresh).move(value, direction);
-                          })
-                        : null,
-                  ),
-              ],
-            )
+      trailingBuilder: steps
+          ? (context, mutate) {
+              VoidCallback? step(int direction) => editable
+                  ? () => mutate((fresh) {
+                      final value = fresh
+                          .read(input.control.binding)
+                          ?.authoredPayload;
+                      return value == null
+                          ? null
+                          : stepsIn(fresh).move(value, direction);
+                    })
+                  : null;
+              return StepButtons(onLess: step(-1), onMore: step(1));
+            }
           : null,
     );
   }

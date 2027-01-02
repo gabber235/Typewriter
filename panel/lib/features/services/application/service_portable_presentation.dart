@@ -204,6 +204,7 @@ skir.PresentationNode _portableTextInput(
   properties: skir.PresentationProperties.defaultInstance,
   element: skir.PresentationElement.createTextInput(
     control: skir.BoundControl(
+      formulaChoice: null,
       binding: _portableReference(bindingId),
       label: _portableLiteral(label),
       description: null,
@@ -258,6 +259,7 @@ skir.PresentationNode _portableColumn(
     skir.ChildrenElement.createColumn(
       children: children.map(skir.AxisChild.wrapFixed),
       layout: skir.AxisChildrenLayout(
+        joined: false,
         clipOverflow: false,
 
         spacing: spacing,

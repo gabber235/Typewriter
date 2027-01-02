@@ -3,12 +3,22 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Stands [child] in the middle of the first line of a field beside or in it,
 /// however many lines the field has.
 class FirstLine extends StatelessWidget {
-  const FirstLine({required this.child, this.text, this.inset, super.key})
-    : _fills = false;
+  const FirstLine({
+    required this.child,
+    this.text,
+    this.inset,
+    this.least = 0,
+    super.key,
+  }) : _fills = false;
 
   /// The field itself, whose text stands in the middle while it has one line.
-  const FirstLine.field({required this.child, this.text, this.inset, super.key})
-    : _fills = true;
+  const FirstLine.field({
+    required this.child,
+    this.text,
+    this.inset,
+    this.least = 0,
+    super.key,
+  }) : _fills = true;
 
   final Widget child;
 
@@ -17,6 +27,10 @@ class FirstLine extends StatelessWidget {
 
   /// The room above the first line of the field, and below it.
   final double? inset;
+
+  /// How high the first line is at least, where something beside it is higher
+  /// than the text.
+  final double least;
   final bool _fills;
 
   @override
@@ -26,7 +40,7 @@ class FirstLine extends StatelessWidget {
         .scale(text.fontSize! * (text.height ?? 1.4));
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minHeight: line + 2 * (inset ?? context.spacing.space2),
+        minHeight: max(least, line + 2 * (inset ?? context.spacing.space2)),
       ),
       child: Align(
         alignment: _fills ? AlignmentDirectional.centerStart : Alignment.center,

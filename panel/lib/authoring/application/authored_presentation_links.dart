@@ -49,7 +49,9 @@ extension _AuthoredPresentationLinks on AuthoredPresentationHost {
       label: "Change link",
       from: authored,
       apply: (operation) async {
-        operation.expect(plan.source.id.location);
+        final link = plan.source.id.location;
+        operation.expect(link);
+        final start = await authored.startOfItemAround(link, prepareValue);
         final choice = await preparePortableLinkCounterpart(
           generation: operation.generation,
           counterpart: counterpart,
@@ -58,6 +60,7 @@ extension _AuthoredPresentationLinks on AuthoredPresentationHost {
         if (_disposed || !enabled || readOnly) {
           throw StateError("The presentation closed during preparation");
         }
+        if (start != null) operation.insertItemAround(link, start);
         operation.applyResolvedReference(
           operation.resolveReference(
             catalog: authored.catalog,

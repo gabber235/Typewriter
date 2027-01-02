@@ -29,24 +29,13 @@ object ElementNaming : ElementDisplay {
 object ElementInspectorPresentation : Authoring {
     val elementView =
         ElementDefinition.presentation {
-            name {
-                label("Name")
-                textInput { onComplete { value.trim() } }
+            section {
+                name {
+                    label("Name")
+                    textInput { onComplete { value.trim() } }
+                }
+                remainingFields()
             }
-            remainingFields()
-        }
-}
-
-/** An entry needs no name of its own. One that is only ever used by name asks for it in its own rules. */
-object EntryInspectorPresentation : Authoring {
-    val entryView =
-        EntryDefinition.presentation {
-            name {
-                label("Name")
-                description(literal("With a name, formulas can use it."))
-                textInput { onComplete { value.trim() } }
-            }
-            remainingFields()
         }
 }
 

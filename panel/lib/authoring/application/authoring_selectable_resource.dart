@@ -111,20 +111,16 @@ final class AuthoringSelectableResource
       builder: (context, ref, _) => PresentationEnvironment(
         host: HostContext(titledField: _titledField)
             .within(PresentationEnvironment.hostOf(context)),
-        child: FindFieldKey(
-          scope: id.scope,
+        child: AuthoredResourceInspection(
           resource: id.resourceId,
-          child: AuthoredResourceInspection(
-            resource: id.resourceId,
-            workspace: workspace,
-            commands: commands,
-            routedResource: ref.watch(routedResourceProvider(id.scope)),
-            conflictShownElsewhere:
-                ref.watch(routedResourceProvider(id.scope)) == id.resourceId &&
-                ref.watch(showsSideInspectorProvider(id.scope)),
-            openResource: (target) =>
-                ref.read(realmSurfaceNavigationProvider).open(id.scope, target),
-          ),
+          workspace: workspace,
+          commands: commands,
+          routedResource: ref.watch(routedResourceProvider(id.scope)),
+          conflictShownElsewhere:
+              ref.watch(routedResourceProvider(id.scope)) == id.resourceId &&
+              ref.watch(showsSideInspectorProvider(id.scope)),
+          openResource: (target) =>
+              ref.read(realmSurfaceNavigationProvider).open(id.scope, target),
         ),
       ),
     ),

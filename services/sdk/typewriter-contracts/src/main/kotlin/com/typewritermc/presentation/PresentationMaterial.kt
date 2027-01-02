@@ -14,7 +14,7 @@ import skirout.editor.v1.presentation.SequencePresentation
 import skirout.editor.v1.presentation.StackChild
 
 /**
- * References the reusable view of this canonical layout, retaining neutral groups and their layout settings.
+ * References the reusable view of this canonical layout, retaining neutral groups, sections without a header and tabs with their layout settings.
  * Controls keep their own field editors. Named parts form atomic boundaries, including their conditions and actions.
  * Plain default requests supply positions without supplying field behavior.
  */
@@ -31,8 +31,8 @@ fun PresentationNode.inferInheritableNodes(dependencies: PresentationDependencie
             listOf(nodeId)
         }
 
-        is PresentationElement.ChildrenWrapper -> {
-            val descendants = buildList { addChildren(selected.value) }.flatMap { it.inferInheritableNodes(dependencies) }
+        is PresentationElement.ChildrenWrapper, is PresentationElement.SectionWrapper, is PresentationElement.TabsWrapper -> {
+            val descendants = bodyChildren().flatMap { it.inferInheritableNodes(dependencies) }
             if (descendants.isEmpty()) emptyList() else listOf(nodeId) + descendants
         }
 

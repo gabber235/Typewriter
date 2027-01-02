@@ -52,101 +52,104 @@ class OrganizationScaffold extends ConsumerWidget {
           .refresh();
     }
 
-    return PlayerShortcuts(
-      scope: scope,
+    return FindFieldShortcut(
       enabled: !interaction.suspended,
-      child: RealmUndoShortcuts(
+      child: PlayerShortcuts(
         scope: scope,
         enabled: !interaction.suspended,
-        child: PlaceShortcuts(
+        child: RealmUndoShortcuts(
           scope: scope,
           enabled: !interaction.suspended,
-          child: RealmChangesShortcut(
-            child: ColoredBox(
-              color: context.colors.ground,
-              child: AppBarPalette(
-                navigation: AppBarPlaces(
-                  places: [
-                    if (organizationId != null) const OrganizationSelector(),
-                    if (organizationId != null && realmId != null)
-                      const RealmSelector(),
-                  ],
-                ),
-                leading: context.isMobile
-                    ? SidebarMenuButton(
-                        sidebar: OrganizationSidebarContent(
+          child: PlaceShortcuts(
+            scope: scope,
+            enabled: !interaction.suspended,
+            child: RealmChangesShortcut(
+              child: ColoredBox(
+                color: context.colors.ground,
+                child: AppBarPalette(
+                  navigation: AppBarPlaces(
+                    places: [
+                      if (organizationId != null) const OrganizationSelector(),
+                      if (organizationId != null && realmId != null)
+                        const RealmSelector(),
+                    ],
+                  ),
+                  leading: context.isMobile
+                      ? SidebarMenuButton(
+                          sidebar: OrganizationSidebarContent(
+                            suspended: interaction.suspended,
+                          ),
+                        )
+                      : null,
+                  actions: [
+                    if (scope != null && context.isMobile)
+                      AppBarItem.fixed(
+                        key: const ValueKey("history"),
+                        child: RealmSuspensionInline(
                           suspended: interaction.suspended,
+                          child: RealmHistoryButton(scope: scope),
                         ),
-                      )
-                    : null,
-                actions: [
-                  if (scope != null && context.isMobile)
-                    AppBarItem.fixed(
-                      key: const ValueKey("history"),
-                      child: RealmSuspensionInline(
-                        suspended: interaction.suspended,
-                        child: RealmHistoryButton(scope: scope),
                       ),
+                    // It cannot be pressed, so it goes before what can would leave
+                    // the window, such as on a phone with large text.
+                    AppBarItem.expandedOnly(
+                      key: const ValueKey("mode"),
+                      collapseOrder: 2,
+                      child: const ModeDisplayWidget(),
                     ),
-                  // It cannot be pressed, so it goes before what can would leave
-                  // the window, such as on a phone with large text.
-                  AppBarItem.expandedOnly(
-                    key: const ValueKey("mode"),
-                    collapseOrder: 2,
-                    child: const ModeDisplayWidget(),
-                  ),
-                  AppBarItem.adaptive(
-                    key: const ValueKey("activity"),
-                    collapseOrder: 1,
-                    child: const WorkspaceActivityButton(),
-                  ),
-                ],
-                child: Row(
-                  children: [
-                    if (!context.isMobile)
-                      Sidebar(
-                        child: OrganizationSidebarContent(
-                          suspended: interaction.suspended,
+                    AppBarItem.adaptive(
+                      key: const ValueKey("activity"),
+                      collapseOrder: 1,
+                      child: const WorkspaceActivityButton(),
+                    ),
+                  ],
+                  child: Row(
+                    children: [
+                      if (!context.isMobile)
+                        Sidebar(
+                          child: OrganizationSidebarContent(
+                            suspended: interaction.suspended,
+                          ),
                         ),
-                      ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: _PageSheet(
-                              child: RealmSuspensionBarrier(
-                                interaction: interaction,
-                                realm: selectedRealm,
-                                onRetry: retryConnection,
-                                child: InspectorScaffold(
-                                  margin: EdgeInsets.only(
-                                    top: context.spacing.space2,
-                                    right: context.spacing.space2,
-                                    bottom: context.spacing.space2,
-                                  ),
-                                  showInspector:
-                                      scope == null ||
-                                      ref.watch(
-                                        showsSideInspectorProvider(scope),
-                                      ),
-                                  // The nested router's route barriers block the
-                                  // semantics of earlier painted siblings up to
-                                  // the nearest boundary; without this one they
-                                  // hide the app bar and sidebar from assistive
-                                  // technology.
-                                  child: Semantics(
-                                    container: true,
-                                    child: child,
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: _PageSheet(
+                                child: RealmSuspensionBarrier(
+                                  interaction: interaction,
+                                  realm: selectedRealm,
+                                  onRetry: retryConnection,
+                                  child: InspectorScaffold(
+                                    margin: EdgeInsets.only(
+                                      top: context.spacing.space2,
+                                      right: context.spacing.space2,
+                                      bottom: context.spacing.space2,
+                                    ),
+                                    showInspector:
+                                        scope == null ||
+                                        ref.watch(
+                                          showsSideInspectorProvider(scope),
+                                        ),
+                                    // The nested router's route barriers block the
+                                    // semantics of earlier painted siblings up to
+                                    // the nearest boundary; without this one they
+                                    // hide the app bar and sidebar from assistive
+                                    // technology.
+                                    child: Semantics(
+                                      container: true,
+                                      child: child,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const PaletteActionRow(),
-                        ],
+                            const PaletteActionRow(),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

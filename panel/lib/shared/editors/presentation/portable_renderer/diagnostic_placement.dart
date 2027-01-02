@@ -219,14 +219,19 @@ class PortableDiagnosticAnchor extends HookWidget {
   const PortableDiagnosticAnchor({
     required this.node,
     required this.builder,
+    this.id,
     super.key,
   });
+
+  /// What its summary is found by from elsewhere, if that is needed.
+  final Object? id;
   final PortableDiagnosticNode node;
   final PortableDiagnosticAnchorBuilder builder;
 
   @override
   Widget build(BuildContext context) {
-    final owner = useMemoized(Object.new);
+    final own = useMemoized(Object.new);
+    final owner = id ?? own;
     final parent = _PortableDiagnosticParent.maybeOf(context);
     final tree = PortableDiagnosticScope.treeOf(context);
     useEffect(

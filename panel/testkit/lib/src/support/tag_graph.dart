@@ -391,6 +391,7 @@ final class TagGraph {
                 spacing: 0,
                 mainAxisAlignment: skir.MainAxisAlignment.start,
                 crossAxisAlignment: skir.CrossAxisAlignment.start,
+                joined: false,
               ),
             ),
           ),

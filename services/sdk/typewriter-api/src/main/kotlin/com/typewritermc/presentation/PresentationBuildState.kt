@@ -468,6 +468,7 @@ internal class PresentationBuildState(
                                 mainAxisAlignment = MainAxisAlignment.START,
                                 crossAxisAlignment = CrossAxisAlignment.START,
                                 clipOverflow = false,
+                                joined = false,
                             ),
                     ),
                 ),
@@ -480,6 +481,7 @@ internal class PresentationBuildState(
         spacing: Spacing,
         main: MainAxisAlignment,
         cross: CrossAxisAlignment,
+        joined: Boolean = false,
     ): PresentationNode {
         val layout =
             AxisChildrenLayout(
@@ -487,6 +489,7 @@ internal class PresentationBuildState(
                 mainAxisAlignment = main,
                 crossAxisAlignment = cross,
                 clipOverflow = false,
+                joined = joined,
             )
         val element =
             if (row) {

@@ -99,6 +99,7 @@ class NamedControlHost extends HookWidget {
           PortableNamedControlHost(
             control: skir.NamedControl(
               control: skir.BoundControl(
+                formulaChoice: null,
                 binding: _styleReference,
                 label: null,
                 description: null,

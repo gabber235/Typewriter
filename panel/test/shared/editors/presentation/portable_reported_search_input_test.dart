@@ -74,6 +74,7 @@ Future<(PanelDriver, ValueNotifier<skir.DataValue>)> _show(
       element: skir.PresentationElement.wrapSearchInput(
         searchControl(
           control: skir.BoundControl(
+            formulaChoice: null,
             binding: skir.BindingRef(
               bindingId: SearchControlScenario.targetBinding,
               path: editorRootPath,

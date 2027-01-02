@@ -441,15 +441,11 @@ val DefaultPresentationRuntimeTest by testSuite {
         (displayElements()[5] as PresentationElement.DividerWrapper).value.endIndent.literalValue() shouldBe DataValue.FloatWrapper(6.0)
     }
 
-    test("tabs keep their spacing and each tab its icon") {
-        val tabs = (displayElements()[6] as PresentationElement.TabsWrapper).value
+    test("a tab keeps its icon and when it is there") {
+        val tab = (displayElements()[6] as PresentationElement.TabsWrapper).value.tabs.single()
 
-        tabs.spacing shouldBe 4.0
-        tabs.contentSpacing shouldBe 10.0
-        tabs.tabs
-            .single()
-            .icon
-            .iconName() shouldBe "book"
+        tab.visibleIf.literalValue() shouldBe DataValue.BooleanWrapper(false)
+        tab.icon.iconName() shouldBe "book"
     }
 
     test("status, date time and relative time keep their icon, weight and density") {

@@ -86,7 +86,7 @@ final class FilledInputsEditor extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space3,
       children: [
-        SectionTitle(title: title),
+        InputsTitle(title),
         for (final row in rows)
           switch (row) {
             LinkInput(:final item?, :final input) => _filled(item, input),
@@ -113,6 +113,7 @@ final class FilledInputsEditor extends StatelessWidget {
               properties: skir.PresentationProperties.defaultInstance,
               element: skir.PresentationElement.createDefaultPresentation(
                 control: skir.BoundControl(
+                  formulaChoice: null,
                   binding: skir.BindingRef(
                     bindingId: configuredValueBindingId,
                     path: skir.ValuePath(

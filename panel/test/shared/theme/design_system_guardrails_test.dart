@@ -155,7 +155,6 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/grid_selectable_card.dart",
     "lib/shared/ui/components/panel_sheet.dart",
     "lib/shared/ui/components/focus_highlight.dart",
-    "lib/shared/ui/components/depth_box.dart",
     "lib/features/realms/presentation/realm_suspension.dart",
     "lib/shared/editors/presentation/components/date_time_picker/date_time_calendar.dart",
     "lib/shared/editors/presentation/components/date_time_picker/date_time_calendar_selection_grid.dart",

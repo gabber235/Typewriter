@@ -114,6 +114,7 @@ final class OperationInputDraft extends ChangeNotifier {
       skir.PresentationElement.wrapChildren(
         skir.ChildrenElement.createColumn(
           layout: skir.AxisChildrenLayout(
+            joined: false,
             spacing: 12,
             mainAxisAlignment: skir.MainAxisAlignment.start,
             crossAxisAlignment: skir.CrossAxisAlignment.stretch,
@@ -239,6 +240,7 @@ final class OperationInputDraft extends ChangeNotifier {
   }
 
   static skir.BoundControl _control(skir.ValuePath path) => skir.BoundControl(
+    formulaChoice: null,
     label: null,
     description: null,
     prefix: null,

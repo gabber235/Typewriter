@@ -286,7 +286,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     }
     final leftOut = _leftOut;
     final record = authoredAliases[configuredValueBindingId];
-    if (leftOut.isEmpty || record == null) return false;
+    if (leftOut.isEmpty || record == null || node.isOpen) return false;
     final names = {
       for (final at in leftOut)
         if (at.resource == resource)

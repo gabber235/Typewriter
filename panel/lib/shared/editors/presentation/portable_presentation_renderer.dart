@@ -22,10 +22,12 @@ part "portable_renderer/diagnostic_tree.dart";
 part "portable_renderer/diagnostic_placement.dart";
 part "portable_renderer/diagnostic_chrome.dart";
 part "portable_renderer/delegation.dart";
+part "portable_renderer/field_actions.dart";
 part "portable_renderer/field_groups.dart";
 part "portable_renderer/field_presentations.dart";
 part "portable_renderer/inspector_layouts.dart";
 part "portable_renderer/expression_resolution.dart";
+part "portable_renderer/formula_choice.dart";
 part "portable_renderer/formula_input.dart";
 part "portable_renderer/header.dart";
 part "portable_renderer/header_layout.dart";
@@ -347,6 +349,8 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
               child: _renderButton(value, scope),
             ),
     ),
+    skir.PresentationElement_actionsWrapper(:final value) =>
+      _renderFieldActions(value, childScope),
     skir.PresentationElement_iconButtonWrapper(:final value) =>
       _EventAvailability(
         actions: [value.action],

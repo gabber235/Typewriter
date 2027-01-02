@@ -104,6 +104,7 @@ void main() {
         value: skir.DataValue.createListValue(items: const []),
         allowAdd: true,
         content: skir.CollectionContent(
+          additions: const [],
           addLabel: textLiteral("New coordinate"),
           empty: presentationText(
             "configured.empty",
@@ -172,6 +173,7 @@ void main() {
           itemShadows: const [],
         ),
         content: skir.CollectionContent(
+          additions: const [],
           removeLabel: textLiteral("Remove coordinate"),
           removeIcon: presentationText(
             "configured.remove",
@@ -217,6 +219,7 @@ void main() {
       final fixture = authoredLinkCollection(
         withPartialLinks: true,
         content: skir.CollectionContent(
+          additions: const [],
           chooseLabel: textLiteral("Choose node"),
           unlinkLabel: textLiteral("Disconnect node"),
 
@@ -537,6 +540,7 @@ void main() {
         skir.PresentationElement.wrapNumericInput(
           (skir.NumericControl.mutable()
                 ..control = skir.BoundControl(
+                  formulaChoice: null,
                   binding: skir.BindingRef(
                     bindingId: _configuredBindingId,
                     path: skir.ValuePath(
@@ -596,6 +600,7 @@ void main() {
               ),
             ],
             layout: skir.AxisChildrenLayout(
+              joined: false,
               clipOverflow: false,
 
               spacing: 8,
@@ -614,6 +619,7 @@ void main() {
               skir.AxisChild.wrapFixed(row),
             ],
             layout: skir.AxisChildrenLayout(
+              joined: false,
               clipOverflow: false,
 
               spacing: 8,
@@ -1516,6 +1522,7 @@ void main() {
           skir.ChildrenElement.createColumn(
             children: [skir.AxisChild.wrapFixed(card)],
             layout: skir.AxisChildrenLayout(
+              joined: false,
               clipOverflow: false,
 
               spacing: 0,
@@ -1836,6 +1843,7 @@ void main() {
       "placement",
       skir.PresentationElement.createRecordInput(
         control: skir.BoundControl(
+          formulaChoice: null,
           binding: placementReference,
           label: null,
           description: null,
@@ -1847,6 +1855,7 @@ void main() {
           skir.PresentationElement.wrapNumericInput(
             (skir.NumericControl.mutable()
                   ..control = skir.BoundControl(
+                    formulaChoice: null,
                     binding: xReference,
                     label: null,
                     description: null,
@@ -2620,6 +2629,7 @@ final _configuredValueReference = skir.BindingRef(
   path: skir.ValuePath(segments: [skir.PathSegment.createField(name: "value")]),
 );
 final _control = skir.BoundControl(
+  formulaChoice: null,
   binding: _reference,
   label: null,
   description: null,
@@ -2636,6 +2646,7 @@ final _polymorphicNode = presentationNode(
   "polymorphic",
   skir.PresentationElement.createPolymorphicInput(
     control: skir.BoundControl(
+      formulaChoice: null,
       binding: _reference,
       label: skir.ExpressionNode.wrapLiteral(
         skir.DataValue.wrapStringValue("Icon form"),
@@ -2728,6 +2739,7 @@ final _actionNode = presentationNode(
         ),
       ],
       layout: skir.AxisChildrenLayout(
+        joined: false,
         clipOverflow: false,
 
         spacing: 8,

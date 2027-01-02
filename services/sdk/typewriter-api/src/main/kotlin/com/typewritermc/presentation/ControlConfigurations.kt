@@ -396,6 +396,16 @@ interface ButtonScope :
     )
 }
 
+/** What can be done with a value, in the order it is added. */
+interface ActionsScope {
+    fun action(
+        id: String,
+        icon: String,
+        label: Expr<String, Handled>,
+        action: PresentationAction,
+    )
+}
+
 interface IconButtonScope : ActionAppearanceScope
 
 interface MenuItemScope : GlyphContentScope {

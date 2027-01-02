@@ -10,6 +10,7 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
     required this.body,
     required this.scope,
     this.boxed = false,
+    this.inside,
     this.collectionControls = const [],
     this.collectionRecoveryFocusNode,
     this.collectionDisclosureFocusNode,
@@ -20,6 +21,9 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
 
   /// Whether it is an item, which stands in a box of its own.
   final bool boxed;
+
+  /// What is in the item, which its line tells while it is folded.
+  final String? inside;
   final List<_SuppliedHeaderControl> collectionControls;
   final FocusNode? collectionRecoveryFocusNode;
   final FocusNode? collectionDisclosureFocusNode;
@@ -40,6 +44,7 @@ final class _AuthoredPresentationHeader extends StatelessWidget {
       body: body,
       scope: scope,
       boxed: boxed,
+      inside: inside,
       collectionControls: collectionControls,
       collectionRecoveryFocusNode: collectionRecoveryFocusNode,
       collectionDisclosureFocusNode: collectionDisclosureFocusNode,
@@ -53,6 +58,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     required this.body,
     required this.scope,
     required this.boxed,
+    required this.inside,
     required this.collectionControls,
     required this.collectionRecoveryFocusNode,
     required this.collectionDisclosureFocusNode,
@@ -63,6 +69,9 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
 
   /// Whether it is an item, which stands in a box of its own.
   final bool boxed;
+
+  /// What is in the item, which its line tells while it is folded.
+  final String? inside;
   final List<_SuppliedHeaderControl> collectionControls;
   final FocusNode? collectionRecoveryFocusNode;
   final FocusNode? collectionDisclosureFocusNode;
@@ -215,7 +224,14 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                             maxWidth: constraints.maxWidth,
                           ),
                           child: boxed || fold == null
-                              ? title
+                              ? switch (inside) {
+                                  final inside? when boxed => _KindAndInside(
+                                    kind: title,
+                                    inside: inside,
+                                    folded: !expanded,
+                                  ),
+                                  _ => title,
+                                }
                               // The end of the line is for what adds to the
                               // field, at the same place in every field.
                               : Row(
@@ -230,7 +246,10 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                           for (final item in after) item.widget,
                           for (final item in supplied)
                             if (item.command is! _ReorderCommand)
-                              item.build(context),
+                              if (boxed && item.command != null)
+                                Revealed.makingRoom(child: item.build(context))
+                              else
+                                item.build(context),
                           if (!boxed) ...ends,
                           if (boxed) ?fold,
                         ],
@@ -244,7 +263,12 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                                 when value.isNotEmpty =>
                               Text(
                                 value,
-                                style: Theme.of(context).textTheme.bodySmall,
+                                style: context.theme.textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Surface.secondaryForegroundOf(
+                                        context,
+                                      ),
+                                    ),
                               ),
                             _ResolvedFailure(:final message) => _diagnostic(
                               message,
@@ -308,7 +332,8 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [headerContent, bodyWidget],
                 );
-          return Semantics(container: true, child: content);
+          final whole = Semantics(container: true, child: content);
+          return boxed ? RevealScope(child: whole) : whole;
         },
       ),
     );
@@ -824,6 +849,51 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     _CollectionInteractionScope.invalidateAncestors(context);
     await scope.executeAction(editorAction);
   }
+}
+
+/// The line of an item: what it is at the start, and what is in it at the end
+/// while that is folded away.
+class _KindAndInside extends StatelessWidget {
+  const _KindAndInside({
+    required this.kind,
+    required this.inside,
+    required this.folded,
+  });
+
+  final Widget kind;
+  final String inside;
+  final bool folded;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Row(
+      spacing: context.spacing.space3,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.62),
+          child: kind,
+        ),
+        Expanded(
+          child: AnimatedOpacity(
+            opacity: folded ? 1 : 0,
+            duration: context.motion(const Duration(milliseconds: 160)),
+            child: ExcludeSemantics(
+              excluding: !folded,
+              child: Text(
+                inside,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: context.theme.textTheme.bodyMedium?.copyWith(
+                  color: Surface.secondaryForegroundOf(context),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The title of a list or a group looks like the label of any other field, since

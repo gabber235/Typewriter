@@ -395,6 +395,17 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
           return adornments.around(dropdown);
         },
       ),
+      beside: options?.presentation == skir.ChoicePresentation.radio
+          ? null
+          : (context) => choices.length > 3 || allowCustom
+                ? _wide(184)(context)
+                : max(
+                    _wide(96)(context),
+                    ChoiceBar.widthFor(context, [
+                      for (final choice in choices)
+                        Choice(value: choice.id, label: choice.label),
+                    ]),
+                  ),
     );
   }
 

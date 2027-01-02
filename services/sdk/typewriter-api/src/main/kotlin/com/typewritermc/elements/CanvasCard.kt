@@ -19,6 +19,7 @@ import com.typewritermc.presentation.ContainerStyle
 import com.typewritermc.presentation.FontWeight
 import com.typewritermc.presentation.IconOptions
 import com.typewritermc.presentation.Layout
+import com.typewritermc.presentation.PresentationColor
 import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.PresentationRadius
 import com.typewritermc.presentation.PresentationShape
@@ -39,6 +40,7 @@ import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.literalColor
 import com.typewritermc.presentation.now
 import com.typewritermc.presentation.number
+import com.typewritermc.presentation.on
 import com.typewritermc.presentation.otherwise
 import com.typewritermc.presentation.outcome
 import com.typewritermc.presentation.presentationPart
@@ -60,6 +62,8 @@ object CanvasCard {
     val icon = presentationPart<Element>("card.icon")
     val label = presentationPart<Element>("card.label")
     val content = presentationPart<Element>("card.content")
+    val entering = presentationPart<Element>("card.entering")
+    val leaving = presentationPart<Element>("card.leaving")
 }
 
 /** The place where a type says how its card differs. Only [canvasCard] makes one. */
@@ -97,6 +101,33 @@ fun title(words: Expr<String, Handled>) = CanvasCard.label { resourceLabel(words
 context(_: CanvasCardScope, _: Layout)
 fun content(body: Layout.() -> Unit) = CanvasCard.content(body)
 
+/** What stands on the line that comes in, just outside the card. It is nothing for most, so one that is there stands out. */
+context(_: CanvasCardScope, _: Layout)
+fun entering(body: Layout.() -> Unit) = CanvasCard.entering(body)
+
+/** What stands on the line that goes out, just outside the card. */
+context(_: CanvasCardScope, _: Layout)
+fun leaving(body: Layout.() -> Unit) = CanvasCard.leaving(body)
+
+/** A small sign beside a card, which says [meaning] to who points at it. */
+fun Layout.cardSign(
+    icon: String,
+    meaning: String,
+    color: PresentationColor,
+) = tooltip(literal(meaning)) {
+    container(ContainerStyle(background = color, foreground = color.on(), radius = PresentationRadius.Custom(literal(SIGN / 2)))) {
+        size(width = SIGN, height = SIGN) {
+            align(PresentationAlignment.CENTER) { icon(literal(icon), IconOptions(size = 10.0, color = color.on())) }
+        }
+    }
+}
+
+/** How large a [cardSign] is. */
+private const val SIGN = 14.0
+
+/** How far a [cardSign] stands from its card. */
+private const val SIGN_AWAY = 2.0
+
 /** The [icon], and the [label] beside it. [end] comes behind them, and is the first to go where there is little room. */
 fun Layout.cardWords(
     icon: Layout.() -> Unit = { CanvasCard.icon() },
@@ -121,7 +152,15 @@ fun Layout.cardDetail(words: Expr<String, Handled>) =
 object ElementCard : Authoring {
     val card =
         ElementDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            resourceGround(CanvasCard.outline) { CanvasCard.content() }
+            stack {
+                resourceGround(CanvasCard.outline) { CanvasCard.content() }
+                positioned(top = number(0.0), bottom = number(0.0), start = number(-SIGN - SIGN_AWAY)) {
+                    align(PresentationAlignment.CENTER) { CanvasCard.entering() }
+                }
+                positioned(top = number(0.0), bottom = number(0.0), end = number(-SIGN - SIGN_AWAY)) {
+                    align(PresentationAlignment.CENTER) { CanvasCard.leaving() }
+                }
+            }
         }
 
     val parts =
@@ -130,6 +169,8 @@ object ElementCard : Authoring {
             icon { resourceMark() }
             title(appearance.name)
             content { cardWords() }
+            entering {}
+            leaving {}
         }
 }
 

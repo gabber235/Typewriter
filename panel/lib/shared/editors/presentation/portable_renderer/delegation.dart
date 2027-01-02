@@ -528,11 +528,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       );
     }
     placeNumbers();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space4,
-      children: children,
-    );
+    return StepColumn(gap: context.spacing.space4, children: children);
   }
 
   skir.TypeSelection? _selectionFor(
@@ -714,20 +710,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
             ),
           ),
         skir.RepresentationTemplate_linkWrapper() =>
-          skir.PresentationElement.wrapLinkInput(
-            skir.LinkControl(
-              control: control,
-              appearance: null,
-              content: null,
-              inputAppearance: null,
-              inputContent: null,
-              popup: null,
-              allowReorder: true,
-              candidatePolicy: null,
-              rejectionDisplay: skir.LinkRejectionDisplay.disabled,
-              sourceId: null,
-            ),
-          ),
+          skir.PresentationElement.wrapLinkInput(_plainLink(control)),
         _ => null,
       };
     }
@@ -814,6 +797,7 @@ final _kindChoiceId = skir.PresentationId(
 
 skir.BoundControl _generatedControl(skir.BindingRef reference) =>
     skir.BoundControl(
+      formulaChoice: null,
       binding: reference,
       label: null,
       description: null,

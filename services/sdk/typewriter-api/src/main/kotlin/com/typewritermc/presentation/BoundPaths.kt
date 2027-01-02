@@ -52,3 +52,10 @@ internal fun <V> placeOf(
     val input = ExpressionInput(binding = field.bindingId, path = field.path)
     return Expr { ExpressionNode.createBoundPath(input = input, type = type) }
 }
+
+/** The field this is the place of. */
+internal fun Expr<out BoundPath<*>, MayBeMissing>.field(): BindingRef {
+    val place =
+        requireNotNull(toNode() as? ExpressionNode.BoundPathWrapper) { "Actions are for the place of a field." }
+    return BindingRef(bindingId = place.value.input.binding, path = place.value.input.path)
+}

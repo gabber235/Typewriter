@@ -195,6 +195,7 @@ void main() {
     );
     final control = searchControl(
       control: skir.BoundControl(
+        formulaChoice: null,
         binding: skir.BindingRef(
           bindingId: target,
           path: skir.ValuePath(segments: const []),

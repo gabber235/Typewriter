@@ -57,24 +57,28 @@ object TagInspectorPresentation : Authoring {
         TagDefinition.presentation {
             val tagOptions = libraryTagCollectionSource()
             inspectorLayout {
-                name {
-                    label("Name")
-                    textInput { onComplete { value.trim() } }
-                }
-                color {
-                    label("Color")
-                    colorInput { includeAlpha(false) }
-                }
-                parents {
-                    label("Parents")
-                    collectionInput { items { linkInput() } }
+                section {
+                    name {
+                        label("Name")
+                        textInput { onComplete { value.trim() } }
+                    }
+                    color {
+                        label("Color")
+                        colorInput { includeAlpha(false) }
+                    }
+                    parents {
+                        label("Parents")
+                        collectionInput { items { linkInput() } }
+                    }
                 }
                 tagInheritanceSection("inheritance", "Tags that apply", tagOptions, expressions.parents.map { target })
                 inspectorSection("placement", "Placement", input = placement.input) {
                     placement(using = PlacementSdkProvider)
                 }
-                remainingFields {
-                    exclude(taxonomy)
+                section {
+                    remainingFields {
+                        exclude(taxonomy)
+                    }
                 }
             }
         }
@@ -134,20 +138,22 @@ object PageInspectorPresentation : Authoring {
     val pageView =
         PageDefinition.presentation {
             inspectorLayout {
-                name {
-                    label("Name")
-                    textInput { onComplete { value.trim() } }
-                }
-                chapter {
-                    label("Chapter")
-                    textInput { onComplete { value.trim() } }
-                }
-                book {
-                    label("Book")
-                    linkInput()
-                }
-                remainingFields {
-                    exclude(elements)
+                section {
+                    name {
+                        label("Name")
+                        textInput { onComplete { value.trim() } }
+                    }
+                    chapter {
+                        label("Chapter")
+                        textInput { onComplete { value.trim() } }
+                    }
+                    book {
+                        label("Book")
+                        linkInput()
+                    }
+                    remainingFields {
+                        exclude(elements)
+                    }
                 }
             }
         }
