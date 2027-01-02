@@ -43,13 +43,6 @@ void main() {
       asked.clear();
     }
 
-    Future<void> doubleClick(WidgetTester tester, Offset at) async {
-      await tester.tapAt(at);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tapAt(at);
-      await tester.pump();
-    }
-
     testWidgets("moves the window by its empty room", (tester) async {
       await show(tester);
 
@@ -61,24 +54,17 @@ void main() {
       expect(asked, isEmpty, reason: "the page is no title bar");
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-    testWidgets("zooms the window with a double click beside the buttons", (
-      tester,
-    ) async {
+    testWidgets("hears the clicks beside the buttons", (tester) async {
       await show(tester);
 
-      await doubleClick(tester, const Offset(200, 20));
-      expect(asked, ["zoom"]);
+      await tester.tapAt(const Offset(200, 20));
+      expect(asked, ["click"]);
 
       asked.clear();
-      await doubleClick(tester, tester.getCenter(find.text("Search")));
-      expect(pressed, 2);
+      await tester.tap(find.text("Search"));
+      await tester.tapAt(const Offset(200, 90));
+      expect(pressed, 1);
       expect(asked, isEmpty);
-
-      await tester.tapAt(const Offset(200, 20));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.tapAt(const Offset(200, 20));
-      await tester.pump(const Duration(seconds: 1));
-      expect(asked, isEmpty, reason: "two slow clicks are no double click");
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets("leaves two fingers on a trackpad to the page", (tester) async {
@@ -147,7 +133,7 @@ void main() {
       await show(tester);
 
       await tester.dragFrom(const Offset(200, 20), const Offset(40, 10));
-      await doubleClick(tester, const Offset(200, 20));
+      await tester.tapAt(const Offset(200, 20));
       expect(asked, isEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
@@ -188,7 +174,9 @@ void main() {
         await WindowBar.prepare();
         await tester.pumpPanel(
           const [],
-          at: const PanelLocation.component(SizedBox.expand()),
+          at: const PanelLocation.component(
+            ColoredBox(color: Colors.white, child: SizedBox.expand()),
+          ),
         );
         asked.clear();
       }
@@ -276,6 +264,7 @@ void main() {
           buttons: kSecondaryButton,
           kind: PointerDeviceKind.mouse,
         );
+        await tester.pump();
         expect(asked, ["menu"]);
 
         asked.clear();

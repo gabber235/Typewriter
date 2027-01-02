@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include <cstdlib>
 #include <string>
 
 namespace {
@@ -96,7 +97,9 @@ void WindowBar::HandleCall(const flutter::MethodCall<EncodableValue>& call,
   }
   if (method == "drag") {
     Drag();
-  } else if (method == "zoom" || method == "maximize") {
+  } else if (method == "click") {
+    Click();
+  } else if (method == "maximize") {
     ToggleMaximized();
   } else if (method == "menu") {
     PostMessage(window_, kShowMenuMessage, 0, 0);
@@ -256,6 +259,24 @@ void WindowBar::Drag() {
   PassToView(WM_LBUTTONUP, 0, place);
   ReleaseCapture();
   PostMessage(window_, WM_NCLBUTTONDOWN, HTCAPTION, place);
+}
+
+// The second click of two maximizes the window, as fast and as near as the
+// person chose for a double click.
+void WindowBar::Click() {
+  POINT point;
+  GetCursorPos(&point);
+  const DWORD now = GetTickCount();
+  const bool second =
+      clicked_ && now - clicked_->time <= GetDoubleClickTime() &&
+      abs(point.x - clicked_->point.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
+      abs(point.y - clicked_->point.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+  if (second) {
+    clicked_ = std::nullopt;
+    ToggleMaximized();
+  } else {
+    clicked_ = FirstClick{now, point};
+  }
 }
 
 void WindowBar::ToggleMaximized() {

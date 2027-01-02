@@ -39,7 +39,6 @@ static void my_application_activate(GApplication* application) {
                          g_object_unref);
 
   gtk_window_set_default_size(window, 1280, 720);
-  gtk_widget_show(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
@@ -47,6 +46,12 @@ static void my_application_activate(GApplication* application) {
   FlView* view = fl_view_new(project);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+
+  // The view draws its first frame before the window shows, so nobody sees an
+  // empty one.
+  g_signal_connect_swapped(view, "first-frame", G_CALLBACK(gtk_window_present),
+                           window);
+  gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   window_bar_attach(window_bar, view);

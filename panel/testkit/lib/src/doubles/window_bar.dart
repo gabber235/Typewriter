@@ -16,7 +16,7 @@ class FakeWindowBar extends WindowBar {
   void menu() {}
 
   @override
-  void zoom() => press(WindowButton.maximize);
+  void click() {}
 
   @override
   void press(WindowButton button) {

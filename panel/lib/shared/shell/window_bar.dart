@@ -95,8 +95,9 @@ class WindowBar extends _$WindowBar {
   /// Lets the window follow the pointer that is down now.
   void drag() => _ask("drag");
 
-  /// Does what the user chose for a double click on a title bar.
-  void zoom() => _ask("zoom");
+  /// Tells of a click, as the system knows how fast two of them make a double
+  /// click and what the person chose for that.
+  void click() => _ask("click");
 
   /// Opens the menu of the window where the pointer is. A Mac has none.
   void menu() {
@@ -108,10 +109,10 @@ class WindowBar extends _$WindowBar {
   void _ask(String what) => unawaited(_channel.invokeMethod<void>(what));
 }
 
-/// Moves the window by what [child] shows at its top, and zooms it there with a
-/// double click. What is pressed or dragged by itself stays with its own, and so
+/// Moves the window by what [child] shows at its top, and gives the window the
+/// clicks there. What is pressed or dragged by itself stays with its own, and so
 /// do the buttons of the window.
-class WindowBarRegion extends HookConsumerWidget {
+class WindowBarRegion extends ConsumerWidget {
   const WindowBarRegion({required this.child, super.key});
 
   final Widget child;
@@ -123,33 +124,12 @@ class WindowBarRegion extends HookConsumerWidget {
         (it) => it == null ? null : (left: it.leftRoom, right: it.rightRoom),
       ),
     );
-    final first = useRef<({Timer until, Offset at})?>(null);
-    useEffect(
-      () =>
-          () => first.value?.until.cancel(),
-      const [],
-    );
     bool isInBar(PointerEvent event) {
       if (room == null) return false;
       final Offset(:dx, :dy) = event.localPosition;
       return dy < WindowBar.height &&
           dx >= room.left &&
           dx < context.size!.width - room.right;
-    }
-
-    void tap(TapUpDetails details) {
-      final before = first.value;
-      before?.until.cancel();
-      if (before != null &&
-          (details.globalPosition - before.at).distance < kDoubleTapSlop) {
-        first.value = null;
-        ref.read(windowBarProvider.notifier).zoom();
-        return;
-      }
-      first.value = (
-        until: Timer(kDoubleTapTimeout, () => first.value = null),
-        at: details.globalPosition,
-      );
     }
 
     return RawGestureDetector(
@@ -162,15 +142,13 @@ class WindowBarRegion extends HookConsumerWidget {
             ..startsIn = isInBar
             ..onStart = (_) => ref.read(windowBarProvider.notifier).drag(),
         ),
-        // Not a recognizer of double taps, which would make every button in the
-        // bar wait for a second tap.
         _BarTap: GestureRecognizerFactoryWithHandlers<_BarTap>(
           _BarTap.new,
           (one) => one
             ..startsIn = isInBar
-            ..onTapUp = tap
-            ..onSecondaryTapUp = (_) =>
-                ref.read(windowBarProvider.notifier).menu(),
+            ..onTapUp = ((_) => ref.read(windowBarProvider.notifier).click())
+            ..onSecondaryTapUp = ((_) =>
+                ref.read(windowBarProvider.notifier).menu()),
         ),
       },
       child: child,

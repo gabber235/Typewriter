@@ -28,8 +28,8 @@ final class WindowBar {
       case "drag":
         self?.drag()
         result(nil)
-      case "zoom":
-        self?.zoom()
+      case "click":
+        self?.click()
         result(nil)
       default: result(FlutterMethodNotImplemented)
       }
@@ -47,6 +47,9 @@ final class WindowBar {
 
   /// The press that Flutter has now.
   private var press: NSEvent?
+
+  /// How many clicks in a row the newest press makes.
+  private var clicks = 0
 
   /// The room the buttons of the window take, or nil while it has none.
   private var controls: [String: Double]? {
@@ -68,6 +71,7 @@ final class WindowBar {
       // The first click on a window behind others brings it forward.
       guard window.isKeyWindow, isInBar(event.locationInWindow) else { return false }
       press = event
+      clicks = event.clickCount
       flutter.mouseDown(with: event)
     case .leftMouseDragged where press != nil:
       flutter.mouseDragged(with: event)
@@ -95,8 +99,9 @@ final class WindowBar {
     window.performDrag(with: press)
   }
 
-  /// What the user chose for a double click on a title bar.
-  private func zoom() {
+  /// Does what the user chose for a double click on a title bar.
+  private func click() {
+    guard clicks > 0, clicks.isMultiple(of: 2) else { return }
     switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
     case "None": break
     case "Minimize": window?.performMiniaturize(nil)

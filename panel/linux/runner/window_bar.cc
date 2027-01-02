@@ -9,6 +9,9 @@ struct _WindowBar {
 
   // The newest press, which the system wants to know to move the window.
   GdkEvent* press;
+
+  // How many clicks in a row it makes.
+  gint clicks;
 };
 
 G_DEFINE_TYPE(WindowBar, window_bar, G_TYPE_OBJECT)
@@ -60,8 +63,9 @@ static FlValue* controls(WindowBar* self) {
   fl_value_set_string_take(
       controls, "maximized",
       fl_value_new_bool((state & GDK_WINDOW_STATE_MAXIMIZED) != 0));
-  fl_value_set_string_take(controls, "active",
-                           fl_value_new_bool(gtk_window_is_active(self->window)));
+  fl_value_set_string_take(
+      controls, "active",
+      fl_value_new_bool((state & GDK_WINDOW_STATE_FOCUSED) != 0));
   return controls;
 }
 
@@ -85,10 +89,23 @@ static void pressed_cb(WindowBar* self, gint count, gdouble x, gdouble y,
   if (event == nullptr) return;
   g_clear_pointer(&self->press, gdk_event_free);
   self->press = gdk_event_copy(event);
+  self->clicks = count;
+}
+
+// Whether the press still goes on. A busy app asks for the drag after the
+// release, and the window would then follow a pointer that holds nothing.
+static bool is_held(const GdkEvent* press) {
+  guint button = 0;
+  if (!gdk_event_get_button(press, &button)) return true;
+  GdkModifierType state = static_cast<GdkModifierType>(0);
+  gdk_window_get_device_position(gdk_event_get_window(press),
+                                 gdk_event_get_device(press), nullptr, nullptr,
+                                 &state);
+  return (state & GDK_BUTTON1_MASK) != 0;
 }
 
 static void drag(WindowBar* self) {
-  if (self->press == nullptr) return;
+  if (self->press == nullptr || !is_held(self->press)) return;
   // The system keeps the rest of the press, so Flutter has to hear that it lost
   // it.
   GtkWidget* pressed = gtk_get_event_widget(self->press);
@@ -144,8 +161,8 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
     result = controls(self);
   } else if (g_str_equal(method, "drag")) {
     drag(self);
-  } else if (g_str_equal(method, "zoom")) {
-    act(self, "gtk-titlebar-double-click");
+  } else if (g_str_equal(method, "click")) {
+    if (self->clicks % 2 == 0) act(self, "gtk-titlebar-double-click");
   } else if (g_str_equal(method, "menu")) {
     act(self, "gtk-titlebar-right-click");
   } else if (g_str_equal(method, "minimize")) {
@@ -202,8 +219,6 @@ WindowBar* window_bar_new(GtkWindow* window, gboolean replaces) {
 
   g_signal_connect_object(window, "window-state-event",
                           G_CALLBACK(window_state_cb), self, G_CONNECT_SWAPPED);
-  g_signal_connect_object(window, "notify::is-active", G_CALLBACK(tell), self,
-                          G_CONNECT_SWAPPED);
   g_signal_connect_object(gtk_widget_get_settings(GTK_WIDGET(window)),
                           "notify::gtk-decoration-layout", G_CALLBACK(tell),
                           self, G_CONNECT_SWAPPED);

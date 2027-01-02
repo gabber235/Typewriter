@@ -34,6 +34,11 @@ class WindowBar {
                                        LPARAM lparam);
 
  private:
+  struct FirstClick {
+    DWORD time;
+    POINT point;
+  };
+
   static LRESULT CALLBACK ViewProc(HWND view, UINT message, WPARAM wparam,
                                    LPARAM lparam) noexcept;
 
@@ -47,6 +52,7 @@ class WindowBar {
   bool IsOnMaximize(POINT point) const;
   void PassToView(UINT message, WPARAM wparam, LPARAM lparam);
   void Drag();
+  void Click();
   void ToggleMaximized();
   void ShowMenu();
 
@@ -55,6 +61,7 @@ class WindowBar {
   WNDPROC view_proc_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   bool active_ = false;
+  std::optional<FirstClick> clicked_;
 
   // Whether the pointer is on the maximize button, which belongs to the frame.
   bool on_maximize_ = false;
