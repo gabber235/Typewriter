@@ -29,7 +29,7 @@ class FormulaDisplayScope extends HookWidget {
     final answer = useState<_Display?>(null);
     final observation = useListenableSelector(
       formula?.changes,
-      () => formula?.observation(),
+      formula?.observation ?? () => null,
     );
     useEffect(() {
       if (formula == null) return null;

@@ -95,6 +95,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     host: host,
     hostContext: hostContext,
     projectedWriters: Map.unmodifiable(projectedWriters),
+    reads: null,
   );
 
   const factory PortablePresentationScope._value({
@@ -152,7 +153,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
 
     /// Who remembers what is read through this scope, or null outside a
     /// [PortablePart].
-    RememberedReads<PortablePresentationScope>? reads,
+    required RememberedReads<PortablePresentationScope>? reads,
   }) = _PortablePresentationScope;
   const PortablePresentationScope._();
 
