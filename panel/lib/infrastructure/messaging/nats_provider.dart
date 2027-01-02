@@ -204,6 +204,16 @@ class NatsLifecycle extends _$NatsLifecycle {
   }
 }
 
+/// Whether the panel had a connection and lost it, for work that repeats by
+/// itself. What it sends then can only fail. A first connection is no loss,
+/// since a request waits for it.
+extension NatsLoss on Ref {
+  bool get natsIsLost => switch (read(natsProvider).value?.connectionState) {
+    NatsReconnecting() || NatsFailed() || NatsClosed() => true,
+    NatsConnecting() || NatsConnected() || null => false,
+  };
+}
+
 void _logConnectionState(NatsConnectionState connectionState) {
   final message = switch (connectionState) {
     NatsReconnecting(:final failure) || NatsFailed(:final failure) =>

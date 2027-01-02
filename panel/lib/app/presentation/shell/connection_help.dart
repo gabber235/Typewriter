@@ -7,31 +7,6 @@ part "connection_help.g.dart";
 @riverpod
 VoidCallback? panelReload(Ref ref) => kIsWeb ? reloadPanel : null;
 
-/// The waiting between the attempts of something that fails, for as long as
-/// the widget lives.
-///
-/// [failed] tells one failed attempt from the next, and is null while nothing
-/// failed or trying again makes no sense. Once it [works] the pauses start
-/// over.
-RetryWait useRetryWait({
-  required Object? failed,
-  required bool works,
-  required VoidCallback attempt,
-  List<Duration>? pauses,
-}) {
-  final latest = useRef(attempt)..value = attempt;
-  final wait = useMemoized(
-    () => RetryWait(() => latest.value(), onlineAgain: networkReturns()),
-  );
-  useEffect(() => wait.dispose, [wait]);
-  useEffect(() {
-    if (works) wait.succeeded();
-    if (failed != null) wait.failed(pauses: pauses);
-    return null;
-  }, [wait, failed, works, pauses]);
-  return wait;
-}
-
 /// Stands where the panel would be while it cannot get going: what happened,
 /// what gets a person out of here, and what to send us when nothing does.
 ///

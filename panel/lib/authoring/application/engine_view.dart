@@ -170,6 +170,10 @@ class EngineView extends _$EngineView {
   };
 
   Future<void> _renew(EngineViewState open) async {
+    // Without a connection nothing renews it. The first turn after the
+    // connection is back tells whether the engine still knows the view, and a
+    // new connection replaces the view.
+    if (ref.natsIsLost) return;
     try {
       await _ask(
         open,

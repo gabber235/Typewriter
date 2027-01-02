@@ -38,13 +38,16 @@ sealed class EngineEventResult with _$EngineEventResult {
 /// opened anew only when no earlier attempt can have reached the old one,
 /// because the event may have run there.
 class EngineEvents {
-  EngineEvents({required this.request, required this.tab});
+  EngineEvents({required this.request, required this.tab, required this.lost});
 
   final Future<skir.EmitEventResponse> Function(skir.EmitEventRequest request)
   request;
 
   /// The presence session of this tab, which the result returns to.
   final String tab;
+
+  /// Whether the connection is gone, so that asking can only fail.
+  final bool Function() lost;
 
   _Gateway? _gateway;
   final _questions = _Turns(_questionsAtOnce);
@@ -105,6 +108,7 @@ class EngineEvents {
     skir.DataValue event,
     skir.EventTarget target,
   ) async {
+    if (lost()) return const ActionAvailability.unavailable(_unreachable);
     try {
       final response = await request(
         skir.EmitEventRequest.createCheck(
@@ -449,6 +453,7 @@ extension EngineEventFeedback on EngineEventResult {
 EngineEvents engineEvents(Ref ref, AuthoringScope scope) {
   final events = EngineEvents(
     tab: tabSessionId(),
+    lost: () => ref.natsIsLost,
     request: (request) async {
       final userId = await ref.read(userIdProvider.future);
       if (userId == null) throw ApiException.notAuthenticated();

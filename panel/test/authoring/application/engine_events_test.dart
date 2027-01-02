@@ -63,6 +63,7 @@ void main() {
     fakeAsync((async) {
       final events = EngineEvents(
         tab: "tab-1",
+        lost: () => false,
         request: (request) async {
           if (request case skir.EmitEventRequest_emitWrapper(:final value)) {
             emits.add(value);
@@ -181,6 +182,7 @@ void main() {
     fakeAsync((async) {
       final events = EngineEvents(
         tab: "tab-1",
+        lost: () => false,
         request: (request) async {
           if (request case skir.EmitEventRequest_editWrapper(:final value)) {
             edits.add(value);
@@ -224,6 +226,7 @@ void main() {
       final requests = <skir.EmitEventRequest>[];
       final events = EngineEvents(
         tab: "tab-1",
+        lost: () => false,
         request: (request) async {
           requests.add(request);
           return answer();
