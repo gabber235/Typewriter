@@ -81,8 +81,8 @@ class ActionRow extends ConsumerWidget {
   }
 }
 
-/// Keeps the row in the background of the work, until the pointer comes to it
-/// or it is [needed] to show how far a held action is.
+/// Keeps the row in the background of the work, until the pointer or the
+/// keyboard comes to it or it is [needed] to show how far a held action is.
 class _StepsBack extends HookWidget {
   const _StepsBack({required this.needed, required this.builder});
 
@@ -93,8 +93,13 @@ class _StepsBack extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final near = useState(false);
-    final full = near.value || needed || MediaQuery.highContrastOf(context);
+    final hovered = useState(false);
+    final focused = useState(false);
+    final full =
+        hovered.value ||
+        focused.value ||
+        needed ||
+        MediaQuery.highContrastOf(context);
     final vsync = useSingleTickerProvider();
     final strength = useMemoized(() => _Strength(vsync, full ? 1 : _back), [
       vsync,
@@ -103,7 +108,7 @@ class _StepsBack extends HookWidget {
     useEffect(() {
       strength.goTo(
         full ? 1 : _back,
-        // Who holds a key looks for that action at once.
+        // Who holds a key looks for that action, so it does not wait its turn.
         spread: needed ? Duration.zero : context.motion(280.ms),
         takes: context.motion(full ? 180.ms : 320.ms),
       );
@@ -111,9 +116,15 @@ class _StepsBack extends HookWidget {
     }, [full]);
     return MouseRegion(
       hitTestBehavior: HitTestBehavior.translucent,
-      onEnter: (_) => near.value = true,
-      onExit: (_) => near.value = false,
-      child: RepaintBoundary(child: builder(strength)),
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: (inside) => focused.value = inside,
+        child: RepaintBoundary(child: builder(strength)),
+      ),
     );
   }
 }

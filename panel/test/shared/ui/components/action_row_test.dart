@@ -134,6 +134,7 @@ void main() {
       final back = _strengths(tester);
       expect(back.toSet(), hasLength(1));
       expect(back.first, lessThan(1));
+      expect(_faded(tester, back.first), hasLength(back.length));
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
@@ -145,6 +146,7 @@ void main() {
       expect(coming.first, greaterThan(coming.last));
       await tester.pumpAndSettle();
       expect(_strengths(tester).toSet(), {1});
+      expect(_faded(tester, back.first), isEmpty);
 
       await mouse.moveTo(Offset.zero);
       await _frames(tester, 12);
@@ -176,6 +178,37 @@ void main() {
       expect(last.max, greaterThan(back.last), reason: "it still comes by");
       await tester.pumpAndSettle();
       expect(_strengths(tester), back);
+    });
+
+    testWidgets("comes forward while the keyboard is in it", (tester) async {
+      await show(tester);
+      final back = _strengths(tester);
+      expect(back.first, lessThan(1));
+
+      final elsewhere = primaryFocus!;
+      Focus.of(tester.element(find.text("New book"))).requestFocus();
+      await tester.pumpAndSettle();
+      expect(_strengths(tester).toSet(), {1});
+
+      elsewhere.requestFocus();
+      await tester.pumpAndSettle();
+      expect(_strengths(tester), back);
+    });
+
+    testWidgets("never steps back for who needs high contrast", (tester) async {
+      await show(tester);
+      expect(_strengths(tester).first, lessThan(1));
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(
+            disableAnimations: true,
+            highContrast: true,
+          );
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpAndSettle();
+      expect(_strengths(tester).toSet(), {1});
     });
   });
 
@@ -364,6 +397,12 @@ Future<void> _frames(WidgetTester tester, int count) async {
     await tester.pump(const Duration(milliseconds: 16));
   }
 }
+
+/// What is drawn at [strength].
+Iterable<OpacityLayer> _faded(WidgetTester tester, double strength) => tester
+    .layers
+    .whereType<OpacityLayer>()
+    .where((layer) => layer.alpha == Color.getAlphaFromOpacity(strength));
 
 /// How strongly each action of the row is drawn, from left to right.
 List<double> _strengths(WidgetTester tester) => tester
