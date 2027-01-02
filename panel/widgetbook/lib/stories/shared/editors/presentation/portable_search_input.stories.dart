@@ -14,12 +14,6 @@ import "package:widgetbook_workspace/support/story.dart";
   path: "Inspector/Fields",
 )
 Widget authoredSearchInputUseCase(BuildContext context) {
-  final width = context.knobs.double.slider(
-    label: "Search width",
-    initialValue: 360,
-    min: 240,
-    max: 700,
-  );
   final choices = context.knobs.object.segmented(
     label: "Choices",
     options: const ["Rewards", "None", "Servers"],
@@ -34,7 +28,7 @@ Widget authoredSearchInputUseCase(BuildContext context) {
         : context.knobs.startsOpen([Press.first<PortableSearchInput>()]),
     at: PanelLocation.component(
       SizedBox(
-        width: width,
+        width: 360,
         child: choices == "Servers"
             ? _ReportedStory(readOnly: readOnly)
             : _SearchInputStory(

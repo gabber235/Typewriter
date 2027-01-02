@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Typewriter character",
   type: TypewriterCharacter,
-  path: "Building blocks/Loading, empty and error",
+  path: "Building blocks/Loading and motion",
 )
 Widget typewriterCharacterUseCase(BuildContext context) => Story(
   const [],

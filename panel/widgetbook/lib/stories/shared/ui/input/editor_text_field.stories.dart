@@ -4,6 +4,7 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
 /// Everything a text field can have, as the form of one character.
 ///
@@ -13,7 +14,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Text field",
   type: EditorTextField,
-  path: "Building blocks/Text fields",
+  path: "Building blocks/Fields",
 )
 Widget textFieldUseCase(BuildContext context) => Story(
   const [],
@@ -24,9 +25,7 @@ Widget textFieldUseCase(BuildContext context) => Story(
     ))
       Press.on("Walking pause"),
   ],
-  at: const PanelLocation.component(
-    SizedBox(width: 460, child: _CharacterForm()),
-  ),
+  at: const PanelLocation.component(_CharacterForm()),
 );
 
 class _CharacterForm extends HookWidget {
@@ -36,150 +35,121 @@ class _CharacterForm extends HookWidget {
   Widget build(BuildContext context) {
     final delay = useState<int?>(30);
     final speed = useState<int?>(null);
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(context.spacing.space6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: context.spacing.space8,
-        children: [
-          _Part("Around the text: an icon, a button", [
-            const EditorTextField(
-              semanticLabel: "Name",
-              text: "Old Fisherman",
-              look: FieldLook(
-                hint: "Name",
-                leading: Icon(Icons.person_outline),
-              ),
+    return StoryGroups(
+      width: 508,
+      groups: [
+        StoryGroup("Around the text: an icon, a button", [
+          const EditorTextField(
+            semanticLabel: "Name",
+            text: "Old Fisherman",
+            look: FieldLook(hint: "Name", leading: Icon(Icons.person_outline)),
+          ),
+          _Seconds(
+            label: "Respawn delay",
+            value: delay.value,
+            onChanged: (value) => delay.value = value,
+          ),
+          EditorTextField(
+            semanticLabel: "Skin",
+            look: FieldLook(
+              hint: "Name of a player with the skin",
+              trailing: [
+                Button.icon(
+                  label: "Choose a skin",
+                  icon: const Icon(Icons.checkroom_rounded),
+                  size: ButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
             ),
-            _Seconds(
-              label: "Respawn delay",
-              value: delay.value,
-              onChanged: (value) => delay.value = value,
+          ),
+        ], stacked: true),
+        StoryGroup("Below it: help, a length, a warning, a problem", [
+          const EditorTextField(
+            semanticLabel: "Nickname",
+            text: "Fish",
+            entry: TextEntry(limit: 16),
+            look: FieldLook(help: "Players see this above their head"),
+          ),
+          const EditorTextField(
+            semanticLabel: "Title",
+            text: "Mr",
+            look: FieldLook(warning: "This title is very short"),
+          ),
+          const EditorTextField(
+            semanticLabel: "Identifier",
+            text: "old_fisherman",
+            look: FieldLook(error: "Another character already has this"),
+          ),
+        ], stacked: true),
+        StoryGroup("Checked, and one for four characters that differ", [
+          EditorTextField(
+            semanticLabel: "Email",
+            text: "fisherman@harbor.com",
+            validator: (text) => text != null && text.contains(".")
+                ? null
+                : "Write the whole address, such as name@example.com",
+            look: const FieldLook(
+              hint: "Email",
+              leading: Icon(Icons.mail_outline),
             ),
-            EditorTextField(
-              semanticLabel: "Skin",
-              look: FieldLook(
-                hint: "Name of a player with the skin",
-                trailing: [
-                  Button.icon(
-                    label: "Choose a skin",
-                    icon: const Icon(Icons.checkroom_rounded),
-                    size: ButtonSize.small,
-                    onPressed: () {},
-                  ),
-                ],
-              ),
-            ),
-          ]),
-          _Part("Below it: help, a length, a warning, a problem", [
-            const EditorTextField(
-              semanticLabel: "Nickname",
-              text: "Fish",
-              entry: TextEntry(limit: 16),
-              look: FieldLook(help: "Players see this above their head"),
-            ),
-            const EditorTextField(
-              semanticLabel: "Title",
-              text: "Mr",
-              look: FieldLook(warning: "This title is very short"),
-            ),
-            const EditorTextField(
-              semanticLabel: "Identifier",
-              text: "old_fisherman",
-              look: FieldLook(error: "Another character already has this"),
-            ),
-          ]),
-          _Part("Checked, and one for four characters that differ", [
-            EditorTextField(
-              semanticLabel: "Email",
-              text: "fisherman@harbor.com",
-              validator: (text) => text != null && text.contains(".")
-                  ? null
-                  : "Write the whole address, such as name@example.com",
-              look: const FieldLook(
-                hint: "Email",
-                leading: Icon(Icons.mail_outline),
-              ),
-            ),
-            _Seconds(
-              label: "Walking pause",
-              mixed: speed.value == null,
-              value: speed.value,
-              onChanged: (value) => speed.value = value,
-            ),
-          ]),
-          _Part("A card at the field, with anything in it", [
-            EditorTextField(
-              semanticLabel: "Shop sign",
-              text: "Fresh fish",
-              look: FieldLook(
-                leading: const Icon(Icons.storefront_outlined),
-                card: Builder(
-                  builder: (context) => Padding(
-                    padding: EdgeInsets.all(context.spacing.space3),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: context.spacing.space2,
-                      children: const [
-                        Icon(Icons.visibility_outlined, size: 18),
-                        Text("Players read this above the door"),
-                      ],
-                    ),
+          ),
+          _Seconds(
+            label: "Walking pause",
+            mixed: speed.value == null,
+            value: speed.value,
+            onChanged: (value) => speed.value = value,
+          ),
+        ], stacked: true),
+        StoryGroup("A card at the field, with anything in it", [
+          EditorTextField(
+            semanticLabel: "Shop sign",
+            text: "Fresh fish",
+            look: FieldLook(
+              leading: const Icon(Icons.storefront_outlined),
+              card: Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.all(context.spacing.space3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: context.spacing.space2,
+                    children: const [
+                      Icon(Icons.visibility_outlined, size: 18),
+                      Text("Players read this above the door"),
+                    ],
                   ),
                 ),
               ),
             ),
-          ]),
-          const _Part("Several lines", [
-            EditorTextField(
-              semanticLabel: "Greeting",
-              entry: TextEntry(minLines: 3, maxLines: 6, limit: 160),
-              text:
-                  "You there! Have you seen my lantern?\n"
-                  "I lost it near the old pier.",
-              look: FieldLook(hint: "What do they say first?"),
-            ),
-          ]),
-          const _Part("Not to change: read only, unavailable", [
-            EditorTextField(
-              semanticLabel: "Made from the name",
-              readOnly: true,
-              text: "old_fisherman",
-              look: FieldLook(help: "Made from the name"),
-            ),
-            EditorTextField(
-              semanticLabel: "Unavailable",
-              enabled: false,
-              text: "Harbor",
-              look: FieldLook(leading: Icon(Icons.place_outlined)),
-            ),
-          ]),
-        ],
-      ),
+          ),
+        ], stacked: true),
+        const StoryGroup("Several lines", [
+          EditorTextField(
+            semanticLabel: "Greeting",
+            entry: TextEntry(minLines: 3, maxLines: 6, limit: 160),
+            text:
+                "You there! Have you seen my lantern?\n"
+                "I lost it near the old pier.",
+            look: FieldLook(hint: "What do they say first?"),
+          ),
+        ], stacked: true),
+        const StoryGroup("Not to change: read only, unavailable", [
+          EditorTextField(
+            semanticLabel: "Made from the name",
+            readOnly: true,
+            text: "old_fisherman",
+            look: FieldLook(help: "Made from the name"),
+          ),
+          EditorTextField(
+            semanticLabel: "Unavailable",
+            enabled: false,
+            text: "Harbor",
+            look: FieldLook(leading: Icon(Icons.place_outlined)),
+          ),
+        ], stacked: true),
+      ],
     );
   }
-}
-
-class _Part extends StatelessWidget {
-  const _Part(this.title, this.fields);
-
-  final String title;
-  final List<Widget> fields;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: context.spacing.space3,
-    children: [
-      Text(
-        title,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: context.colors.contentSecondary),
-      ),
-      ...fields,
-    ],
-  );
 }
 
 /// Whole seconds, up to an hour.
