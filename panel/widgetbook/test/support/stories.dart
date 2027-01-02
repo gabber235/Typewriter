@@ -162,31 +162,18 @@ Future<void> loadStoryFonts() async {
   }
 }
 
-/// The knob values to render besides the initial ones: each other option of
-/// each choice knob alone, with the other knobs left at their initial values.
-/// Full runs also render each other option in every other window of a story
-/// with a Window knob, since the panel lays its states out differently there.
-List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
-  final others = [
-    for (final knob in knobs)
-      for (final field in knob.fields)
-        for (final option in _otherOptions(field)) (field.name, option),
-  ];
-  final windows = Cases.now == Cases.full
-      ? others.where((other) => other.$1 == "Window")
-      : const <(String, String)>[];
-  return [
-    for (final (name, option) in others) {name: option},
-    for (final (window, size) in windows)
-      for (final (name, option) in others)
-        if (name != window) {window: size, name: option},
-  ];
-}
+/// Every option of the choice [knobs] that is not chosen at the start, with the
+/// knob it belongs to.
+Set<(String knob, String option)> storyOptions(Iterable<Knob> knobs) => {
+  for (final knob in knobs)
+    for (final field in knob.fields)
+      for (final option in _otherOptions(field)) (field.name, option),
+};
 
-/// The knobs whose options are data, such as every type that is published or
-/// every command there is. Those of any other knob are states somebody wrote
-/// down for the story, and always show.
-const _dataKnobs = {"Opens", "Command"};
+/// The knobs whose options are data, such as every type that is published. Those
+/// of any other knob are states somebody wrote down for the story, and always
+/// show.
+const _dataKnobs = {"Opens"};
 
 /// The option labels of a choice field besides the one it starts with, or none
 /// for free input. A short run takes some of the data.

@@ -40,40 +40,168 @@ class ActionRow extends ConsumerWidget {
         .where((action) => action.command.reach == CommandReach.everywhere)
         .length;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.space4,
-        context.spacing.space1,
-        context.spacing.space4,
-        context.spacing.space2,
-      ),
-      child: _ActionRowLayout(
-        leading: everywhere,
-        kept: {
-          for (final (index, action) in actions.indexed)
-            if (isHeld(action) ||
-                action.command == GeneralCommands.showShortcuts)
-              index,
-        },
-        children: [
-          for (final (index, action) in actions.indexed)
-            if (index < everywhere)
-              _ActionShortcutButton(
-                key: ValueKey(action.command),
-                action: action,
-                quiet: true,
-              )
-            else
-              _Arrival(
-                key: ValueKey(action.command),
-                child: _ActionShortcutButton(
+    return _StepsBack(
+      needed: held != null,
+      builder: (strength) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          context.spacing.space4,
+          context.spacing.space1,
+          context.spacing.space4,
+          context.spacing.space2,
+        ),
+        child: _ActionRowLayout(
+          strength: strength,
+          leading: everywhere,
+          kept: {
+            for (final (index, action) in actions.indexed)
+              if (isHeld(action) ||
+                  action.command == GeneralCommands.showShortcuts)
+                index,
+          },
+          children: [
+            for (final (index, action) in actions.indexed)
+              if (index < everywhere)
+                _ActionShortcutButton(
+                  key: ValueKey(action.command),
                   action: action,
-                  held: isHeld(action) ? held : null,
+                  quiet: true,
+                )
+              else
+                _Arrival(
+                  key: ValueKey(action.command),
+                  child: _ActionShortcutButton(
+                    action: action,
+                    held: isHeld(action) ? held : null,
+                  ),
                 ),
-              ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+}
+
+/// Keeps the row in the background of the work, until the pointer or the
+/// keyboard comes to it or it is [needed] to show how far a held action is.
+class _StepsBack extends HookWidget {
+  const _StepsBack({required this.needed, required this.builder});
+
+  static const _back = 0.6;
+
+  final bool needed;
+  final Widget Function(_Strength strength) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final focused = useState(false);
+    final full =
+        hovered.value ||
+        focused.value ||
+        needed ||
+        MediaQuery.highContrastOf(context);
+    final vsync = useSingleTickerProvider();
+    final strength = useMemoized(() => _Strength(vsync, full ? 1 : _back), [
+      vsync,
+    ]);
+    useEffect(() => strength.dispose, [strength]);
+    useEffect(() {
+      strength.goTo(
+        full ? 1 : _back,
+        // Who holds a key looks for that action, so it does not wait its turn.
+        spread: needed ? Duration.zero : context.motion(280.ms),
+        takes: context.motion(full ? 180.ms : 320.ms),
+      );
+      return null;
+    }, [full]);
+    return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: (inside) => focused.value = inside,
+        child: RepaintBoundary(child: builder(strength)),
+      ),
+    );
+  }
+}
+
+/// How strongly each action of the row shows.
+///
+/// A change starts at the left and runs to the right. One that starts before
+/// the last arrived follows it, so the row never turns around halfway.
+class _Strength extends ChangeNotifier {
+  _Strength(TickerProvider vsync, this._before) {
+    _ticker = vsync.createTicker(_tick);
+  }
+
+  late final Ticker _ticker;
+  Duration _now = Duration.zero;
+
+  /// What all of the row showed before the [_changes].
+  double _before;
+  final _changes =
+      <({double to, Duration at, Duration spread, Duration takes})>[];
+
+  void goTo(double to, {required Duration spread, required Duration takes}) {
+    if (to == (_changes.lastOrNull?.to ?? _before)) return;
+    if (takes == Duration.zero) return _settle(to);
+    if (!_ticker.isActive) {
+      _now = Duration.zero;
+      unawaited(_ticker.start());
+    }
+    _changes.add((to: to, at: _now, spread: spread, takes: takes));
+  }
+
+  /// The strength at [place], which goes from 0 at the left to 1 at the right.
+  double at(double place) {
+    var strength = _before;
+    for (final (index, change) in _changes.indexed) {
+      final start = _startOf(index, place);
+      if (_now <= start) break;
+      final next = index + 1 < _changes.length
+          ? _startOf(index + 1, place)
+          : _now;
+      final spent = (next < _now ? next : _now) - start;
+      final part = spent.inMicroseconds / change.takes.inMicroseconds;
+      strength = lerpDouble(
+        strength,
+        change.to,
+        Curves.easeInOut.transform(min(1, part)),
+      )!;
+    }
+    return strength;
+  }
+
+  /// When the change at [index] comes to [place], never before an earlier one.
+  Duration _startOf(int index, double place) => _changes
+      .take(index + 1)
+      .map((change) => change.at + change.spread * place)
+      .reduce((a, b) => a > b ? a : b);
+
+  void _tick(Duration elapsed) {
+    _now = elapsed;
+    final last = _changes.last;
+    if (_now >= _startOf(_changes.length - 1, 1) + last.takes) {
+      return _settle(last.to);
+    }
+    notifyListeners();
+  }
+
+  void _settle(double to) {
+    _ticker.stop();
+    _changes.clear();
+    _before = to;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
   }
 }
 
@@ -112,17 +240,19 @@ class _ActionRowParentData extends ContainerBoxParentData<RenderBox> {
 /// child on. The children at [kept] always stay.
 class _ActionRowLayout extends MultiChildRenderObjectWidget {
   const _ActionRowLayout({
+    required this.strength,
     required this.leading,
     required this.kept,
     super.children,
   });
 
+  final _Strength strength;
   final int leading;
   final Set<int> kept;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderActionRowLayout(leading: leading, kept: kept);
+      _RenderActionRowLayout(strength: strength, leading: leading, kept: kept);
 
   @override
   void updateRenderObject(
@@ -130,6 +260,7 @@ class _ActionRowLayout extends MultiChildRenderObjectWidget {
     covariant _RenderActionRowLayout renderObject,
   ) {
     renderObject
+      ..strength = strength
       ..leading = leading
       ..kept = kept;
   }
@@ -139,7 +270,38 @@ class _RenderActionRowLayout extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ActionRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ActionRowParentData> {
-  _RenderActionRowLayout({required this._leading, required this._kept});
+  _RenderActionRowLayout({
+    required this._strength,
+    required this._leading,
+    required this._kept,
+  });
+
+  _Strength _strength;
+  _Strength get strength => _strength;
+  set strength(_Strength value) {
+    if (identical(_strength, value)) return;
+    if (attached) {
+      _strength.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _strength = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _strength.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _strength.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => childCount > 0;
 
   int _leading;
   int get leading => _leading;
@@ -232,15 +394,34 @@ class _RenderActionRowLayout extends RenderBox
     size = constraints.constrain(Size(maxWidth, maxHeight));
   }
 
+  /// The actions that fit, each with how strongly it shows now.
+  Iterable<({RenderBox child, double strength})> get _shown {
+    final shown = [
+      for (var child = firstChild; child != null; child = childAfter(child))
+        if ((child.parentData! as _ActionRowParentData).isVisible) child,
+    ];
+    // By their order, so a change does not wait in the empty middle of the row.
+    return shown.mapIndexed(
+      (index, child) => (
+        child: child,
+        strength: _strength.at(index / max(1, shown.length - 1)),
+      ),
+    );
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    var child = firstChild;
-    while (child != null) {
-      final parentData = child.parentData! as _ActionRowParentData;
-      if (parentData.isVisible) {
-        context.paintChild(child, parentData.offset + offset);
+    for (final (:child, :strength) in _shown) {
+      final at = (child.parentData! as _ActionRowParentData).offset + offset;
+      if (strength == 1) {
+        context.paintChild(child, at);
+      } else {
+        context.pushOpacity(
+          at,
+          Color.getAlphaFromOpacity(strength),
+          (context, at) => context.paintChild(child, at),
+        );
       }
-      child = childAfter(child);
     }
   }
 
@@ -277,7 +458,12 @@ class _RenderActionRowLayout extends RenderBox
     super.debugFillProperties(properties);
     properties
       ..add(IntProperty("leading", leading))
-      ..add(IterableProperty("kept", kept));
+      ..add(IterableProperty("kept", kept))
+      ..add(
+        IterableProperty("strengths", [
+          for (final shown in _shown) shown.strength,
+        ]),
+      );
   }
 }
 

@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Right click menu",
   type: ContextMenuRegion,
-  path: "Building blocks/Menus and dialogs",
+  path: "Building blocks/Tooltips and menus",
 )
 Widget contextMenuRegionUseCase(BuildContext context) {
   return Story(

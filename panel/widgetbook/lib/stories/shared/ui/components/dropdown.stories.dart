@@ -26,7 +26,7 @@ const _worlds = [
 @widgetbook.UseCase(
   name: "Dropdown",
   type: Dropdown,
-  path: "Building blocks/Choices",
+  path: "Building blocks/Buttons and choices",
 )
 Widget dropdownUseCase(BuildContext context) {
   final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);

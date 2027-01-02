@@ -6,17 +6,19 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/story_groups.dart";
 
-/// Links into an entry that asks for an `amount`, where some do not say how
+/// Links into an entry that asks for an `amount` and may get a `note`: the links
+/// themselves, and the entry with every link that comes in. Some do not say how
 /// much yet.
 @widgetbook.UseCase(
-  name: "Incoming links",
+  name: "What links fill in",
   type: IncomingLinksTable,
-  path: "Inspector/Whole inspector",
+  path: "Inspector/Links and uses",
 )
 Widget incomingLinksTableStory(BuildContext context) {
   final open = context.knobs.int.slider(
-    label: "Links that are still open",
+    label: "More links that are still open",
     initialValue: 2,
     max: 30,
   );
@@ -29,23 +31,41 @@ Widget incomingLinksTableStory(BuildContext context) {
         ChainLink("Pay", values: {"amount": "100"}),
         ChainLink("Pay", condition: "late", values: {"amount": "50"}),
       ],
+      "Thief": const [ChainLink("Pay")],
       for (var index = 1; index <= open; index++)
         "Witch $index": const [ChainLink("Pay")],
       "Pay": const [],
     },
     inputs: {
-      "Pay": {"amount": rewardAmountType},
+      "Pay": {
+        "amount": rewardAmountType,
+        "note": skir.TypeUse.createNullable(value: rewardAmountType),
+      },
     },
   );
   return Story(
     adaServing(chain.document),
     at: PanelLocation.component(
-      SizedBox(
-        width: 380,
-        child: RealmEditingScene(
-          builder: (context, workspace, commands) => SingleChildScrollView(
-            child: _Table(chain.entry("Pay"), workspace, commands),
-          ),
+      RealmEditingScene(
+        builder: (context, workspace, commands) => StoryGroups(
+          width: 420,
+          groups: [
+            for (final (told, from) in const [
+              ("A link that says how much", "Smith"),
+              ("A link that does not yet", "Thief"),
+            ])
+              StoryGroup(told, [
+                AuthoredResourceInspection(
+                  resource: chain.entry(from),
+                  part: ResourcePart(chain.recordOf(from, 0).path),
+                  workspace: workspace,
+                  commands: commands,
+                ),
+              ], stacked: true),
+            StoryGroup("The entry they lead to", [
+              _Table(chain.entry("Pay"), workspace, commands),
+            ], stacked: true),
+          ],
         ),
       ),
     ),

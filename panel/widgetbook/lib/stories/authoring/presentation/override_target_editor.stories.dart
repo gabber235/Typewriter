@@ -8,9 +8,9 @@ import "package:widgetbook_workspace/support/story.dart";
 /// An override of a variable that is kept for each faction, which can have
 /// fields to choose from.
 @widgetbook.UseCase(
-  name: "What it changes",
+  name: "What an override changes",
   type: OverrideTargetEditor,
-  path: "Inspector/Fields",
+  path: "Inspector/Links and uses",
 )
 Widget overrideTargetEditorStory(BuildContext context) {
   final hasFields = context.knobs.boolean(
@@ -29,10 +29,12 @@ Widget overrideTargetEditorStory(BuildContext context) {
       SizedBox(
         width: 420,
         child: RealmEditingScene(
-          builder: (context, workspace, commands) => AuthoredResourceInspection(
-            resource: faction.entry,
-            workspace: workspace,
-            commands: commands,
+          builder: (context, workspace, commands) => SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: faction.entry,
+              workspace: workspace,
+              commands: commands,
+            ),
           ),
         ),
       ),

@@ -9,6 +9,7 @@ import io.natskt.api.ConnectionPhase
 import io.natskt.api.Credentials
 import io.natskt.api.Message
 import io.natskt.api.Subscription
+import io.natskt.jetstream.api.kv.KeyValueBucket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
@@ -75,6 +77,13 @@ internal interface NatsClientAdapter {
 
     /** JetStream over this client, for key value buckets. */
     val jetStream: io.natskt.jetstream.api.JetStreamClient
+
+    /**
+     * The one handle this client keeps for the bucket [opened] names: the first one opened. A handle that reads holds a
+     * reply subscription until it is closed, so a handle for each request would add a subscription for each request.
+     * natskt subscribes the handle again when this client reconnects, and it ends with this client.
+     */
+    fun shared(opened: KeyValueBucket): KeyValueBucket
 }
 
 /**
@@ -128,6 +137,10 @@ internal class RealNatsClientAdapter(
             }.stateIn(clientScope, SharingStarted.Eagerly, NatsClientConnectivity.Disconnected)
 
     override val jetStream: io.natskt.jetstream.api.JetStreamClient by lazy { io.natskt.jetstream.JetStreamClient(client) }
+
+    private val buckets = ConcurrentHashMap<String, KeyValueBucket>()
+
+    override fun shared(opened: KeyValueBucket): KeyValueBucket = buckets.putIfAbsent(opened.name, opened) ?: opened
 
     /**
      * Returns once [connectivity] reports the new connection. natskt resolves its connect before its connection state
@@ -185,13 +198,10 @@ internal class RealNatsClientAdapter(
         subject: String,
         queueGroup: String?,
     ): NatsClientSubscription {
-        val subscription =
-            RealNatsClientSubscription(
-                client.subscribe(subject, queueGroup, eager = true, unsubscribeOnLastCollector = false),
-                clientScope,
-            ) { closing }
-        subscription.isActive.first { it }
-        return subscription
+        // An eager subscribe returns an active subscription. Nothing may suspend between it and the return: a caller
+        // cancelled there would never receive the subscription, so nobody could end it.
+        val subscription = client.subscribe(subject, queueGroup, eager = true, unsubscribeOnLastCollector = false)
+        return RealNatsClientSubscription(subscription, clientScope) { closing }
     }
 }
 
