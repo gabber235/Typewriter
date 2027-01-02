@@ -369,11 +369,13 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   Widget _stripOf(BuildContext context) => LayoutBuilder(
     key: _strip,
     builder: (context, constraints) {
-      final controls = ref.watch(windowBarProvider) ?? 0;
+      final controls = ref.watch(windowBarProvider);
+      final left = controls?.leftRoom ?? 0;
+      final right = controls?.rightRoom ?? 0;
       final full = Rect.fromLTRB(
-        controls + 8,
+        left + 8,
         (constraints.maxHeight - 40) / 2,
-        constraints.maxWidth - 8,
+        constraints.maxWidth - right - 8,
         (constraints.maxHeight + 40) / 2,
       );
       final session = _session;
@@ -386,8 +388,8 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                 when: _open,
                 child: Padding(
                   padding: EdgeInsets.only(
-                    left: controls + context.spacing.space2,
-                    right: context.spacing.space2,
+                    left: left + context.spacing.space2,
+                    right: right + context.spacing.space2,
                   ),
                   child: Row(
                     spacing: context.spacing.space1,

@@ -69,17 +69,19 @@ class _EntryScaffold extends HookConsumerWidget {
       child: SizedBox.expand(child: child),
     );
     if (!signedIn) return content;
+    final controls = ref.watch(windowBarProvider);
+    final right = controls?.rightRoom ?? 0;
     if (context.isSmallerThanOrEqualTo(.tablet)) {
       return SimpleScaffold(
         appBar: AppBar(
-          toolbarHeight: 56,
+          toolbarHeight: controls == null ? 56 : WindowBar.height,
           automaticallyImplyLeading: false,
           title: const SizedBox.shrink(),
           actions: [
             const UnsavedWorkButton(),
             const HelpMenu(),
             const UserMenu(compact: true),
-            SizedBox(width: context.spacing.space2),
+            SizedBox(width: right + context.spacing.space2),
           ],
         ),
         child: content,
@@ -89,10 +91,10 @@ class _EntryScaffold extends HookConsumerWidget {
     return Stack(
       children: [
         content,
-        const Positioned(
+        Positioned(
           top: 8,
-          right: 8,
-          child: NoticesBelow(child: UnsavedWorkButton()),
+          right: right + 8,
+          child: const NoticesBelow(child: UnsavedWorkButton()),
         ),
         const Positioned(
           left: 8,

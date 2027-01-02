@@ -48,10 +48,10 @@ final class WindowBar {
   /// The press that Flutter has now.
   private var press: NSEvent?
 
-  /// Where the buttons of the window end, or nil while it has none.
-  private var controls: Double? {
+  /// The room the buttons of the window take, or nil while it has none.
+  private var controls: [String: Double]? {
     guard !fullScreen, let last = window?.standardWindowButton(.zoomButton) else { return nil }
-    return last.convert(last.bounds, to: nil).maxX
+    return ["taken": last.convert(last.bounds, to: nil).maxX]
   }
 
   @objc private func screenChanged(_ notification: Notification) {

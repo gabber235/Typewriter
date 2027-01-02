@@ -18,8 +18,8 @@ class PanelSample extends ConsumerWidget {
             height: controls == null ? 56 : WindowBar.height,
             child: Padding(
               padding: EdgeInsets.only(
-                left: (controls ?? 0) + space.space5,
-                right: space.space5,
+                left: (controls?.leftRoom ?? 0) + space.space5,
+                right: (controls?.rightRoom ?? 0) + space.space5,
               ),
               child: Row(
                 spacing: space.space4,

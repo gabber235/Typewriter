@@ -25,32 +25,50 @@ void main() {
     expect(FocusManager.instance.primaryFocus, focused);
   });
 
-  testWidgets(
-    "the bar and the query leave room for the buttons of a Mac window",
-    (tester) async {
-      const channel = MethodChannel("typewriter/window_bar");
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        (_) async => 78.0,
-      );
-      addTearDown(WindowBar.prepare);
-      await WindowBar.prepare();
-      final panel = await tester._showRealm();
-      expect(
-        tester.getRect(find.byType(AppBarPlaces)).left,
-        greaterThanOrEqualTo(78),
-      );
-      expect(
-        tester.getRect(find.byType(CustomAppBarLayout)).center.dy,
-        WindowBar.height / 2,
-        reason: "in line with the buttons",
-      );
+  for (final (system, controls, left, right) in [
+    (TargetPlatform.macOS, {"taken": 78.0}, 78.0, 0.0),
+    (
+      TargetPlatform.windows,
+      {
+        "look": "square",
+        "right": ["minimize", "maximize", "close"],
+      },
+      0.0,
+      138.0,
+    ),
+  ]) {
+    testWidgets(
+      "the bar and the query leave room for the buttons of the window on "
+      "${system.name}",
+      (tester) async {
+        const channel = MethodChannel("typewriter/window_bar");
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          (_) async => controls,
+        );
+        addTearDown(WindowBar.prepare);
+        await WindowBar.prepare();
+        final panel = await tester._showRealm();
+        final end = tester.getRect(find.byType(AppBarPalette)).right - right;
+        expect(
+          tester.getRect(find.byType(AppBarPlaces)).left,
+          greaterThanOrEqualTo(left),
+        );
+        final bar = tester.getRect(find.byType(CustomAppBarLayout));
+        expect(bar.right, lessThanOrEqualTo(end));
+        expect(
+          bar.center.dy,
+          WindowBar.height / 2,
+          reason: "in line with the buttons",
+        );
 
-      await panel.pressPrimary(LogicalKeyboardKey.keyK);
-      expect(panel.queryBar.rect.left, greaterThanOrEqualTo(78));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
+        await panel.pressPrimary(LogicalKeyboardKey.keyK);
+        expect(panel.queryBar.rect.left, greaterThanOrEqualTo(left));
+        expect(panel.queryBar.rect.right, lessThanOrEqualTo(end));
+      },
+      variant: TargetPlatformVariant.only(system),
+    );
+  }
 
   testWidgets("the shortcuts at the bottom stay in place, tell what the keys "
       "do now and work by click", (tester) async {

@@ -1,6 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
+import "package:typewriter_testkit/src/doubles/window_bar.dart";
 
 /// The window of a tablet, where the panel collapses its side panels.
 const compactWindow = Size(800, 1000);
@@ -24,6 +25,26 @@ final class _Window extends Trait {
 
   @override
   void applyTo(WorldBuilder world) => world.window = size;
+}
+
+/// The panel is the title bar of its window, with [controls] in it.
+Trait windowBar(WindowControls controls) => _WindowBar(controls);
+
+final class _WindowBar extends Trait {
+  const _WindowBar(this.controls);
+
+  final WindowControls controls;
+
+  @override
+  Slot get slot => Slot.windowBar;
+
+  @override
+  String get description => "windowBar($controls)";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    windowBarProvider.overrideWith(() => FakeWindowBar(controls)),
+  );
 }
 
 /// The user chose the dark theme.

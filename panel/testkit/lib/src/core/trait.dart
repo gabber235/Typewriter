@@ -25,6 +25,9 @@ final class Slot {
   /// The size of the window the panel renders in.
   static const window = Slot("window");
 
+  /// What the window puts in the title bar of the panel.
+  static const windowBar = Slot("window bar");
+
   /// The theme mode the user chose.
   static const appearance = Slot("appearance");
 
