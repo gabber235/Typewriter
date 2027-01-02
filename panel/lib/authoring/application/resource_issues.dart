@@ -219,6 +219,17 @@ abstract class ResourceIssues with _$ResourceIssues {
         (finding) => finding.locations.any((at) => at.resource == resource),
       )
       .toList();
+
+  /// Only what is about [resources], for who shows nothing else.
+  ResourceIssues within(Iterable<skir.ResourceId> resources) => copyWith(
+    findings: findings
+        .where(
+          (finding) =>
+              finding.locations.any((at) => resources.contains(at.resource)),
+        )
+        .toList(),
+  );
+
   List<ResourceIssue> currentFor(skir.ResourceId resource) => findings
       .where(
         (finding) =>

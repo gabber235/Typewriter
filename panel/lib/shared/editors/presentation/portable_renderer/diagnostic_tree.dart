@@ -142,7 +142,9 @@ class PortableDiagnosticTree extends ChangeNotifier {
   }
 }
 
-class PortableDiagnosticScope extends InheritedWidget {
+/// Hands out where each diagnostic goes. Who shows a part of that hears only of
+/// changes to that part, so a new problem draws nothing but its own place.
+class PortableDiagnosticScope extends InheritedModel<Object> {
   const PortableDiagnosticScope({
     required this.tree,
     required this.placement,
@@ -151,13 +153,53 @@ class PortableDiagnosticScope extends InheritedWidget {
   });
   final PortableDiagnosticTree tree;
   final PortableDiagnosticPlacement placement;
-  static PortableDiagnosticScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PortableDiagnosticScope>();
 
-  static PortableDiagnosticScope of(BuildContext context) => maybeOf(context)!;
+  static bool isAround(BuildContext context) => _of(context, #tree) != null;
+
+  static PortableDiagnosticTree treeOf(BuildContext context) =>
+      _of(context, #tree)!.tree;
+
+  /// What the anchor [owner] tells.
+  static PortableDiagnosticSummary summaryOf(
+    BuildContext context,
+    Object owner,
+  ) => _of(context, owner)!.placement.forAnchor(owner);
+
+  /// What has no place of its own.
+  static ({
+    List<PortablePresentationDiagnostic> general,
+    List<PortablePresentationDiagnostic> unplaced,
+  })
+  restOf(BuildContext context) {
+    final placement = _of(context, #rest)!.placement;
+    return (general: placement.general, unplaced: placement.unplaced);
+  }
+
+  static PortableDiagnosticScope? _of(BuildContext context, Object aspect) =>
+      InheritedModel.inheritFrom<PortableDiagnosticScope>(
+        context,
+        aspect: aspect,
+      );
+
   @override
   bool updateShouldNotify(PortableDiagnosticScope old) =>
       !identical(tree, old.tree) || placement != old.placement;
+
+  @override
+  bool updateShouldNotifyDependent(
+    PortableDiagnosticScope old,
+    Set<Object> dependencies,
+  ) =>
+      !identical(tree, old.tree) ||
+      dependencies.any(
+        (aspect) => switch (aspect) {
+          #tree => false,
+          #rest =>
+            !listEquals(placement.general, old.placement.general) ||
+                !listEquals(placement.unplaced, old.placement.unplaced),
+          _ => placement.forAnchor(aspect) != old.placement.forAnchor(aspect),
+        },
+      );
 }
 
 class PortableDiagnosticSource extends StatelessWidget {

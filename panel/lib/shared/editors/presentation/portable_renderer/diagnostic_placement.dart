@@ -227,9 +227,8 @@ class PortableDiagnosticAnchor extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final owner = useMemoized(Object.new);
-    final diagnostics = PortableDiagnosticScope.of(context);
     final parent = _PortableDiagnosticParent.maybeOf(context);
-    final tree = diagnostics.tree;
+    final tree = PortableDiagnosticScope.treeOf(context);
     useEffect(
       () =>
           () => tree.remove(owner),
@@ -238,7 +237,11 @@ class PortableDiagnosticAnchor extends HookWidget {
     tree.update(owner, node.copyWith(parent: parent));
     return _PortableDiagnosticParent(
       id: owner,
-      child: builder(context, diagnostics.placement.forAnchor(owner), owner),
+      child: builder(
+        context,
+        PortableDiagnosticScope.summaryOf(context, owner),
+        owner,
+      ),
     );
   }
 }

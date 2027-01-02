@@ -87,7 +87,7 @@ class XRaySaid {
 
 @riverpod
 XRaySaid? xRaySaid(Ref ref, AuthoringScope scope) =>
-    switch (ref.watch(workingAuthoringDocumentProvider(scope)).value) {
+    switch (ref.watchDocument(scope).value) {
       final document? => XRaySaid(document),
       null => null,
     };

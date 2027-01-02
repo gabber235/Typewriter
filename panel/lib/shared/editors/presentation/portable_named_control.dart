@@ -53,6 +53,9 @@ final class PortableNamedControlHost extends StatelessWidget {
   final PortableNamedPayloadBuilder builder;
   final PortableControlUnavailableBuilder unavailableBuilder;
 
+  static skir.DataValue? _valueAt(skir.DataValue value, skir.ValuePath path) =>
+      value.editorValueAt(path);
+
   @override
   Widget build(BuildContext context) {
     final reference = control.control.binding;
@@ -60,13 +63,7 @@ final class PortableNamedControlHost extends StatelessWidget {
     if (source == null) {
       return unavailableBuilder(context, "The control binding is unavailable");
     }
-    final resolved = reference.path.segments.isEmpty
-        ? PortablePathValue(source.value)
-        : source.value.readAt(reference.path);
-    final value = switch (resolved) {
-      PortablePathValue(:final value) => value,
-      PortablePathUnavailable() => null,
-    };
+    final value = source.readAt(reference.path, _valueAt);
     if (value is! skir.DataValue_namedWrapper) {
       return unavailableBuilder(
         context,

@@ -134,6 +134,33 @@ void main() {
     },
   );
 
+  testWidgets("a child inside a section of its parent shows its new name", (
+    tester,
+  ) async {
+    final fixture = TagGraph();
+    final node = TagGraph.node(sectioned: true);
+    await tester.showNode(node, fixture.scope);
+    expect(find.text("Beta"), findsOneWidget);
+
+    fixture.realm.remoteChange(
+      (edit) => edit.set(
+        authoredFieldLocation(skir.ResourceId(value: "tag:two"), ["name"]),
+        skir.DataValue.wrapStringValue("Delta"),
+      ),
+    );
+    await tester.showNode(
+      node,
+      fixture.scope.copyWith(
+        queries: PortableExpressionQueries(
+          catalog: fixture.document.catalog,
+          authored: fixture.realm.document,
+        ),
+      ),
+    );
+    expect(find.text("Beta"), findsNothing);
+    expect(find.text("Delta"), findsOneWidget);
+  });
+
   testWidgets(
     "shared inheritance paths keep independent disclosure after reorder",
     (tester) async {

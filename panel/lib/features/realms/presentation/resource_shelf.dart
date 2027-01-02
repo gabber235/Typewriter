@@ -84,7 +84,7 @@ class ResourceShelf extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     if (document == null) return cards;
     final members = _targetsAt(document, owner.resource, owner.path);
     if (members.isEmpty) return cards;
@@ -93,8 +93,7 @@ class ResourceShelf extends HookConsumerWidget {
       place: SearchPlace(
         owner: owner.resource,
         types: {
-          for (final id in members)
-            ?document.resource(id)?.configuration.definition,
+          for (final id in members) ?document.configurationOf(id)?.definition,
         },
       ),
       members: members,

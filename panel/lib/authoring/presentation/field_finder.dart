@@ -86,7 +86,11 @@ class FindFieldButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (findableFields(document, resource).length < _worthSearching) {
+    final worthSearching = document.answer((
+      #worthSearching,
+      resource,
+    ), (it) => findableFields(it, resource).length >= _worthSearching);
+    if (!worthSearching) {
       return const SizedBox.shrink();
     }
     return Button.icon(

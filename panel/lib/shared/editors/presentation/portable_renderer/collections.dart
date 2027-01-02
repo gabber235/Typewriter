@@ -446,8 +446,7 @@ final class _ResourceReferenceAppearance extends HookWidget {
         catalog == null) {
       return fallback(null, null);
     }
-    final projection = (host as PortableCollectionProjectionHost)
-        .projectResource(resource, context: scope.invocation);
+    final projection = scope.projectionOf(resource);
     if (projection == null) return fallback(null, null);
     final appearance = projection.appearance;
     final material = switch (catalog.selectPresentation(

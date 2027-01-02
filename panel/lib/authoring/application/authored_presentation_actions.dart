@@ -417,7 +417,7 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
   /// The current operation owns the write, but expectations belong to the read observation.
   AuthoringDocument _observation(PortableInvocationContext context) =>
       switch (context.queries?.authored) {
-        final AuthoringDocument document => document,
+        final AuthoringDocument document => document.untracked,
         null => authored,
         _ => throw StateError(
           "The authored query observation cannot own edit expectations",

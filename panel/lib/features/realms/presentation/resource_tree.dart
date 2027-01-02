@@ -185,8 +185,11 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     WidgetsBinding.instance.addPostFrameCallback((_) => _showRouted());
   }
 
+  /// Whether the tree could be changed when it was built.
+  bool _could = false;
+
   void _updated() {
-    if (mounted) setState(() {});
+    if (mounted && _canMutate != _could) setState(() {});
   }
 
   void _attach(RealmEditing editing) {
@@ -790,7 +793,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
 
   @override
   Widget build(BuildContext context) {
-    final document = ref.watch(workingAuthoringDocumentProvider(_scope)).value;
+    final document = ref.watchDocument(_scope).value;
     if (document == null) return const SizedBox.shrink();
     _attach(ref.watch(realmEditingProvider(_scope)));
     if (!identical(document, _document)) {
@@ -798,11 +801,12 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       _outline = ResourceOutline.of(document, widget.shape);
     }
     final outline = _outline!;
+    _could = _canMutate;
     ref.watch(_folders);
     _show(_filtered ? outline.found(_query.text) : outline.lines(_isOpen));
     _aim();
     final selected = _selected(ref.watch(selectionProvider));
-    final marks = _OutlineMarks.of(ref, _scope);
+    final marks = _OutlineMarks.of(ref, _scope, outline);
 
     return ManagedActionSet(
       shortcuts: [

@@ -30,8 +30,8 @@ class PlacePath extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final near = useState(false);
     final focused = useState(false);
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
-    if (document == null || document.entry(resource) == null) {
+    final document = ref.watchDocument(scope).value;
+    if (document == null || !document.entries.containsKey(resource)) {
       return const SizedBox.shrink();
     }
     void open(skir.ResourceId target) => unawaited(
@@ -93,9 +93,8 @@ class PlacePath extends HookConsumerWidget {
           document.foldersOf(id, trail[index - 1]).map(PlaceStep.new),
         );
       }
-      final record = document.resource(id);
-      if (record == null) continue;
-      final look = document.catalog.appearanceOf(record);
+      final look = document.appearanceOf(id);
+      if (look == null) continue;
       steps.add(
         PlaceStep(
           look.name,

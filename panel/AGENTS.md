@@ -8,6 +8,9 @@
 - Use generated Riverpod providers, Freezed models and hooks. Write one by hand only when generation cannot
   express it. Never use a typedef for a record.
 - Pass loading and errors on with `mapUnready`, which keeps the current value on screen during a reload.
+- Follow a Realm's document with `ref.watchDocument(scope)`, which builds again only when something you
+  read of it changes. When only the outcome of a wide read counts, take it with `document.answer`. A
+  widget never watches all of `workingAuthoringDocumentProvider`.
 - Make everything work by keyboard alone, with visible focus. A shortcut and its button share
   one action and one enabled state.
 - When a widget answers a key, offer a command from `lib/shared/shortcuts/command_list.dart` through an

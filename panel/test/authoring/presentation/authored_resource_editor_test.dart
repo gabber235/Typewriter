@@ -436,7 +436,7 @@ void main() {
         typed,
       );
       expect(find.textContaining("changed"), findsNothing);
-      await tester.pumpAndSettle();
+      await panel.settle();
     });
   }
 
@@ -633,7 +633,7 @@ void main() {
       ).requestFocus();
       await tester.pumpAndSettle();
 
-      expect(find.text(message), findsOneWidget);
+      expect(find.text("Title: $message"), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -821,7 +821,7 @@ void main() {
         ),
       )..requestFocus();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text("Title must not be blank"), findsOneWidget);
+      expect(find.text("Title: Title must not be blank"), findsOneWidget);
 
       focus.unfocus();
       await tester.pump(const Duration(milliseconds: 100));

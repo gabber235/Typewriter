@@ -16,13 +16,20 @@ class ResourceProblemMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
-    final findings = ref.watch(resourceIssuesProvider(scope)).value?.findings;
-    if (document == null || findings == null) return const SizedBox.shrink();
-    final inside = {resource, ...document.ownedBy(resource)};
-    final count = findings
-        .where((it) => it.locations.any((at) => inside.contains(at.resource)))
-        .length;
+    final document = ref.watchDocument(scope).value;
+    final inside = {resource, ...?document?.ownedBy(resource)};
+    final count = ref.watch(
+      resourceIssuesProvider(scope).select(
+        (issues) =>
+            issues.value?.findings
+                .where(
+                  (it) =>
+                      it.locations.any((at) => inside.contains(at.resource)),
+                )
+                .length ??
+            0,
+      ),
+    );
     if (count == 0) return const SizedBox.shrink();
     final words = count == 1 ? "1 problem" : "$count problems";
     final fill = context.colors.danger;

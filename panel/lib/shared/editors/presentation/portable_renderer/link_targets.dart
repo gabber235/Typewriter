@@ -124,7 +124,7 @@ final class _LinkTargetSearchSource
   _plannedChoices(PortableLinkPlanReady plans, List<skir.ResourceId> found) {
     final current = scope.queries == null
         ? scope
-        : scope.copyWith(queries: scope.host!.document.queries);
+        : scope.copyWith(queries: scope.host!.document.queries, reads: null);
     Map<skir.ResourceId, _AuthoredCollectionRow>? rows;
     if (control.sourceId case final sourceId?) {
       final collection = _authoredCollection(

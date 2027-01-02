@@ -37,8 +37,13 @@ abstract class AuthoredBindingAddress with _$AuthoredBindingAddress {
   factory AuthoredBindingAddress.binding(
     skir.ExpressionBindingId id,
     PortableExpressionBinding binding,
+  ) => AuthoredBindingAddress.at(id, binding.location);
+
+  /// The address of the binding [id] of the value saved at [location].
+  factory AuthoredBindingAddress.at(
+    skir.ExpressionBindingId id,
+    skir.ValueLocation? location,
   ) {
-    final location = binding.location;
     return AuthoredBindingAddress(
       root: location == null
           ? AuthoredBindingRoot.local(id)

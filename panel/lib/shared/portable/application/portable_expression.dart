@@ -41,23 +41,169 @@ sealed class PortableExpressionResult with _$PortableExpressionResult {
   }) = PortableExpressionFailed;
 }
 
+/// Takes what it needs of a value, by the path to it.
+typedef PortableValueReader<T> = T Function(
+  skir.DataValue value,
+  skir.ValuePath path,
+);
+
 /// A value bound for evaluation. A [location] makes reads through the binding
 /// authored reads; [schema] is the binding's declared type, when known.
+@immutable
 final class PortableExpressionBinding {
   const PortableExpressionBinding({
-    required this.value,
+    required skir.DataValue this._value,
     this.location,
     this.savedAt,
     this.schema,
-  });
+  }) : _reads = null;
 
-  final skir.DataValue value;
+  const PortableExpressionBinding._remembered(
+    _BindingReads this._reads, {
+    required this.location,
+    required this.savedAt,
+    required this.schema,
+  }) : _value = null;
+
+  final skir.DataValue? _value;
+  final _BindingReads? _reads;
+
+  /// All of the value. Who needs a part of it takes that with [readAt], so a
+  /// change beside that part does not count as a change for them.
+  skir.DataValue get value => _value ?? _reads!.value;
+
+  /// What [reader] takes of the value at [path]. Give a function that is the
+  /// same each time, since the answer is remembered by it.
+  T readAt<T>(skir.ValuePath path, PortableValueReader<T> reader) =>
+      switch (_reads) {
+        final reads? => reads.readAt(path, reader),
+        null => reader(_value!, path),
+      };
+
+  /// Whether the value has something at [path].
+  bool has(skir.ValuePath path) => readAt(path, _hasValue);
+
+  /// The type the whole value says it has.
+  skir.NamedTypeUse? get actualType => readAt(editorRootPath, _actualType);
+
+  /// Whether the whole value is a record.
+  bool get isRecord => readAt(editorRootPath, _isRecord);
+
+  /// The value at [path] of this one as a binding of its own. Where nothing is
+  /// there it is a value to fill in.
+  PortableExpressionBinding below(
+    skir.ValuePath path, {
+    required skir.ValueLocation? location,
+    required skir.ValueLocation? savedAt,
+    required PortablePresentationBindingSchema? schema,
+  }) => switch (_reads) {
+    final reads? => PortableExpressionBinding._remembered(
+      reads.below(path),
+      location: location,
+      savedAt: savedAt,
+      schema: schema,
+    ),
+    null => PortableExpressionBinding(
+      value: readAt(path, _valueOrUnfilled),
+      location: location,
+      savedAt: savedAt,
+      schema: schema,
+    ),
+  };
+
+  /// The binding that [now] gives, with each read of its value noted in
+  /// [reads] by [key].
+  PortableExpressionBinding rememberedBy(
+    RememberedReads<Object?> reads,
+    Object key,
+    PortableExpressionBinding Function() now,
+  ) => PortableExpressionBinding._remembered(
+    _BindingReads(reads, key, now, skir.ValuePath(segments: const [])),
+    location: location,
+    savedAt: savedAt,
+    schema: schema,
+  );
+
+  /// Whether [other] is for the same place and type, whatever its value is.
+  bool standsLike(PortableExpressionBinding other) =>
+      location == other.location &&
+      savedAt == other.savedAt &&
+      schema == other.schema;
   final skir.ValueLocation? location;
 
   /// Where the value is saved that this one is a separate draft of. Only an
   /// event that fills a field names it: reads and writes stay in the draft.
   final skir.ValueLocation? savedAt;
   final PortablePresentationBindingSchema? schema;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PortableExpressionBinding &&
+          standsLike(other) &&
+          _reads == other._reads &&
+          _value == other._value;
+
+  @override
+  int get hashCode => Object.hash(location, savedAt, _reads);
+}
+
+skir.NamedTypeUse? _actualType(skir.DataValue value, skir.ValuePath _) =>
+    value.authoredActualType;
+
+bool _isRecord(skir.DataValue value, skir.ValuePath _) =>
+    value.authoredPayload is skir.DataValue_recordWrapper;
+
+bool _hasValue(skir.DataValue value, skir.ValuePath path) =>
+    value.readAt(path) is PortablePathValue;
+
+skir.DataValue _valueOrUnfilled(skir.DataValue value, skir.ValuePath path) =>
+    value.editorValueAt(path) ?? skir.DataValue.unfilled;
+
+/// The value at [_path] of the binding that [_now] gives, known in [_reads] by
+/// [_key].
+@immutable
+final class _BindingReads {
+  const _BindingReads(this._reads, this._key, this._now, this._path);
+
+  final RememberedReads<Object?> _reads;
+  final Object _key;
+  final PortableExpressionBinding Function() _now;
+  final skir.ValuePath _path;
+
+  _BindingReads below(skir.ValuePath path) => path.segments.isEmpty
+      ? this
+      : _BindingReads(
+          _reads,
+          _key,
+          _now,
+          skir.ValuePath(segments: [..._path.segments, ...path.segments]),
+        );
+
+  skir.DataValue get value => _reads.note(
+    (#binding, _key, _path),
+    () => _path.segments.isEmpty
+        ? _now().value
+        : _now().readAt(_path, _valueOrUnfilled),
+  );
+
+  T readAt<T>(skir.ValuePath path, PortableValueReader<T> reader) =>
+      _reads.note(
+        (#binding, _key, _path, path, reader),
+        () => _path.segments.isEmpty
+            ? _now().readAt(path, reader)
+            : reader(_now().readAt(_path, _valueOrUnfilled), path),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BindingReads &&
+      identical(_reads, other._reads) &&
+      _key == other._key &&
+      _path == other._path;
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(_reads), _key, _path);
 }
 
 /// Evaluates portable expression trees against bindings, with the generated
@@ -235,7 +381,13 @@ final class PortableExpressionEvaluator {
           );
       final location = _below(binding.location, projection.path);
       if (location != null) _reads.add(location);
-      return _readValue(binding.value, projection.path, location);
+      return _readBinding(
+        binding.readAt(
+          skir.ValuePath(segments: projection.path),
+          _readExpression,
+        ),
+        location,
+      );
     }
     // A local holds a value an input read or a literal produced; reading it
     // is never a new dependency.
@@ -251,7 +403,20 @@ final class PortableExpressionEvaluator {
     skir.DataValue value,
     List<skir.PathSegment> path,
     skir.ValueLocation? location,
-  ) => switch (value.readExpressionAt(skir.ValuePath(segments: path))) {
+  ) => _readBinding(
+    _readExpression(value, skir.ValuePath(segments: path)),
+    location,
+  );
+
+  static PortablePathResult<skir.DataValue> _readExpression(
+    skir.DataValue value,
+    skir.ValuePath path,
+  ) => value.readExpressionAt(path);
+
+  _Evaluation _readBinding(
+    PortablePathResult<skir.DataValue> read,
+    skir.ValueLocation? location,
+  ) => switch (read) {
     PortablePathValue(:final value) when value != skir.DataValue.unfilled =>
       _Available(value),
     _ => _Unavailable([?location]),

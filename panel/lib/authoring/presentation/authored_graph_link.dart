@@ -20,7 +20,7 @@ class AuthoredGraphLink extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final focus = useFocusNode();
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     final link = document?.storedLink(location);
     if (document == null || link == null) return const SizedBox.shrink();
     return Selector(

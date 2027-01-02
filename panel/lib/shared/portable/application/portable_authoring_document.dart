@@ -39,6 +39,18 @@ abstract interface class PortableAuthoringView {
   skir.DataValue defaultValue(skir.TypeUse? type);
 }
 
+/// An observation that stays as it is, so what was read of it can be asked of a
+/// newer one.
+abstract interface class RememberedAuthoringView
+    implements PortableAuthoringView {
+  /// The observation that [now] gives, with each read of it noted in [reads].
+  /// What [now] gives is of the same kind as this one.
+  PortableAuthoringView rememberedBy(
+    RememberedReads<Object?> reads,
+    PortableAuthoringView Function() now,
+  );
+}
+
 /// Mutable operation branch whose reads and intent can be captured for a save.
 ///
 /// Editing stays local to the branch. Its enclosing workspace decides when to

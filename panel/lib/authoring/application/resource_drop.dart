@@ -357,6 +357,9 @@ int _compareRank((int, int, String) left, (int, int, String) right) =>
 extension ResourceDropFacts on AuthoringDocument {
   /// The text at [field] of [resource], or null when it has none.
   String? textAt(skir.ResourceId resource, skir.ValuePath field) =>
+      answer((#text, resource, field), (it) => it._textAt(resource, field));
+
+  String? _textAt(skir.ResourceId resource, skir.ValuePath field) =>
       switch (this.resource(resource)?.readAt(field)) {
         PortablePathValue(:final value) => value.authoredPayload.authoredString,
         _ => null,

@@ -153,7 +153,7 @@ class PlaceBar extends HookConsumerWidget {
 
     final kept = ref.watch(keptPlacesProvider(scope));
     final now = ref.watch(placeNowProvider(scope));
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     final actions = PlaceActions(
       context,
       ref,
@@ -528,7 +528,10 @@ class PlaceExtras extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final issues = ref.watch(resourceIssuesProvider(scope)).value;
+    final issues = ref.watch(
+      resourceIssuesProvider(scope)
+          .select((issues) => issues.value?.within([resource])),
+    );
     final creations = ref.watch(
       resourceCreationFieldsProvider(scope, resource),
     );
@@ -572,18 +575,17 @@ class _RecentMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final document = ref.watchDocument(scope).value;
     final entries = <ChoiceMenuEntry>[];
     for (final place in ref.watch(recentPlacesProvider(scope))) {
       if (entries.length == 20) break;
       if (place.resource == current) continue;
-      final record = document?.resource(place.resource);
-      if (document == null || record == null) continue;
-      final look = document.catalog.appearanceOf(record);
+      final look = document?.appearanceOf(place.resource);
+      if (document == null || look == null) continue;
       final trail = document.surfaceTrail(place.resource);
       final owner = trail.length < 2
           ? null
-          : document.resource(trail[trail.length - 2]);
+          : document.appearanceOf(trail[trail.length - 2]);
       entries.add(
         ChoiceMenuEntry(
           label: look.name,
@@ -591,7 +593,7 @@ class _RecentMenu extends ConsumerWidget {
           detail: owner == null
               ? null
               : Text(
-                  document.catalog.appearanceOf(owner).name,
+                  owner.name,
                   style: Theme.of(context).textTheme.bodySmall!
                       .copyWith(color: context.colors.contentSecondary),
                 ),

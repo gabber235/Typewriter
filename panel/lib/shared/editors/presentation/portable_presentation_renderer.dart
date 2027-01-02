@@ -37,6 +37,7 @@ part "portable_renderer/link_selection.dart";
 part "portable_renderer/link_targets.dart";
 part "portable_renderer/live.dart";
 part "portable_renderer/paint.dart";
+part "portable_renderer/part.dart";
 part "portable_renderer/resources.dart";
 part "portable_renderer/reorder_handle.dart";
 part "portable_renderer/result_content.dart";
@@ -72,7 +73,7 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (PortableDiagnosticScope.maybeOf(context) == null) {
+    if (!PortableDiagnosticScope.isAround(context)) {
       return _PortableDiagnosticBoundary(
         key: ValueKey(
           scope.catalog?.snapshot.generation ??
@@ -97,7 +98,17 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
         ),
       );
     }
-    return renderPreparedNode(context);
+    if (!node.followsAlone) return renderPreparedNode(context);
+    return PortablePart(
+      scope: scope,
+      shows: [node, fieldAssociation, fillAvailableSpace],
+      builder: (context, scope) => PortablePresentationNodeRenderer(
+        node: node,
+        scope: scope,
+        fieldAssociation: fieldAssociation,
+        fillAvailableSpace: fillAvailableSpace,
+      ).renderPreparedNode(context),
+    );
   }
 
   Widget _renderNode(

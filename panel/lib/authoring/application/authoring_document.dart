@@ -11,7 +11,7 @@ final _relationIndexes = Expando<AuthoringRelationIndex>();
 @freezed
 abstract class AuthoringDocument
     with _$AuthoringDocument
-    implements PortableAuthoringView {
+    implements RememberedAuthoringView {
   const factory AuthoringDocument({
     required CheckedEditorCatalog catalog,
     required Map<skir.ResourceId, skir.AuthoringResource> entries,
@@ -62,10 +62,28 @@ abstract class AuthoringDocument
   skir.AuthoringResource? entry(skir.ResourceId id) => entries[id];
   @override
   skir.AuthoringRecord? resource(skir.ResourceId id) => entries[id]?.content;
+
+  /// The type of [id] with its arguments, or null when it is not there.
+  skir.TypeSelection? configurationOf(skir.ResourceId id) =>
+      answer((#configuration, id), (it) => it.resource(id)?.configuration);
+
+  /// How [id] names and marks itself, or null when it is not there.
+  skir.ResourceAppearance? appearanceOf(skir.ResourceId id) => answer(
+    (#appearance, id),
+    (it) => switch (it.resource(id)) {
+      final record? => it.catalog.appearanceOf(record),
+      null => null,
+    },
+  );
+
   @override
-  Map<skir.ResourceId, skir.AuthoringRecord> get resources => Map.unmodifiable({
-    for (final entry in entries.entries) entry.key: entry.value.content,
-  });
+  Map<skir.ResourceId, skir.AuthoringRecord> get resources =>
+      _DocumentContents(entries);
+  @override
+  AuthoringDocument rememberedBy(
+    RememberedReads<Object?> reads,
+    PortableAuthoringView Function() now,
+  ) => _ReadDocument(reads, () => now() as AuthoringDocument);
   @override
   skir.DataValue defaultValue(skir.TypeUse? type) =>
       _AuthoringDefaults(catalog).forType(type);
@@ -75,6 +93,23 @@ abstract class AuthoringDocument
           ?.heldBy(location.resource, catalog)
           .effectiveAt(location.path, catalog) ??
       const PortablePathUnavailable("The resource is absent");
+}
+
+/// What the resources of [_entries] hold, without a copy of all of them.
+final class _DocumentContents
+    extends UnmodifiableMapBase<skir.ResourceId, skir.AuthoringRecord> {
+  _DocumentContents(this._entries);
+
+  final Map<skir.ResourceId, skir.AuthoringResource> _entries;
+
+  @override
+  skir.AuthoringRecord? operator [](Object? key) => _entries[key]?.content;
+
+  @override
+  bool containsKey(Object? key) => _entries.containsKey(key);
+
+  @override
+  Iterable<skir.ResourceId> get keys => _entries.keys;
 }
 
 @freezed

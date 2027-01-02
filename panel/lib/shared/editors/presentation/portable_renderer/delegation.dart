@@ -64,23 +64,12 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       }
       nested = rebound;
     }
-    target ??= switch (nested
-        .bindings[configuredValueBindingId]
-        ?.value
-        .authoredActualType) {
+    target ??= switch (nested.bindings[configuredValueBindingId]?.actualType) {
       final actual? => selectionOfUse(actual),
       null => null,
     };
-    final host = caller.host;
-    final resource = caller.resource;
-    final projectionHost = switch (host) {
-      final PortableCollectionProjectionHost value => value,
-      _ => null,
-    };
-    if (projectionHost != null && resource != null) {
-      target ??= projectionHost
-          .projectResource(resource, context: caller.invocation)
-          ?.configuration;
+    if (caller.resource case final resource?) {
+      target ??= caller.shownTypeOf(resource);
     }
     final material = target == null
         ? null
@@ -386,8 +375,8 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
   ) {
     final catalog = scope.catalog;
     if (selection == null || catalog == null) return null;
-    final value = scope.bindings[configuredValueBindingId]?.value;
-    if (value?.authoredPayload is! skir.DataValue_recordWrapper) return null;
+    final configured = scope.bindings[configuredValueBindingId];
+    if (configured == null || !configured.isRecord) return null;
     final fields = catalog.fields(selection);
     return fields.length == 1 ? fields.single.template.key : null;
   }

@@ -27,6 +27,10 @@ class FormulaDisplayScope extends HookWidget {
   Widget build(BuildContext context) {
     final formula = this.formula;
     final answer = useState<_Display?>(null);
+    final observation = useListenableSelector(
+      formula?.changes,
+      formula?.observation ?? () => null,
+    );
     useEffect(() {
       if (formula == null) return null;
       var current = true;
@@ -44,7 +48,7 @@ class FormulaDisplayScope extends HookWidget {
 
       unawaited(read());
       return () => current = false;
-    }, [formula?.at, formula?.source, formula?.observation]);
+    }, [formula?.at, formula?.source, observation]);
     // An answer stays while the same text is asked about again, so a save
     // elsewhere does not make the names flicker.
     final display = answer.value;
