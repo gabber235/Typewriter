@@ -22,7 +22,7 @@
     ],
     "listed": false,
     "fixed": null,
-    "clean_nights": 1
+    "clean_nights": 2
   },
   {
     "id": "2026-12-31/2",
@@ -47,7 +47,7 @@
     ],
     "listed": true,
     "fixed": null,
-    "clean_nights": 1
+    "clean_nights": 2
   },
   {
     "id": "2027-01-01/1",
@@ -72,7 +72,68 @@
       }
     ],
     "listed": false,
-    "fixed": null,
+    "fixed": {
+      "on": "2027-01-02",
+      "edited": [
+        ":engine-core com.typewritermc.engine.events.EventEntriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.item.ItemRoundTripTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.RegistriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.TagContentsTest",
+        ":engine-paper com.typewritermc.engine.paper.PotionEffectFormulaTest",
+        ":formula com.typewritermc.formula.check.FormulaOutputsTest",
+        ":internal-utils com.typewritermc.services.libs.utils.FileReplacementTest",
+        ":loader-core com.typewritermc.loader.artifact.DigestProtectionStateTest",
+        ":realm com.typewritermc.realm.formula.CustomTypeDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaEvaluationTest",
+        ":realm com.typewritermc.realm.formula.NamelessEntriesTest",
+        ":realm com.typewritermc.realm.formula.OverrideFindingsTest",
+        ":realm com.typewritermc.realm.operation.BookFromSelectionTest",
+        ":realm com.typewritermc.realm.publication.DeadlineReviewTest",
+        ":realm com.typewritermc.realm.storage.StoredFormTest",
+        ":realm com.typewritermc.realm.storage.StoredMaintenanceLivenessTest",
+        ":realm com.typewritermc.realm.storage.StoredRepositoryTest",
+        ":realm com.typewritermc.realm.storage.StoredSizeTest",
+        ":telemetry com.typewritermc.services.libs.telemetry.ErrorsTest",
+        ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest",
+        ":typewriter-api com.typewritermc.library.CorePlacesTest",
+        "panel/test/app/presentation/shell/nats_connection_test.dart",
+        "panel/test/authoring/application/realm_publication_test.dart",
+        "panel/test/authoring/application/resource_issues_test.dart",
+        "panel/test/authoring/presentation/authored_resource_editor_test.dart",
+        "panel/test/authoring/presentation/formula_completion_test.dart",
+        "panel/test/authoring/presentation/formula_display_test.dart",
+        "panel/test/authoring/presentation/formula_fixes_test.dart",
+        "panel/test/authoring/presentation/inspector_focus_test.dart",
+        "panel/test/authoring/presentation/inspector_layers_test.dart",
+        "panel/test/authoring/presentation/page_canvas_test.dart",
+        "panel/test/authoring/presentation/real_inspector_test.dart",
+        "panel/test/authoring/presentation/recursive_formula_test.dart",
+        "panel/test/authoring/presentation/whole_value_capture_test.dart",
+        "panel/test/features/members/presentation/people_page_test.dart",
+        "panel/test/features/realms/application/realm_changes_regression_test.dart",
+        "panel/test/features/realms/presentation/places_test.dart",
+        "panel/test/features/realms/presentation/realm_changes_status_test.dart",
+        "panel/test/features/services/presentation/services_grid_test.dart",
+        "panel/test/harness/scenario_scrolling_test.dart",
+        "panel/test/infrastructure/messaging/nats_core_client_test.dart",
+        "panel/test/infrastructure/observability/telemetry_test.dart",
+        "panel/test/shared/editors/presentation/color_picker_test.dart",
+        "panel/test/shared/editors/presentation/date_time_picker_test.dart",
+        "panel/test/shared/graph/presentation/graph_canvas_test.dart",
+        "panel/test/shared/graph/presentation/graph_zoom_limits_test.dart",
+        "panel/test/shared/inspector/presentation/name_field_test.dart",
+        "panel/test/shared/mutations/unsaved_work_resource_details_test.dart",
+        "panel/test/shared/search/presentation/palette/palette_operators_test.dart",
+        "panel/test/shared/ui/components/action_row_test.dart",
+        "panel/test/shared/ui/components/glide_to_middle_test.dart",
+        "panel/test/shared/ui/components/lottie_parts_test.dart",
+        "panel/test/shared/ui/input/held_still_test.dart",
+        "panel/test/shared/ui/input/input_field_container_test.dart",
+        "panel/testkit/test/traits/example_realm_test.dart",
+        "panel/widgetbook/test/catalog_explorer_story_test.dart"
+      ]
+    },
     "clean_nights": 0
   },
   {
@@ -319,7 +380,68 @@
       }
     ],
     "listed": false,
-    "fixed": null,
+    "fixed": {
+      "on": "2027-01-02",
+      "edited": [
+        ":engine-core com.typewritermc.engine.events.EventEntriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.item.ItemRoundTripTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.RegistriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.TagContentsTest",
+        ":engine-paper com.typewritermc.engine.paper.PotionEffectFormulaTest",
+        ":formula com.typewritermc.formula.check.FormulaOutputsTest",
+        ":internal-utils com.typewritermc.services.libs.utils.FileReplacementTest",
+        ":loader-core com.typewritermc.loader.artifact.DigestProtectionStateTest",
+        ":realm com.typewritermc.realm.formula.CustomTypeDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaEvaluationTest",
+        ":realm com.typewritermc.realm.formula.NamelessEntriesTest",
+        ":realm com.typewritermc.realm.formula.OverrideFindingsTest",
+        ":realm com.typewritermc.realm.operation.BookFromSelectionTest",
+        ":realm com.typewritermc.realm.publication.DeadlineReviewTest",
+        ":realm com.typewritermc.realm.storage.StoredFormTest",
+        ":realm com.typewritermc.realm.storage.StoredMaintenanceLivenessTest",
+        ":realm com.typewritermc.realm.storage.StoredRepositoryTest",
+        ":realm com.typewritermc.realm.storage.StoredSizeTest",
+        ":telemetry com.typewritermc.services.libs.telemetry.ErrorsTest",
+        ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest",
+        ":typewriter-api com.typewritermc.library.CorePlacesTest",
+        "panel/test/app/presentation/shell/nats_connection_test.dart",
+        "panel/test/authoring/application/realm_publication_test.dart",
+        "panel/test/authoring/application/resource_issues_test.dart",
+        "panel/test/authoring/presentation/authored_resource_editor_test.dart",
+        "panel/test/authoring/presentation/formula_completion_test.dart",
+        "panel/test/authoring/presentation/formula_display_test.dart",
+        "panel/test/authoring/presentation/formula_fixes_test.dart",
+        "panel/test/authoring/presentation/inspector_focus_test.dart",
+        "panel/test/authoring/presentation/inspector_layers_test.dart",
+        "panel/test/authoring/presentation/page_canvas_test.dart",
+        "panel/test/authoring/presentation/real_inspector_test.dart",
+        "panel/test/authoring/presentation/recursive_formula_test.dart",
+        "panel/test/authoring/presentation/whole_value_capture_test.dart",
+        "panel/test/features/members/presentation/people_page_test.dart",
+        "panel/test/features/realms/application/realm_changes_regression_test.dart",
+        "panel/test/features/realms/presentation/places_test.dart",
+        "panel/test/features/realms/presentation/realm_changes_status_test.dart",
+        "panel/test/features/services/presentation/services_grid_test.dart",
+        "panel/test/harness/scenario_scrolling_test.dart",
+        "panel/test/infrastructure/messaging/nats_core_client_test.dart",
+        "panel/test/infrastructure/observability/telemetry_test.dart",
+        "panel/test/shared/editors/presentation/color_picker_test.dart",
+        "panel/test/shared/editors/presentation/date_time_picker_test.dart",
+        "panel/test/shared/graph/presentation/graph_canvas_test.dart",
+        "panel/test/shared/graph/presentation/graph_zoom_limits_test.dart",
+        "panel/test/shared/inspector/presentation/name_field_test.dart",
+        "panel/test/shared/mutations/unsaved_work_resource_details_test.dart",
+        "panel/test/shared/search/presentation/palette/palette_operators_test.dart",
+        "panel/test/shared/ui/components/action_row_test.dart",
+        "panel/test/shared/ui/components/glide_to_middle_test.dart",
+        "panel/test/shared/ui/components/lottie_parts_test.dart",
+        "panel/test/shared/ui/input/held_still_test.dart",
+        "panel/test/shared/ui/input/input_field_container_test.dart",
+        "panel/testkit/test/traits/example_realm_test.dart",
+        "panel/widgetbook/test/catalog_explorer_story_test.dart"
+      ]
+    },
     "clean_nights": 0
   },
   {
@@ -341,7 +463,284 @@
       }
     ],
     "listed": false,
+    "fixed": {
+      "on": "2027-01-02",
+      "edited": [
+        ":engine-core com.typewritermc.engine.events.EventEntriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.item.ItemRoundTripTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.RegistriesTest",
+        ":engine-minecraft com.typewritermc.engine.minecraft.server.TagContentsTest",
+        ":engine-paper com.typewritermc.engine.paper.PotionEffectFormulaTest",
+        ":formula com.typewritermc.formula.check.FormulaOutputsTest",
+        ":internal-utils com.typewritermc.services.libs.utils.FileReplacementTest",
+        ":loader-core com.typewritermc.loader.artifact.DigestProtectionStateTest",
+        ":realm com.typewritermc.realm.formula.CustomTypeDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaDemoTest",
+        ":realm com.typewritermc.realm.formula.FormulaEvaluationTest",
+        ":realm com.typewritermc.realm.formula.NamelessEntriesTest",
+        ":realm com.typewritermc.realm.formula.OverrideFindingsTest",
+        ":realm com.typewritermc.realm.operation.BookFromSelectionTest",
+        ":realm com.typewritermc.realm.publication.DeadlineReviewTest",
+        ":realm com.typewritermc.realm.storage.StoredFormTest",
+        ":realm com.typewritermc.realm.storage.StoredMaintenanceLivenessTest",
+        ":realm com.typewritermc.realm.storage.StoredRepositoryTest",
+        ":realm com.typewritermc.realm.storage.StoredSizeTest",
+        ":telemetry com.typewritermc.services.libs.telemetry.ErrorsTest",
+        ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest",
+        ":typewriter-api com.typewritermc.library.CorePlacesTest",
+        "panel/test/app/presentation/shell/nats_connection_test.dart",
+        "panel/test/authoring/application/realm_publication_test.dart",
+        "panel/test/authoring/application/resource_issues_test.dart",
+        "panel/test/authoring/presentation/authored_resource_editor_test.dart",
+        "panel/test/authoring/presentation/formula_completion_test.dart",
+        "panel/test/authoring/presentation/formula_display_test.dart",
+        "panel/test/authoring/presentation/formula_fixes_test.dart",
+        "panel/test/authoring/presentation/inspector_focus_test.dart",
+        "panel/test/authoring/presentation/inspector_layers_test.dart",
+        "panel/test/authoring/presentation/page_canvas_test.dart",
+        "panel/test/authoring/presentation/real_inspector_test.dart",
+        "panel/test/authoring/presentation/recursive_formula_test.dart",
+        "panel/test/authoring/presentation/whole_value_capture_test.dart",
+        "panel/test/features/members/presentation/people_page_test.dart",
+        "panel/test/features/realms/application/realm_changes_regression_test.dart",
+        "panel/test/features/realms/presentation/places_test.dart",
+        "panel/test/features/realms/presentation/realm_changes_status_test.dart",
+        "panel/test/features/services/presentation/services_grid_test.dart",
+        "panel/test/harness/scenario_scrolling_test.dart",
+        "panel/test/infrastructure/messaging/nats_core_client_test.dart",
+        "panel/test/infrastructure/observability/telemetry_test.dart",
+        "panel/test/shared/editors/presentation/color_picker_test.dart",
+        "panel/test/shared/editors/presentation/date_time_picker_test.dart",
+        "panel/test/shared/graph/presentation/graph_canvas_test.dart",
+        "panel/test/shared/graph/presentation/graph_zoom_limits_test.dart",
+        "panel/test/shared/inspector/presentation/name_field_test.dart",
+        "panel/test/shared/mutations/unsaved_work_resource_details_test.dart",
+        "panel/test/shared/search/presentation/palette/palette_operators_test.dart",
+        "panel/test/shared/ui/components/action_row_test.dart",
+        "panel/test/shared/ui/components/glide_to_middle_test.dart",
+        "panel/test/shared/ui/components/lottie_parts_test.dart",
+        "panel/test/shared/ui/input/held_still_test.dart",
+        "panel/test/shared/ui/input/input_field_container_test.dart",
+        "panel/testkit/test/traits/example_realm_test.dart",
+        "panel/widgetbook/test/catalog_explorer_story_test.dart"
+      ]
+    },
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/1",
+    "found": "2027-01-02",
+    "section": "kotlin",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "99643480",
+    "cause": "fix",
+    "merge": {
+      "commit": "d926813cf4373f3c8f6e17ecf9979f7193990a0e",
+      "number": 782,
+      "title": "fix(panel,services): let an entry stay without a name and say which field is wrong"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": ":engine-core com.typewritermc.engine.events.EventEntriesTest > who cancels an event is told by name, and as an entry without a name when it has none",
+        "millis": 50,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":realm com.typewritermc.realm.formula.NamelessEntriesTest > a variable and a definition are read by their name, so each is wrong without one, at the name",
+        "millis": 136,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":realm com.typewritermc.realm.formula.NamelessEntriesTest > an entry is fine without a name",
+        "millis": 620,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":realm com.typewritermc.realm.operation.BookFromSelectionTest > where a link goes in or out without a name, the new inlet or outlet has none either",
+        "millis": 754,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest > a limit is told with its number",
+        "millis": 10,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest > a size is told with what it counts, one of it apart from several",
+        "millis": 9,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":typewriter-api com.typewritermc.expression.shortcuts.RuleMessagesTest > what a text has to look like is told with an example of it",
+        "millis": 6,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": ":typewriter-api com.typewritermc.library.CorePlacesTest > the name of an element is on one line, and what formulas read by its name has one",
+        "millis": 12,
+        "message": "",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": {
+      "on": "2027-01-02",
+      "edited": []
+    },
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/2",
+    "found": "2027-01-02",
+    "section": "panel",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "550958913",
+    "cause": "mistake",
+    "merge": {
+      "commit": "d926813cf4373f3c8f6e17ecf9979f7193990a0e",
+      "number": 782,
+      "title": "fix(panel,services): let an entry stay without a name and say which field is wrong"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/test/authoring/presentation/authored_resource_editor_test.dart > a one cell graph card with a blank title shows its error only while its marker has focus",
+        "millis": 4501,
+        "message": "Test failed. See exception logs above.\nThe test description was: with a blank title shows its error only while its marker has focus",
+        "own_check": false
+      },
+      {
+        "test": "panel/test/authoring/presentation/authored_resource_editor_test.dart > a page holding a child whose title is blank shows the finding on the child's item behind a focusable marker",
+        "millis": 5367,
+        "message": "Test failed. See exception logs above.\nThe test description was: shows the finding on the child's item behind a focusable marker",
+        "own_check": false
+      }
+    ],
+    "listed": false,
     "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/3",
+    "found": "2027-01-02",
+    "section": "panel",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "550958913",
+    "cause": "mistake",
+    "merge": {
+      "commit": "649bb6aea85f6f03cfe6891137a26db53b973d4c",
+      "number": 781,
+      "title": "fix(panel): check the changes again when the realm does not answer"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/test/harness/scenario_slow_screen_test.dart > a scenario opens a realm's card while every frame takes longer than a double click may",
+        "millis": 4535,
+        "message": "Test failed. See exception logs above.\nThe test description was: a scenario opens a realm's card while every frame takes longer than a double click may",
+        "own_check": false
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/4",
+    "found": "2027-01-02",
+    "section": "panel",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "550958913",
+    "cause": "mistake",
+    "merge": {
+      "commit": "2848c5ba93c4c139237ae953b39c6ba881938378",
+      "number": 777,
+      "title": "perf(panel): rest while the window is parked and draw each sign in frame with less work"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/test/shared/shared_module_boundaries_test.dart > panel files import only the main barrel and the skir library",
+        "millis": 297,
+        "message": "Expected: not match 'import \"package:typewriter_panel/(?!typewriter_panel\\.dart\";|infrastructure/protocols/skir/skir\\.dart\"\\s+as skir;)'\n  Actual: '// The package shows no single layer to the outside, only whole drawings.\\n'\n            '// ignore_for_file: implementation_imports\\n'\n            'import \"package:lottie/src/animation/content/content_group.dart\";\\n'\n            'import \"package:lottie/src/model/content/shape_group.dart\";\\n'\n            'import \"package:lottie/src/model/layer/layer.dart\" show Layer, MatteType;\\n'\n            'import \"package:lottie/src/model/layer/shape_layer.dart\";\\n'\n            'import \"package:lottie/src/value/keyframe.dart\";\\n'\n            'import \"package:typewriter_panel/typewriter_panel.dart\" hide Layer;\\n'\n            '\\n'\n            '/// How far something else than the file moves a joint.\\n'\n            'class JointMove {\\n'\n            '  const JointMove({\\n'\n            '    this.place = Offset.zero,\\n'\n            '    this.turn = 0,\\n'\n            '    this.size = const Offset(1, 1),\\n'\n            '  });\\n'\n            '\\n'\n            '  final Offset place;\\n'\n            '  final double turn;\\n'\n            '  final Offset size;\\n'\n            '}\\n'\n            '\\n'\n            '/// Draws a file of `tools/lottie`, which has named parts that move its layers.\\n'\n            '///\\n'\n            '/// Another part may cut in at any moment, see [cut]. Everything that moves then\\n'\n            '/// leaves from where it was last drawn, so nothing ever jumps, whichever two\\n'\n            '/// parts meet. It knows nothing about time: who draws it says at which frame of\\n'\n            '/// which part it is.\\n'\n            '///\\n'\n            '/// What is on a layer never changes, only where the layer is. So it is drawn\\n'\n            '/// once and kept, and a frame only moves it.\\n'\n            'class LottieParts {\\n'\n            '  LottieParts(LottieComposition file)\\n'\n            '    : frameRate = file.frameRate,\\n'\n            '      _bounds = file.bounds,\\n'\n            '      _parts = {\\n'\n            '        for (final marker in file.markers)\\n'\n            '          marker.name: (from: marker.startFrame, frames: marker.durationFrames),\\n'\n            '      } {\\n'\n            '    final drawing = LottieDrawable(file, frameRate: FrameRate.max);\\n'\n            '    for (final layer in file.layers) {\\n'\n            '      _layers[layer.id] = _Layer(layer, drawing, _track);\\n'\n            '    }\\n'\n            '    for (final layer in _layers.values) {\\n'\n            '      layer.parent = _layers[layer.file.parentId];\\n'\n            '    }\\n'\n            '    // The first one in the file lies on top. What only lets a part of another\\n'\n            '    // one through comes right before it there, and is not drawn itself.\\n'\n            '    _Layer? above;\\n'\n            '    for (final layer in _layers.values) {\\n'\n            '      if (layer.file.matteType == MatteType.add) {\\n'\n            '        layer.window = above;\\n'\n            '        _drawn.remove(above);\\n'\n            '      }\\n'\n            '      _drawn.add(layer);\\n'\n            '      above = layer;\\n'\n            '    }\\n'\n            '    _drawn.removeWhere((layer) => !layer.hasShapes);\\n'\n            '  }\\n'\n            '\\n'\n            '  /// How long a part that cuts in takes to let go of the one before, in seconds.\\n'\n            '  static const easesFor = 0.42;\\n'\n            '\\n'\n            '  /// How much is left of the way to go after so many seconds, from 1 to 0. It\\n'\n            '  /// sets off gently and gets there without swinging past it.\\n'\n            '  static double _left(double since) {\\n'\n            '    if (since >= easesFor) return 0;\\n'\n            '    const pull = 20.0;\\n'\n            '    return (1 + pull * since) * exp(-pull * since);\\n'\n            '  }\\n'\n            '\\n'\n            '  final double frameRate;\\n'\n            '\\n'\n            '  /// The layers of the file, by their number in it.\\n'\n            '  final _layers = <int, _Layer>{};\\n'\n            '\\n'\n            '  /// Those with something to see, from the top down.\\n'\n            '  final _drawn = <_Layer>[];\\n'\n            '  final Map<String, ({double from, double frames})> _parts;\\n'\n            '  final Rectangle<int> _bounds;\\n'\n            '  final _moving = <_Moving>[];\\n'\n            '\\n'\n            '  bool has(String part) => _parts.containsKey(part);\\n'\n            '\\n'\n            '  /// The frame of the file a part starts at.\\n'\n            '  double startOf(String part) => _parts[part]!.from;\\n'\n            '\\n'\n            '  /// How many frames a part lasts.\\n'\n            '  double framesOf(String part) => _parts[part]!.frames;\\n'\n            '\\n'\n            '  /// Lets everything leave from where it was last.\\n'\n            '  void cut() => _cutting(true);\\n'\n            '\\n'\n            '  /// Takes everything to its own place at once.\\n'\n            '  void settle() => _cutting(false);\\n'\n            '\\n'\n            '  void _cutting(bool cut) {\\n'\n            '    for (final moving in _moving) {\\n'\n            '      moving.cut = cut;\\n'\n            '    }\\n'\n            '  }\\n'\n            '\\n'\n            '  /// Puts everything where [frame] of [part] has it, [since] seconds after the\\n'\n            '  /// last [cut].\\n'\n            '  ///\\n'\n            '  /// The [extra] part adds how far it moves everything from how that rests at\\n'\n            '  /// its first frame.\\n'\n            '  void goTo({\\n'\n            '    required String part,\\n'\n            '    required double frame,\\n'\n            '    required double since,\\n'\n            '    ({String part, double frame})? extra,\\n'\n            '  }) {\\n'\n            '    final left = _left(since);\\n'\n            '    final at = startOf(part) + frame;\\n'\n            '    final rest = extra == null ? 0.0 : startOf(extra.part);\\n'\n            '    for (final moving in _moving) {\\n'\n            '      moving.go(\\n'\n            '        at,\\n'\n            '        left,\\n'\n            '        extra: extra == null ? null : (rest: rest, frame: rest + extra.frame),\\n'\n            '      );\\n'\n            '    }\\n'\n            '  }\\n'\n            '\\n'\n            '  /// Draws everything where it is, with the [joints] that something else moves.\\n'\n            '  void draw(\\n'\n            '    Canvas canvas,\\n'\n            '    Size size, {\\n'\n            '    Map<String, JointMove> joints = const {},\\n'\n            '  }) {\\n'\n            '    final wide = _bounds.width.toDouble();\\n'\n            '    final high = _bounds.height.toDouble();\\n'\n            '    final scale = min(size.width / wide, size.height / high);\\n'\n            '    canvas\\n'\n            '      ..save()\\n'\n            '      ..translate(\\n'\n            '        (size.width - wide * scale) / 2,\\n'\n            '        (size.height - high * scale) / 2,\\n'\n            '      )\\n'\n            '      ..scale(scale)\\n'\n            '      ..clipRect(Rect.fromLTWH(0, 0, wide, high));\\n'\n            '    for (final layer in _layers.values) {\\n'\n            '      layer.placed = false;\\n'\n            '    }\\n'\n            '    for (final layer in _drawn.reversed) {\\n'\n            '      layer.draw(canvas, joints);\\n'\n            '    }\\n'\n            '    canvas.restore();\\n'\n            '  }\\n'\n            '\\n'\n            '  /// How far [layer] is from where the first frame of the file has it, in\\n'\n            '  /// the measures of the drawing. Something else can move along with it.\\n'\n            '  Matrix4 movedFrom(String layer, {Map<String, JointMove> joints = const {}}) {\\n'\n            '    final chain = [\\n'\n            '      for (\\n'\n            '        var at = _layers.values\\n'\n            '            .where((it) => it.file.name == layer)\\n'\n            '            .firstOrNull;\\n'\n            '        at != null;\\n'\n            '        at = at.parent\\n'\n            '      )\\n'\n            '        at,\\n'\n            '    ];\\n'\n            '    final now = _Place();\\n'\n            '    final first = _Place();\\n'\n            '    for (final it in chain.reversed) {\\n'\n            '      it\\n'\n            '        ..lieOn(now, now, joints[it.file.name] ?? const JointMove())\\n'\n            '        ..lieOn(first, first, const JointMove(), atFirst: true);\\n'\n            '    }\\n'\n            '    return now.matrix..multiply(Matrix4.inverted(first.matrix));\\n'\n            '  }\\n'\n            '\\n'\n            '  void dispose() {\\n'\n            '    for (final layer in _drawn) {\\n'\n            '      layer.forget();\\n'\n            '    }\\n'\n            '  }\\n'\n            '\\n'\n            '  /// Null for what holds still all the time.\\n'\n            '  _Moving? _track(List<_Key> keys) {\\n'\n            '    if (keys.length < 2) return null;\\n'\n            '    final moving = _Moving(keys);\\n'\n            '    _moving.add(moving);\\n'\n            '    return moving;\\n'\n            '  }\\n'\n            '}\\n'\n            '\\n'\n            '/// A layer of the file: what is on it, and how it lies on its parent.\\n'\n            'class _Layer {\\n'\n            '  factory _Layer(\\n'\n            '    Layer file,\\n'\n            '    LottieDrawable drawing,\\n'\n            '    _Moving? Function(List<_Key> keys) track,\\n'\n            '  ) {\\n'\n            '    final moves = file.transform;\\n'\n            '    (_Moving?, Offset) read(List<Keyframe<Object>>? keys, Offset rests) => (\\n'\n            '      track([for (final key in keys ?? const <Keyframe<Object>>[]) _Key(key)]),\\n'\n            '      keys == null || keys.isEmpty ? rests : _Key._read(keys.first.startValue),\\n'\n            '    );\\n'\n            '    return _Layer._(\\n'\n            '      file: file,\\n'\n            '      drawing: drawing,\\n'\n            '      around: read(moves.anchorPoint?.keyframes, Offset.zero).$2,\\n'\n            '      place: read(moves.position?.keyframes, Offset.zero),\\n'\n            '      turn: read(moves.rotation?.keyframes, Offset.zero),\\n'\n            '      size: read(moves.scale?.keyframes, const Offset(1, 1)),\\n'\n            '      strength: read(moves.opacity?.keyframes, const Offset(100, 0)),\\n'\n            '    );\\n'\n            '  }\\n'\n            '\\n'\n            '  _Layer._({\\n'\n            '    required this.file,\\n'\n            '    required this._drawing,\\n'\n            '    required this._around,\\n'\n            '    required this._place,\\n'\n            '    required this._turn,\\n'\n            '    required this._size,\\n'\n            '    required this._strength,\\n'\n            '  });\\n'\n            '\\n'\n            '  final Layer file;\\n'\n            '  final LottieDrawable _drawing;\\n'\n            '  bool get hasShapes => file.shapes.isNotEmpty;\\n'\n            '\\n'\n            '  late final _shapes = ContentGroup(\\n'\n            '    _drawing,\\n'\n            '    ShapeLayer(_drawing, file, _drawing.compositionLayer),\\n'\n            '    ShapeGroup(null, file.shapes, hidden: false),\\n'\n            '  )..setContents([], []);\\n'\n            '\\n'\n            '  /// The edge of what is on it, and how much room that takes.\\n'\n            '  late final Path _outline = _shapes.getPath();\\n'\n            '  late final Rect _room = _shapes.getBounds(\\n'\n            '    Matrix4.identity(),\\n'\n            '    applyParents: false,\\n'\n            '  );\\n'\n            '\\n'\n            '  _Layer? parent;\\n'\n            '\\n'\n            '  /// What this one is only seen through.\\n'\n            '  _Layer? window;\\n'\n            '\\n'\n            '  /// The point it turns and grows around.\\n'\n            '  final Offset _around;\\n'\n            '  final (_Moving?, Offset) _place;\\n'\n            '  final (_Moving?, Offset) _turn;\\n'\n            '  final (_Moving?, Offset) _size;\\n'\n            '  final (_Moving?, Offset) _strength;\\n'\n            '\\n'\n            '  /// Where it lies in the drawing, once it is [placed] in this frame.\\n'\n            '  final _at = _Place();\\n'\n            '  bool placed = false;\\n'\n            '\\n'\n            '  static Offset _now((_Moving?, Offset) it, {bool atFirst = false}) =>\\n'\n            '      switch (it.$1) {\\n'\n            '        null => it.$2,\\n'\n            '        final moving => atFirst ? moving.first : moving.drawn,\\n'\n            '      };\\n'\n            '\\n'\n            '  /// Puts [to] where this layer is when its parent is at [under].\\n'\n            '  void lieOn(_Place under, _Place to, JointMove joint, {bool atFirst = false}) {\\n'\n            '    final size = _now(_size, atFirst: atFirst);\\n'\n            '    to.lie(\\n'\n            '      under,\\n'\n            '      at: _now(_place, atFirst: atFirst) + joint.place,\\n'\n            '      turn: _now(_turn, atFirst: atFirst).dx + joint.turn,\\n'\n            '      size: size.scale(joint.size.dx, joint.size.dy),\\n'\n            '      around: _around,\\n'\n            '    );\\n'\n            '  }\\n'\n            '\\n'\n            '  _Place _placeIn(Map<String, JointMove> joints) {\\n'\n            '    if (placed) return _at;\\n'\n            '    placed = true;\\n'\n            '    lieOn(\\n'\n            '      parent?._placeIn(joints) ?? _Place.page,\\n'\n            '      _at,\\n'\n            '      joints[file.name] ?? const JointMove(),\\n'\n            '    );\\n'\n            '    return _at;\\n'\n            '  }\\n'\n            '\\n'\n            '  Picture? _kept;\\n'\n            '\\n'\n            '  /// How strong the kept one is, from 0 to 255. Each shape on a layer has the\\n'\n            '  /// strength of the layer, so another strength is another drawing.\\n'\n            '  int _keptStrength = 0;\\n'\n            '\\n'\n            '  Picture _pictureAt(int strength) {\\n'\n            '    if (_kept case final kept? when _keptStrength == strength) return kept;\\n'\n            '    forget();\\n'\n            '    final recorder = PictureRecorder();\\n'\n            '    _shapes.draw(Canvas(recorder), Matrix4.identity(), parentAlpha: strength);\\n'\n            '    _keptStrength = strength;\\n'\n            '    return _kept = recorder.endRecording();\\n'\n            '  }\\n'\n            '\\n'\n            '  void forget() {\\n'\n            '    _kept?.dispose();\\n'\n            '    _kept = null;\\n'\n            '  }\\n'\n            '\\n'\n            '  void draw(Canvas canvas, Map<String, JointMove> joints) {\\n'\n            '    final share = _now(_strength).dx.round().clamp(0, 100);\\n'\n            '    final strength = (share / 100 * 255).toInt();\\n'\n            '    if (strength == 0) return;\\n'\n            '    final place = _placeIn(joints);\\n'\n            '    if (place.isFlat) return;\\n'\n            '    final window = this.window;\\n'\n            '    final open = window?._outline.transform(window._placeIn(joints).storage);\\n'\n            '    if (open != null) {\\n'\n            '      final room = MatrixUtils.transformRect(place.matrix, _room);\\n'\n            '      if (!room.overlaps(open.getBounds())) return;\\n'\n            '    }\\n'\n            '    canvas.save();\\n'\n            '    if (open != null) canvas.clipPath(open);\\n'\n            '    canvas\\n'\n            '      ..transform(place.storage)\\n'\n            '      ..drawPicture(_pictureAt(strength))\\n'\n            '      ..restore();\\n'\n            '  }\\n'\n            '}\\n'\n            '\\n'\n            '/// Where something lies on a flat page, and how it is turned and how large.\\n'\n            'class _Place {\\n'\n            '  /// The page itself.\\n'\n            '  static final page = _Place();\\n'\n            '\\n'\n            '  /// As a matrix in the order of [Matrix4], of which only six numbers change.\\n'\n            '  final storage = Float64List(16)\\n'\n            '    ..[0] = 1\\n'\n            '    ..[5] = 1\\n'\n            '    ..[10] = 1\\n'\n            '    ..[15] = 1;\\n'\n            '\\n'\n            '  /// Whether it has no size, so there is nothing of it to see.\\n'\n            '  bool get isFlat => storage[0] * storage[5] == storage[1] * storage[4];\\n'\n            '\\n'\n            '  Matrix4 get matrix => Matrix4.fromFloat64List(Float64List.fromList(storage));\\n'\n            '\\n'\n            '  /// Lies with the point [around] of its own [at] that place of [under].\\n'\n            '  void lie(\\n'\n            '    _Place under, {\\n'\n            '    required Offset at,\\n'\n            '    required double turn,\\n'\n            '    required Offset size,\\n'\n            '    required Offset around,\\n'\n            '  }) {\\n'\n            '    final angle = turn * pi / 180;\\n'\n            '    final c = turn == 0 ? 1.0 : cos(angle);\\n'\n            '    final s = turn == 0 ? 0.0 : sin(angle);\\n'\n            '    final rightX = c * size.dx;\\n'\n            '    final rightY = s * size.dx;\\n'\n            '    final downX = -s * size.dy;\\n'\n            '    final downY = c * size.dy;\\n'\n            '    final x = at.dx - rightX * around.dx - downX * around.dy;\\n'\n            '    final y = at.dy - rightY * around.dx - downY * around.dy;\\n'\n            '    final a = under.storage[0];\\n'\n            '    final b = under.storage[1];\\n'\n            '    final d = under.storage[4];\\n'\n            '    final e = under.storage[5];\\n'\n            '    final left = under.storage[12];\\n'\n            '    final top = under.storage[13];\\n'\n            '    storage\\n'\n            '      ..[0] = a * rightX + d * rightY\\n'\n            '      ..[1] = b * rightX + e * rightY\\n'\n            '      ..[4] = a * downX + d * downY\\n'\n            '      ..[5] = b * downX + e * downY\\n'\n            '      ..[12] = a * x + d * y + left\\n'\n            '      ..[13] = b * x + e * y + top;\\n'\n            '  }\\n'\n            '}\\n'\n            '\\n'\n            '/// A stretch of the timeline of one thing that moves.\\n'\n            'class _Key {\\n'\n            '  _Key(Keyframe<Object> file)\\n'\n            '    : from = file.startFrame,\\n'\n            '      _to = file.endFrame,\\n'\n            '      _start = _read(file.startValue),\\n'\n            '      _end = _read(file.endValue ?? file.startValue),\\n'\n            '      _curve = file.interpolator;\\n'\n            '\\n'\n            '  final double from;\\n'\n            '  final double? _to;\\n'\n            '  final Offset _start;\\n'\n            '  final Offset _end;\\n'\n            '  final Curve? _curve;\\n'\n            '\\n'\n            '  /// A single number becomes the first of two.\\n'\n            '  static Offset _read(Object? value) => switch (value) {\\n'\n            '    final Offset both => both,\\n'\n            '    final num one => Offset(one.toDouble(), 0),\\n'\n            '    _ => throw ArgumentError.value(value, \"value\", \"cannot move\"),\\n'\n            '  };\\n'\n            '\\n'\n            '  Offset at(double frame) {\\n'\n            '    final (to, curve) = (_to, _curve);\\n'\n            '    if (to == null || curve == null || _start == _end) return _start;\\n'\n            '    final along = ((frame - from) / (to - from)).clamp(0.0, 1.0);\\n'\n            '    return Offset.lerp(_start, _end, curve.transform(along))!;\\n'\n            '  }\\n'\n            '}\\n'\n            '\\n'\n            '/// One thing that moves. When another part cuts in, it leaves from where it was\\n'\n            '/// drawn last and lets go of that distance bit by bit.\\n'\n            'class _Moving {\\n'\n            '  _Moving(this._keys);\\n'\n            '\\n'\n            '  final List<_Key> _keys;\\n'\n            '  bool cut = false;\\n'\n            '\\n'\n            '  /// Where it is drawn now. What only moves in one direction uses the first of\\n'\n            '  /// the two.\\n'\n            '  Offset drawn = Offset.zero;\\n'\n            '\\n'\n            '  /// Where it is on the first frame of the file.\\n'\n            '  late final Offset first = _at(0);\\n'\n            '\\n'\n            '  Offset? _eased;\\n'\n            '  Offset _distance = Offset.zero;\\n'\n            '\\n'\n            '  /// Goes to [frame] with [left] of the distance to go, from 1 to 0, and adds\\n'\n            '  /// how far [extra] moves it from where that rests.\\n'\n            '  void go(double frame, double left, {({double rest, double frame})? extra}) {\\n'\n            '    final place = _at(frame);\\n'\n            '    if (cut) {\\n'\n            '      _distance = (_eased ?? place) - place;\\n'\n            '      cut = false;\\n'\n            '    }\\n'\n            '    final eased = _eased = place + _distance * left;\\n'\n            '    drawn = extra == null ? eased : eased + _at(extra.frame) - _at(extra.rest);\\n'\n            '  }\\n'\n            '\\n'\n            '  /// Where the file wants it at [frame].\\n'\n            '  Offset _at(double frame) {\\n'\n            '    var (low, high) = (0, _keys.length - 1);\\n'\n            '    while (low < high) {\\n'\n            '      final middle = (low + high + 1) >> 1;\\n'\n            '      _keys[middle].from <= frame ? low = middle : high = middle - 1;\\n'\n            '    }\\n'\n            '    return _keys[low].at(frame);\\n'\n            '  }\\n'\n            '}\\n'\n            ''\nlib/shared/ui/components/lottie_parts.dart\n",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/5",
+    "found": "2027-01-02",
+    "section": "panel",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "550958913",
+    "cause": "mistake",
+    "merge": {
+      "commit": "6df6e636ca9a79f2055a5c1cb14d912d6fe1dbe0",
+      "number": 776,
+      "title": "fix(panel): retry refused sign ins while Typewriter starts"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/test/shared/theme/design_system_guardrails_test.dart > handwritten UI uses design system typography, colors, shapes, and spacing",
+        "millis": 349,
+        "message": "Expected: empty\n  Actual: ['lib/app/presentation/shell/connection_help.dart: BorderRadius.circular(4)']\nlib/app/presentation/shell/connection_help.dart: BorderRadius.circular(4)\n",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": null,
+    "clean_nights": 0
+  },
+  {
+    "id": "2027-01-02/6",
+    "found": "2027-01-02",
+    "section": "panel",
+    "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+    "seed": "550958913",
+    "cause": "fix",
+    "merge": {
+      "commit": "8aed8db85087b27fdd2fb20010f6a8a3c058b236",
+      "number": 783,
+      "title": "fix(panel): count a cancelled request as cancelled, not as failed"
+    },
+    "suspects": [],
+    "runs": null,
+    "sightings": [
+      {
+        "test": "panel/test/infrastructure/messaging/nats_core_client_test.dart > a request cancelled while connecting stops at once",
+        "millis": 3,
+        "message": "",
+        "own_check": true
+      },
+      {
+        "test": "panel/test/infrastructure/observability/telemetry_test.dart > a cancelled request ends as cancelled, without an error",
+        "millis": 4,
+        "message": "",
+        "own_check": true
+      }
+    ],
+    "listed": false,
+    "fixed": {
+      "on": "2027-01-02",
+      "edited": []
+    },
     "clean_nights": 0
   }
 ]
