@@ -13,8 +13,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// * A connection that failed shows [ConnectionHelp] until another one works.
 ///
 /// A lost connection comes back by itself within the NATS client. One that
-/// failed is over, and only then a [RetryWait] opens another. Once the page is
-/// usable again it gets the keyboard focus it had back.
+/// failed is over, and only then [connectionRetry] opens another. Once the page
+/// is usable again it gets the keyboard focus it had back.
 class RequiredNatsConnection extends HookConsumerWidget {
   const RequiredNatsConnection({required this.child, super.key});
 
@@ -23,15 +23,6 @@ class RequiredNatsConnection extends HookConsumerWidget {
 
   /// How long a page without a connection is worth reading.
   static const _readable = Duration(seconds: 10);
-
-  // A refusal can mean the service checking sign ins is still starting.
-  static const _refusalPauses = [
-    Duration(seconds: 5),
-    Duration(seconds: 15),
-    Duration(seconds: 45),
-    Duration(minutes: 2),
-    Duration(minutes: 4),
-  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,33 +60,20 @@ class RequiredNatsConnection extends HookConsumerWidget {
       problem.value = current;
     }
 
-    void retry() => unawaited(
-      // The state of the connection tells how it goes.
-      ref.read(natsProvider.notifier).retry().catchError((Object _) {}),
-    );
-    final failed = state is NatsFailed || state is NatsClosed;
-    final refused = current?.cause == ConnectionCause.signInRefused;
-    final retryable = refused || (current?.cause.remedy.triesAgain ?? false);
-    final wait = useRetryWait(
-      failed: failed && retryable ? current : null,
-      pauses: refused ? _refusalPauses : null,
-      // A definitive refusal also ends any earlier scheduled retry.
-      works: state is NatsConnected || state == null || (failed && !retryable),
-      attempt: retry,
-    );
+    final wait = signedIn ? ref.watch(connectionRetryProvider) : null;
 
     return LoadingDelay(
       waiting: state is NatsConnecting && problem.value == null,
       builder: (context, {required showScreen}) {
         // Unauthenticated content must remain reachable so the user can sign
         // in.
-        if (!signedIn) return child;
+        if (wait == null) return child;
         final cover = switch (problem.value) {
           final problem? => ConnectionHelp(
             problem: problem,
             next: wait,
             retries: problem.cause == ConnectionCause.signInRefused
-                ? (wait.limitedAttempt, _refusalPauses.length)
+                ? (wait.limitedAttempt, refusedSignInPauses.length)
                 : null,
             trying:
                 state is NatsConnecting ||

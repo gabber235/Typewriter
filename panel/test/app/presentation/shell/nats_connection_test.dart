@@ -25,6 +25,17 @@ const _dropped = NatsClientException(
 NatsClientException _failure(NatsFailureKind kind) =>
     NatsClientException(kind: kind, message: "safe message");
 
+/// A hidden window draws no frame, so time passes without any build.
+extension on WidgetTester {
+  void hideWindow() => binding
+    ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+    ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+
+  void showWindow() => binding
+    ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+    ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+}
+
 void main() {
   for (final (kind, title, action, code) in [
     (
@@ -134,6 +145,40 @@ void main() {
     await tester.pump(const Duration(minutes: 5));
     expect(nats.connections, hasLength(done));
   });
+
+  for (final (name, kind, wait) in [
+    ("lost", NatsFailureKind.unavailable, const Duration(seconds: 2)),
+    ("refused", NatsFailureKind.authentication, const Duration(seconds: 5)),
+  ]) {
+    testWidgets("a $name connection comes back while the window is hidden", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
+      final note = panel.field("Note");
+      await note.type("draft");
+      await panel.settle();
+      final nats = panel.world.nats;
+      final tries = nats.connections.length;
+      tester.hideWindow();
+
+      nats.disconnect(failure: _failure(kind));
+      await tester.pump(wait);
+      await tester.pump();
+      expect(nats.connections, hasLength(tries + 1));
+      nats.openIn(const NatsConnected());
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(nats.connections, hasLength(tries + 2));
+      expect(nats.connection.connectionState, isA<NatsConnected>());
+
+      tester.showWindow();
+      await tester.pump();
+      expect(note.value, "draft", reason: "the page is there at once");
+      await panel.settle();
+      await tester.pump(const Duration(minutes: 5));
+      expect(nats.connections, hasLength(tries + 2));
+    });
+  }
 
   testWidgets("a refused sign in gets in when the server comes back", (
     tester,

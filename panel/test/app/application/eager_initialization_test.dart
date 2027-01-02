@@ -22,6 +22,17 @@ extension on WidgetTester {
   );
 }
 
+/// A hidden window draws no frame, so time passes without any build.
+extension on WidgetTester {
+  void hideWindow() => binding
+    ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+    ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+
+  void showWindow() => binding
+    ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+    ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+}
+
 void main() {
   for (final wait in [0, 200]) {
     testWidgets("a startup of $wait ms never shows the loading screen", (
@@ -246,6 +257,25 @@ void main() {
     }
     expect(panel.world.session.identityProviderFailures, 0);
     expect(panel.container.read(authProvider).hasError, isFalse);
+  });
+
+  testWidgets("a start that fails goes on while the window is hidden", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      unreachableAtStartup(StartupDependency.credentials, times: 3),
+    ], at: _ready);
+    tester.hideWindow();
+    for (var second = 0; second < 16; second++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(panel.world.session.credentialFailures, 0);
+    expect(panel.container.read(sentinelCredentialsProvider).hasValue, isTrue);
+
+    tester.showWindow();
+    await panel.settle();
+    expect(panel.shows("Startup ready"), isTrue);
   });
 
   testWidgets("a server newer than the panel asks for the new version", (

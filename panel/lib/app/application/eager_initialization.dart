@@ -9,7 +9,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// a reload, even a failed one, never takes the page and its unsaved input
 /// away.
 ///
-/// One [RetryWait] loads whatever failed again, also after the start. Riverpod
+/// [startupRetry] loads whatever failed again, also after the start. Riverpod
 /// leaves these providers alone, see [noAutomaticRetry].
 class EagerInitialization extends HookConsumerWidget {
   const EagerInitialization({required this.child, super.key});
@@ -17,21 +17,8 @@ class EagerInitialization extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Each value with the provider whose reload recovers it.
-    final dependencies = <(StartupStep, AsyncValue<Object?>, ProviderOrFamily)>[
-      (
-        StartupStep.tracing,
-        ref.watch(panelTelemetryProvider),
-        panelTelemetryProvider,
-      ),
-      (
-        StartupStep.credentials,
-        ref.watch(sentinelCredentialsProvider),
-        sentinelCredentialsProvider,
-      ),
-      // The session carries the user and the token together, so nothing
-      // below this boundary sees one without the other.
-      (StartupStep.session, ref.watch(authSessionProvider), authProvider),
+    final dependencies = [
+      for (final step in StartupStep.values) (step, ref.watch(step.value)),
     ];
     // A reload keeps the previous error until it ends.
     final broken = dependencies.where((it) => it.$2.hasError).toList();
@@ -46,17 +33,7 @@ class EagerInitialization extends HookConsumerWidget {
       [first?.$1, first?.$2.stackTrace],
     );
 
-    final wait = useRetryWait(
-      failed: trying || !(problem?.cause.remedy.triesAgain ?? true)
-          ? null
-          : broken.firstOrNull?.$2.stackTrace,
-      works: broken.isEmpty,
-      attempt: () {
-        for (final (_, value, owner) in dependencies) {
-          if (value.hasError) ref.invalidate(owner);
-        }
-      },
-    );
+    final wait = ref.watch(startupRetryProvider);
 
     return LoadingDelay(
       waiting: missing.isNotEmpty && problem == null,
