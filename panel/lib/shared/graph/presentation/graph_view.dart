@@ -817,6 +817,7 @@ class _GraphView extends HookConsumerWidget {
     final editable = graph.onElementsMoved != null;
     final latestTools = useRef((showAll: showAll, zoom: zoom, tidy: tidy))
       ..value = (showAll: showAll, zoom: zoom, tidy: tidy);
+    final fits = size.width >= GraphToolbar.narrowest;
     // It stays the same one while a person holds something.
     final toolbar = useMemoized(
       () => GraphToolbar(
@@ -825,9 +826,9 @@ class _GraphView extends HookConsumerWidget {
         onShowAll: () => latestTools.value.showAll(),
         onTidyUp: editable ? () => latestTools.value.tidy() : null,
         tidiesSelection: selected.length > 1,
-        room: size.width,
+        fits: fits,
       ),
-      [viewport, editable, selected.length > 1, size.width],
+      [viewport, editable, selected.length > 1, fits],
     );
 
     final noteSizes = useValueNotifier(const <GraphIdentifier, Size>{});

@@ -198,20 +198,24 @@ class Selector extends HookConsumerWidget {
     final pendingContextPosition = useState<Offset?>(null);
     final contextThroughKeyboard = useRef(false);
     final contextTargets = useState<List<SelectableIdentifier>?>(null);
-    final selection = ref.watch(selectionProvider);
-    final selected = ref.watch(selectedProvider);
 
+    // Many items stand on a page, so only the one whose menu was asked for
+    // follows the selection and works out what can be done with it.
     final source = SelectionOperationsRoot.of(context);
     final captured = contextTargets.value;
-    final operations =
-        (captured == null
-            ? null
-            : source.operationsForTargets(ref, captured)) ??
-        source.operationsFor(ref, selected.value ?? const []);
+    final selection = captured == null ? null : ref.watch(selectionProvider);
+    final selected = captured == null ? null : ref.watch(selectedProvider);
+    final operations = captured == null
+        ? const <SelectionOperation>[]
+        : source.operationsForTargets(ref, captured) ??
+              source.operationsFor(ref, selected?.value ?? const []);
 
     useFocusedChange(focusNode, ({required hasFocus}) {
       isFocused.value = hasFocus;
-      if (!hasFocus) pendingContextPosition.value = null;
+      if (!hasFocus && pendingContextPosition.value != null) {
+        pendingContextPosition.value = null;
+        contextTargets.value = null;
+      }
       return null;
     }, [focusNode]);
 
@@ -243,20 +247,21 @@ class Selector extends HookConsumerWidget {
 
     useEffect(() {
       final position = pendingContextPosition.value;
-      if (position == null) return null;
+      if (position == null || selected == null) return null;
       var active = true;
+      void opensNothing() =>
+          pendingContextPosition.value = contextTargets.value = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!active || !context.mounted) return;
         if (!ref.read(selectionProvider).contains(selectableId) ||
             !focusNode.hasFocus) {
-          pendingContextPosition.value = null;
-          return;
+          return opensNothing();
         }
         if (selected.isLoading) return;
-        pendingContextPosition.value = null;
-        if (selected.hasError || operations.isEmpty) return;
+        if (selected.hasError || operations.isEmpty) return opensNothing();
         final anchor = anchorKey.currentContext?.findRenderObject();
-        if (anchor is! RenderBox || !anchor.attached) return;
+        if (anchor is! RenderBox || !anchor.attached) return opensNothing();
+        pendingContextPosition.value = null;
         final local = anchor.globalToLocal(position);
         if (contextThroughKeyboard.value) {
           ContextMenuRegion.openWithKeyboard(controller, position: local);

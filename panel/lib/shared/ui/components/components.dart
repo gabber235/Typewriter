@@ -73,6 +73,7 @@ export "responsive.dart";
 export "revealed_actions.dart";
 export "review_card.dart";
 export "riverpod.dart";
+export "room_builder.dart";
 export "row_transition.dart";
 export "section.dart";
 export "section_title.dart";
